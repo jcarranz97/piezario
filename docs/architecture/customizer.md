@@ -1,40 +1,37 @@
 # Customizer
 
-How a buyer turns a parametric project into their own printable file —
-a name on a tag, a size on a box — without the maker in the loop and
-without either of them installing anything.
+How a member turns a parametric project into the file an order needs —
+a name on a tag, a size on a box — from the browser or the bot, without
+installing anything.
 
 The desktop app already does this (`web/lib/customize*.ts`,
 `web/scripts/describe_generator.py`). This page is that design carried
-to a server that runs strangers' scripts on behalf of other strangers,
-which is the part that changes.
+to a shared server, where the parts that change are where the script's
+inputs come from, where its libraries come from, and where its output
+goes.
 
 ---
 
 ## Who runs it
 
-**The buyer, self-service.** Anyone who can download a project can
-generate from it (FR-271). The maker publishes the generator once and
-never sees an individual order unless they look.
-
-The form itself is visible to anyone who can *view* the project, so a
-prospective buyer sees what they would be able to change. Pressing
-Generate is a download in disguise, so it goes through the same gate a
-download does (FR-271, [access control](access-control.md)).
+**Any member of the catalog** (FR-271), from the project page or through
+the MCP server (FR-288). An order arrives on the storefront, a member
+types the customer's name into the form, and downloads the file to
+slice.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Buyer
+    actor Member
     participant UI as Browser
     participant API as FastAPI
     participant Q as Run queue
     participant SB as Sandbox runner
     participant S3 as Object storage
 
-    Buyer->>UI: fills the form, presses Generate
+    Member->>UI: fills the form, presses Generate
     UI->>API: POST /projects/{id}/customize {params}
-    API->>API: download gate (same as a file download)
+    API->>API: membership check
     API->>API: validate params against the stored schema → argv
     API->>API: cache key = project rev + input hashes + argv
     alt cached
@@ -54,7 +51,7 @@ sequenceDiagram
 As on the desktop, the form is **not declared** in the platform. The
 generator is a `click` command; introspecting it yields the parameter
 list, and the `customize:` block in the README only orders and labels
-the fields a buyer sees first (FR-272). `DEPENDENT_DEFAULTS` and
+the fields shown first (FR-272). `DEPENDENT_DEFAULTS` and
 `MULTI_FIELDS` keep their desktop meaning.
 
 Introspection imports the script, which executes it. So it runs in the
@@ -67,7 +64,9 @@ the customizer hidden, with the error on the owner's sync review
 ## Validation is the trust boundary
 
 `toArgv` in the desktop app was written to survive this move, and it is
-ported unchanged in spirit (FR-273):
+ported unchanged in spirit (FR-273). The users are trusted, but
+the form still reaches a shell command, and a stray value should fail
+validation rather than become an argument:
 
 - only parameters the stored schema declares are accepted;
 - numbers must parse as numbers, choices must be one of the choices;
@@ -81,7 +80,7 @@ ported unchanged in spirit (FR-273):
 
 A generator rarely reads only its own folder. A name-on-a-part script
 typically starts from a mesh the designer downloaded into a *sibling*
-project, and on the platform that mesh is a hosted attachment, not a
+project, and on the platform that mesh is an uploaded file, not a
 file in git. The sandbox can see nothing outside its run directory
 (NFR-011), so the directory is **assembled** before every run (FR-274):
 
@@ -92,7 +91,7 @@ run/                         # the only thing the sandbox can see
 └── models/
     └── tags/
         ├── plain/
-        │   └── Tag.3mf      # hosted attachment of another project
+        │   └── Tag.3mf      # uploaded file of another project
         └── custom-name/     # the project being generated
             ├── name_tag.py
             ├── helpers.py
@@ -110,9 +109,9 @@ customize:
 
 Paths are relative to the project, resolved inside the catalog root, and
 refused if they escape it. Each input must resolve to a file the
-platform holds — a git file at the synced commit or a hosted attachment.
+platform holds — a git file at the synced commit or an uploaded file.
 A declared input that is missing is reported at sync, not at the
-buyer's first Generate.
+first Generate.
 
 Inputs are copied by content hash, so the run directory is cheap to
 build and two runs never share a writable file.
@@ -137,13 +136,21 @@ is told which module.
 
 ## Running
 
+The sandbox protects against a script that misbehaves, not against
+its author: the scripts are the catalog's own. A run is a separate
+container with no network, a read-only root filesystem and these
+limits (FR-277, NFR-011):
+
 | Limit | Default | Why |
 |---|---|---|
-| Concurrent runs per user | 1 | One click, one CPU |
-| Runs per user per hour | 20 | Generation is CPU-bound and minutes long |
-| Wall clock | 5 min | Refuse rather than hang (NFR-011) |
+| Concurrent runs per worker | 1 | OCC is single-threaded and CPU-bound |
+| Wall clock | 5 min | Refuse rather than hang |
 | Memory | 2 GB | OCC is greedy on booleans |
-| Output size | 200 MB | A runaway loop should not fill storage |
+| Output size | 200 MB | A runaway loop should not fill the disk |
+
+On k3s the run is a Kubernetes Job the worker creates and watches, so
+its limits are the pod's resource limits and its isolation is the pod's
+security context; see [deployment](deployment.md).
 
 Runs are **started and polled, never awaited** (FR-276). The cache key
 is the project's source revision, the hashes of every input, the
@@ -155,20 +162,18 @@ nothing.
 Generated files are an **artifact of a request, never catalog content**
 (FR-278):
 
-- they are served only to the user who requested them and to the
-  catalog owner and editors;
-- they inherit the project's access level — a variant of a paid
-  project is as paid as the project;
-- they are kept 30 days after their last download, then deleted and
-  regenerable from the cache key; they do not count against the owner's
-  quota (FR-279).
+- they are listed under the run that produced them, visible to every
+  member of the catalog, with who asked for them and with which
+  parameters;
+- they are kept 30 days after their last download, then deleted; the
+  run's parameters stay, so it can be regenerated (FR-279).
 
 A generated `.3mf` is not sliced, so it has no grams or seconds of its
 own. Its cost card uses the project's slice summaries, labelled as an
 estimate (FR-281).
 
-## For the owner
+## Controls
 
-Per project, the owner can switch the customizer off without editing
+Per project, a member can switch the customizer off without editing
 the README, see recent runs with their parameters and outcome, and read
 the last introspection or run error in plain language (FR-280).

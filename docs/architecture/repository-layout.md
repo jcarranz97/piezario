@@ -6,10 +6,10 @@ be managed deliberately.
 
 ## The short answer
 
-Two **new** top-level folders, `backend/` and `frontend/`. Nothing in
-`web/` or `desktop/` moves, is renamed, or is edited to accommodate
-them. The hosted platform is a new product in the same repository, not a
-rewrite of the existing one.
+Four **new** top-level folders: `backend/`, `frontend/`, `mcp-server/`
+and `helm/`. Nothing in `web/` or `desktop/` moves, is renamed, or is
+edited to accommodate them. The hosted platform is a new product in
+the same repository, not a rewrite of the existing one.
 
 ```mermaid
 flowchart TB
@@ -22,6 +22,8 @@ flowchart TB
         subgraph New["The hosted platform — new"]
             B["backend/<br/>FastAPI + PostgreSQL"]
             F["frontend/<br/>Next.js web app"]
+            M["mcp-server/<br/>MCP over HTTP"]
+            H["helm/piezario<br/>k3s deployment"]
         end
         DOC["docs/ · mkdocs.yml<br/>design docs for the hosted platform"]
         CI["docker-compose.yml · .github/workflows<br/>shared tooling, path-filtered"]
@@ -29,20 +31,22 @@ flowchart TB
 
     D -- "spawns" --> W
     F -- "HTTP" --> B
-    D -. "Phase 6: also an API client (FR-188)" .-> B
+    M -- "HTTP" --> B
 
     classDef old fill:#57534e,stroke:#44403c,color:#fff
     classDef new fill:#c2410c,stroke:#9a3412,color:#fff
     class W,D old
-    class B,F new
+    class B,F,M,H new
 ```
 
 | Folder | What it is | Status |
 |---|---|---|
 | `web/` | Next.js app that reads a catalog **folder** and renders it | Ships today. Frozen for this project. |
-| `desktop/` | Electron shell that packages `web/` into an AppImage | Ships today. Changes in Phase 6 only. |
-| `backend/` | FastAPI + PostgreSQL API for the hosted platform | New, Phase 0 scaffold |
+| `desktop/` | Electron shell that packages `web/` into an AppImage | Ships today. Frozen for this project. |
+| `backend/` | FastAPI + PostgreSQL API and job worker | New, Phase 0 scaffold |
 | `frontend/` | Next.js app that talks to `backend/` over HTTP | New, Phase 0 scaffold |
+| `mcp-server/` | MCP server, a thin client of `backend/` | New, Phase 5 |
+| `helm/piezario/` | Helm chart for a self-hosted k3s cluster | New, Phase 1 |
 | `docs/` | These documents | Exists |
 
 Yes, that means **two Next.js applications in one repository**. That is
@@ -55,33 +59,30 @@ tempting because the two products share no code today.
 
 | Alternative | Why we rejected it |
 |---|---|
-| A separate repository | The desktop app becomes an API client in Phase 6 (FR-188). Splitting now means a cross-repo dependency exactly where the coupling is tightest, plus two issue trackers for one product |
+| A separate repository | The importer's core invariant then lives in two repositories, and the shared fixture corpus that keeps `web/` and `backend/` agreeing (below) becomes a cross-repo dependency. One product, one issue tracker |
 | Rename `web/` → `desktop-web/` and take the good name | A rename touches every path in `desktop/main.js`, `stage.js`, CI and `AGENTS.md` — churn in the one component that currently works, for cosmetics |
 | Build the hosted app *inside* `web/` | The two have opposite invariants: `web/` must never have a database, `backend/` is nothing but one. Sharing a folder would mean sharing dependencies and lint config between apps that disagree at the root |
 
-The deciding argument is Phase 6. `desktop/` has to speak to
-`backend/`'s API, push content to it, and stay behaviourally identical
-to `frontend/` where they overlap. Keeping them in one repository makes
-that a normal refactor instead of a release-coordination problem.
+The deciding argument is the invariant: the desktop reader and the
+hosted importer must agree on what a project is, and one repository lets
+one CI job prove it.
 
 ## What happens to `web/`
 
 **It stays. Indefinitely.**
 
 This is worth stating plainly because the instinct is to assume the
-hosted app eventually absorbs it. It cannot: FR-187 requires the desktop
-app to work against a local folder with **no account and no network**,
-and FR-194 requires it to keep rendering when the platform is
-unreachable. Something has to render a folder offline, and that
-something is `web/`.
+hosted app eventually absorbs it. It does not: the desktop app keeps
+working against a local folder with no account and no network, and it
+does not talk to the hosted platform at all. Something has to render a
+folder offline, and that something is `web/`.
 
 So the long-term shape is:
 
 - `web/` — the offline renderer. Reads a folder, no database, no auth.
-- `frontend/` — the hosted renderer. Reads an API, has auth, entitlements,
-  uploads, multi-tenancy.
-- `desktop/` — packages `web/`, and from Phase 6 also signs in to
-  `backend/` for push, pull and slice-summary publishing.
+- `frontend/` — the hosted renderer. Reads an API, has auth,
+  memberships, uploads and the server-side customizer.
+- `desktop/` — packages `web/`. Unchanged.
 
 They will drift in appearance, and that is acceptable. What must **not**
 drift is the meaning of a catalog — which brings us to the real problem
@@ -116,21 +117,24 @@ Three mitigations, in order of how much they buy:
   after Phase 2, collapse `web/`'s copy by having the desktop call a
   local importer rather than re-deriving. Not worth doing pre-emptively.
 
-The fixture corpus belongs in Phase 2, alongside the importer itself.
-It is currently **not** on the roadmap — see the gap noted below.
+The fixture corpus belongs in Phase 2, alongside the importer itself,
+and is on the roadmap there.
 
 ## Shared tooling
 
 Four things live at the root and serve every folder:
 
 - **`docker-compose.yml`** — today it runs only the `docs` service.
-  Phase 0 adds `backend`, `postgres` and `frontend`. It never runs
+  Phase 0 adds `backend`, `worker`, `postgres`, `frontend` and
+  `mcp-server`. It never runs
   `web/` or `desktop/`; those keep their own npm scripts.
 - **`.github/workflows/`** — `deploy-docs.yml` exists. Phase 0 adds a
   `ci.yml` using path filters (`dorny/paths-filter`) so a change under
   `frontend/` does not run Ruff, and a change under `web/` does not run
-  pytest. The existing `test.yml` and `release.yml` for the desktop app
-  are left alone.
+  pytest, and builds and pushes the `backend`, `frontend`, `mcp-server`
+  and customizer runtime images to the cluster's Harbor registry. The
+  existing `test.yml` and `release.yml` for the desktop app are left
+  alone.
 - **`.markdownlint.json`** — repository-wide.
 - **`AGENTS.md` files** — one per component, each authoritative for its
   own folder. The root `AGENTS.md` stays authoritative for the desktop
@@ -143,6 +147,7 @@ Port allocation, so nothing collides while all of it runs at once:
 | `web/` dev server | 3000 | existing, unchanged |
 | `frontend/` | 3001 | container 3000 |
 | `backend/` | 8100 | container 8000 |
+| `mcp-server/` | 8102 | container 8002 |
 | `postgres` | 5433 | container 5432 |
 | `docs` | 2013 | |
 
@@ -157,33 +162,21 @@ in the rejected-alternatives table.
 
 ## Sequencing
 
-Nothing about `web/` or `desktop/` changes before Phase 6:
+Nothing about `web/` or `desktop/` changes in any phase. If a change
+appears to require editing `web/`, that is a signal the change is in the
+wrong place — with one exception: the shared fixture corpus runs against
+`web/lib/catalog.ts` and `web/scripts/thumbnail.py` in CI, so a
+divergence it finds may be fixed on either side.
 
-| Phase | `web/` | `desktop/` | `backend/` | `frontend/` |
-|---|---|---|---|---|
-| 0 | untouched | untouched | scaffold | scaffold |
-| 1–5 | untouched | untouched | built out | built out |
-| 6 | untouched | gains connected mode | gains desktop endpoints | untouched |
-
-If a Phase 1–5 change appears to require editing `web/`, that is a
-signal the change is in the wrong place.
-
-## Documentation gaps this raises
-
-Two items follow from this document and are **not yet on the roadmap**:
-
-- The **shared fixture corpus** for the invariant (Phase 2, above).
-- A decision on whether `frontend/` and `web/` should share a component
-  library. Recommendation: **no**, not before Phase 5. They will look
-  similar and diverge in what they can assume — `frontend/` has a viewer
-  identity and entitlements, `web/` has neither — and extracting a shared
-  library before that divergence settles usually produces a library
-  shaped like whichever app was written first.
+`frontend/` and `web/` do not share a component library. They will look
+similar and diverge in what they can assume — `frontend/` has a user,
+memberships and an API, `web/` has none of them — and a shared library
+extracted before that settles is usually shaped like whichever app came
+first. The customizer form is ported by copy, not by import.
 
 ## Related requirements
 
-Desktop local mode: FR-187, FR-194. Desktop as API client: FR-188 –
-FR-193. The importer and its invariant: §3.4, and
+The importer and its invariant: §3.4, and
 [`catalog-sources.md`](catalog-sources.md#the-core-invariant). Component
-architecture: [`backend.md`](backend.md) and
-[`frontend.md`](frontend.md).
+architecture: [`backend.md`](backend.md), [`frontend.md`](frontend.md),
+[`mcp-server.md`](mcp-server.md) and [`deployment.md`](deployment.md).

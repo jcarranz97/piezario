@@ -40,10 +40,10 @@ nav:
     - Database: architecture/database-schema.md
     - API: architecture/api-specification.md
     - Catalog Sources & Sync: architecture/catalog-sources.md
-    - Access & Entitlements: architecture/access-control.md
     - Cost Model: architecture/cost-model.md
     - Customizer: architecture/customizer.md
-    - Desktop Client: architecture/desktop-client.md
+    - MCP Server: architecture/mcp-server.md
+    - Deployment: architecture/deployment.md
 
 markdown_extensions:
   - admonition

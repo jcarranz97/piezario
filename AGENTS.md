@@ -125,16 +125,19 @@ runtime. The window loads `http://127.0.0.1:<port>`. Details in
 
 ## The hosted web version (design phase)
 
-A **hosted, multi-tenant version** of Piezario is being designed under
-`docs/` — FastAPI + PostgreSQL + Next.js, mirroring the architecture of the
-`printforhelp` repo. It exists because two things a local folder cannot do
-became necessary: collaborators contributing designs without git, and paid
-access for buyers.
+A **hosted version** of Piezario is being designed under `docs/` — FastAPI +
+PostgreSQL + Next.js plus an MCP server, mirroring the architecture of the
+`colony` repo and deployed the same way to a self-hosted k3s cluster on the
+local network. It is an **internal tool**: the catalog's members (each with
+their own account, sharing one catalog) use it to download printable files,
+price prints and generate customized variants. Customers never use it — they
+order on a separate storefront — so there are no buyers, paid access or public
+pages. Outside the local network it is reached through a bot that calls the
+MCP server on the LAN.
 
-Nothing in `web/` or `desktop/` changes yet. **This document stays
-authoritative for the desktop app**; `docs/` is authoritative for the hosted
-platform, where the filesystem stops being the schema and becomes an import
-format.
+Nothing in `web/` or `desktop/` changes. **This document stays authoritative
+for the desktop app**; `docs/` is authoritative for the hosted platform, where
+the filesystem stops being the schema and becomes an import format.
 
 **Vocabulary differs on purpose.** What this desktop app calls a **model**,
 the hosted platform calls a **`Project`** — the same folder, a wider scope.
@@ -150,17 +153,17 @@ renaming the schema.
 |---|---|
 | [`docs/index.md`](docs/index.md) | Project intro |
 | [`docs/roadmap.md`](docs/roadmap.md) | Phased plan (Phase 0 = design) |
-| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 279 FRs · 22 NFRs · 5 IRs |
+| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 160 FRs · 22 NFRs · 2 IRs, plus the withdrawn list |
 | [`docs/architecture/repository-layout.md`](docs/architecture/repository-layout.md) | Where the new code goes and why `web/` stays |
-| [`docs/architecture/backend.md`](docs/architecture/backend.md) | FastAPI domains, the three permission gates |
+| [`docs/architecture/backend.md`](docs/architecture/backend.md) | FastAPI domains, the membership gate, jobs, the sandbox runner |
 | [`docs/architecture/frontend.md`](docs/architecture/frontend.md) | Next.js layers, httpOnly session, downloads |
 | [`docs/architecture/database-schema.md`](docs/architecture/database-schema.md) | PostgreSQL schema and its invariants |
 | [`docs/architecture/api-specification.md`](docs/architecture/api-specification.md) | REST surface, error codes, examples |
-| [`docs/architecture/catalog-sources.md`](docs/architecture/catalog-sources.md) | GitHub sync vs hosted upload, the geometry gap |
-| [`docs/architecture/access-control.md`](docs/architecture/access-control.md) | Entitlements, access codes, the download gate |
-| [`docs/architecture/cost-model.md`](docs/architecture/cost-model.md) | The pricing engine, ported and re-homed |
-| [`docs/architecture/customizer.md`](docs/architecture/customizer.md) | Buyer-run generators, the sandbox, the run directory |
-| [`docs/architecture/desktop-client.md`](docs/architecture/desktop-client.md) | How this app becomes an API client |
+| [`docs/architecture/catalog-sources.md`](docs/architecture/catalog-sources.md) | GitHub sync, uploads, the import invariant |
+| [`docs/architecture/cost-model.md`](docs/architecture/cost-model.md) | The pricing engine, with catalog-owned rates |
+| [`docs/architecture/customizer.md`](docs/architecture/customizer.md) | Server-side generators, the sandbox, the run directory |
+| [`docs/architecture/mcp-server.md`](docs/architecture/mcp-server.md) | Tools for the bot, API tokens, wiring |
+| [`docs/architecture/deployment.md`](docs/architecture/deployment.md) | Helm on a self-hosted k3s cluster, storage, backups |
 
 Serve them with `docker compose up docs` → <http://localhost:2013>.
 

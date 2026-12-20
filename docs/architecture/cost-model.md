@@ -1,7 +1,7 @@
 # Cost Model
 
-What a print costs, what it should sell for, and why the same public
-project shows a different number to every maker who looks at it.
+What a print costs, what it should sell for, and where each input to
+that number lives.
 
 The project here is the desktop app's, carried over whole — it works and
 it is in daily use. What changes is *where the inputs live*, and that
@@ -9,36 +9,36 @@ change is the whole design problem.
 
 ---
 
-## The split that defines everything
+## Two kinds of input, one owner
 
-Costing needs two kinds of input, and they belong to two different
-people.
+Costing needs two kinds of input.
 
-| The **catalog** knows | The **viewer** knows |
+| The **project** knows | The **catalog** knows |
 |---|---|
-| Grams and seconds per plate | What a kilogram of PLA costs them |
-| Which materials, in what proportion | What their printer cost and how long it lasts |
-| How many pieces per plate (`yield`) | What their electricity costs |
-| Which supplies, in what quantity | What they paid for a bag of 100 rings |
-| How many minutes of labor | What an hour of their time is worth |
-| Failure risk, labor basis | Their markup and their local tax |
+| Grams and seconds per plate | What a kilogram of PLA costs |
+| Which materials, in what proportion | What the printer cost and how long it lasts |
+| How many pieces per plate (`yield`) | What electricity costs |
+| Which supplies, in what quantity | What a bag of 100 rings cost |
+| How many minutes of labor | What an hour of labor is worth |
+| Failure risk, labor basis | The default markup and the local tax |
 
-The catalog's half is a **fact about the design**. The viewer's half is
-a **fact about their business**. Storing the second on the project — as
-the desktop app effectively did, because there was only ever one user —
-would publish a maker's spool prices and machine costs to everyone who
-can see the project.
+The project's half is a **fact about the design**. The catalog's half is
+a **fact about the business** — and the business is the catalog's
+members together, so there is one copy of it. `projects` carries grams,
+seconds, quantities and percentages; `cost_settings`, `filaments` and
+`supplies` are keyed to the **catalog** (FR-113, FR-116, FR-129). Every
+member sees the same cost card for the same project.
 
-So: `projects` carries grams, seconds, quantities and percentages.
-`cost_settings`, `filaments` and `supplies` are keyed to a **user**.
-A cost card is computed per request, for the caller, and a guest gets
-`401` rather than an anonymous estimate (FR-145).
+This is the desktop app's arrangement, where `catalog.yaml` held the
+inventory beside the models. The hosted version keeps the split between
+the two halves so a price is never stored on a project, and imports the
+inventory out of `catalog.yaml` once when the catalog is created
+(FR-126).
 
-This is also why supply lines reference a **string key**, not a foreign
-key (FR-128). Two makers looking at the same public project each price
-`bolsa-de-carton` from their own purchase history; a maker who has never
-bought one sees that line as explicitly unresolved and contributing
-nothing.
+Supply lines reference a **string key**, not a foreign key (FR-128). A
+README may name `bolsa-de-carton` before anyone has recorded buying
+one; that line prices as explicitly unresolved and contributing nothing,
+rather than failing the import.
 
 ---
 
@@ -61,13 +61,13 @@ price    = total + tax
 
 ```mermaid
 flowchart LR
-    subgraph Catalog["From the catalog"]
+    subgraph Project["From the project"]
         G["grams · seconds<br/>per-material split"]
         Q["supply and packaging<br/>quantities"]
         Y["yield · labor_minutes<br/>labor_basis · failure_risk"]
     end
 
-    subgraph Viewer["From the viewer"]
+    subgraph Business["From the catalog's rates and inventory"]
         R["filament rates"]
         MR["printer · power<br/>electricity"]
         SP["supply unit prices<br/>derived from purchases"]
@@ -212,8 +212,8 @@ Not every sliced file is the same kind of thing.
 
 ```text
 out/plate.gcode.3mf              → the "Estimate" group — the reference print
-out/juanito1/order.gcode.3mf     → batch "juanito1" — one real customer order
-out/juanito2/order.gcode.3mf     → batch "juanito2"
+out/order-1042/plate.gcode.3mf   → batch "order-1042" — one real customer order
+out/order-1043/plate.gcode.3mf   → batch "order-1043"
 ```
 
 Files directly inside an output directory form the **Estimate** group;
@@ -227,9 +227,7 @@ Two rules about which files count at all:
   nothing (FR-089).
 - **Geometry is never opened to render a page** (NFR-004). Every gram
   and second comes from a `slice_summaries` row extracted once at
-  import. This is what makes a 100-project catalog page fast, and it is
-  what makes the sidecar mechanism possible at all (see
-  [`catalog-sources.md`](catalog-sources.md#the-slice-sidecar)).
+  import. This is what makes a 100-project catalog page fast.
 
 ---
 
@@ -310,9 +308,20 @@ back-solved and saved (FR-142).
 markup_percent = (target_pre_tax − landed) / landed × 100
 ```
 
-For a kit, the same field back-solves the **discount** instead, because
-a kit's price is normally set below the sum of its parts and the
-components' own margins are not the kit author's to rewrite.
+For a kit, the target is measured against the sum of its components,
+whose own margins are not the kit's to rewrite:
+
+- **Below the sum**, the field back-solves the kit's **discount**. This
+  is the normal case — a bag of three parts sells for less than the
+  three separately.
+- **Above the sum**, the extra is profit carried by the **kit's own
+  markup** on what it adds itself: its labor and its supplies. Because
+  that changes what the sale earns, the card shows the new price, the
+  extra profit and the resulting markup, and waits for a confirm before
+  writing. Any kit discount is cleared in the same write, since a kit
+  priced up is no longer selling below its parts.
+- A kit that adds **no cost of its own** has nothing to mark up. The card
+  says so and points at raising a component's price instead.
 
 Values are rounded to two decimals, which is why real catalog
 frontmatter contains lines like `markup_percent: 143.61` — the artefact
@@ -366,46 +375,32 @@ practical way to keep it correct.
 
 The service layer around it does the querying: load the project, its slice
 summaries, its supply lines, its component graph; load the caller's cost
-settings, filaments and supplies; hand the lot to the engine.
+settings, filaments and supplies **of the project's catalog**; hand the
+lot to the engine.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Ana
-    actor Luis
+    actor Member
     participant API as GET /projects/{id}/cost
     participant DB as PostgreSQL
     participant Eng as costing engine (pure)
 
-    Note over Ana,Luis: both are looking at the SAME public project
-
-    Ana->>API: request, as Ana
+    Member->>API: request
+    API->>API: membership check
     API->>DB: project + slice summaries + supply lines + components
-    API->>DB: Ana's cost_settings, filaments, supplies
-    API->>Eng: compute(catalog_facts, ana_rates)
-    Eng-->>API: landed 0.24 · price 0.44
-    API-->>Ana: her cost card
-
-    Luis->>API: request, as Luis
-    API->>DB: the same catalog facts
-    API->>DB: LUIS'S cost_settings, filaments, supplies
-    Note over DB: Luis has never bought<br/>"kit-de-placa-de-retroiluminacion-led"
-    API->>Eng: compute(catalog_facts, luis_rates)
-    Eng-->>API: landed 0.09 · unresolved: [that supply]
-    API-->>Luis: a different card, with the gap named
-
-    participant Guest as A guest
-    Guest->>API: request, unauthenticated
-    API-->>Guest: 401 — no anonymous estimates (FR-145)
+    API->>DB: the catalog's cost_settings, filaments, supplies
+    API->>Eng: compute(project_facts, catalog_rates)
+    Eng-->>API: landed 0.24 · price 0.44 · unresolved: []
+    API-->>Member: the cost card
 ```
 
-The engine is called twice with identical catalog facts and different
-viewer facts, and that is the entire point. Nothing about a price is
-ever stored on the project.
+Nothing about a price is ever stored on the project; it is computed on
+every request from the two halves.
 
 Money is `Numeric` in the database and `Decimal` in Python, never
 `float`. The currency is a bare prefix string (`"$"`), not an ISO code —
-carried over from the desktop app, and adequate as long as one user has
+carried over from the desktop app, and adequate as long as one catalog has
 one currency. Rounding happens at the presentation edge only; every
 intermediate stays full-precision, or a kit of 52 keycaps accumulates
 visible error.
@@ -416,12 +411,10 @@ visible error.
 
 | Situation | What the cost card does |
 |---|---|
-| No `cost_settings` for the viewer | Card absent; the UI prompts them to configure rates |
-| Guest viewer | `401` — no anonymous estimates (FR-145) |
+| No rates configured for the catalog | Card absent; the UI points at Settings |
 | No sliced `.3mf` in an output folder | Filament and machine rows hidden; supplies and labor still price |
 | `.3mf` present but at the project root | Treated as source, prices at nothing (FR-089) |
-| Slice summary from a sidecar | Prices normally; a real parsed file would outrank it (FR-088) |
-| Supply key not in the viewer's inventory | Line contributes 0, listed in `unresolved_supplies` |
+| Supply key not in the catalog's inventory | Line contributes 0, listed in `unresolved_supplies` |
 | Filament material not in the rate table | Falls back to the default rate |
 | Neither printer price nor power configured | Machine row hidden entirely |
 | `labor_per_hour` unset | Falls back to 20/hour (FR-131) |

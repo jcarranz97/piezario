@@ -64,32 +64,30 @@ frontend/
 ├── proxy.ts                # route guard (Next 16's middleware)
 ├── app/
 │   ├── layout.tsx  providers.tsx  globals.css
-│   ├── login/  register/  logout/route.ts  forgot-password/  reset-password/
-│   ├── discover/                       # public catalog directory
-│   ├── redeem/                         # access-code redemption
-│   ├── settings/{account,cost,filaments,supplies,notifications}/
-│   ├── me/{catalogs,entitlements}/
-│   ├── admin/{users}/
-│   └── [username]/                     # public profile — LAST segment
-│       └── [catalog]/
-│           ├── page.tsx                # the project grid
-│           ├── settings/               # visibility, editors, source, access
-│           ├── projects/[...path]/       # project detail, by path with redirects
-│           ├── fonts/  icons/
-│           └── access/                 # entitlements + codes (owner only)
-├── actions/                # auth, catalogs, sources, projects, uploads,
-│                           # entitlements, codes, inventory, cost, downloads
+│   ├── login/  logout/route.ts
+│   ├── page.tsx                        # the user's catalogs
+│   ├── settings/{account,tokens}/      # password, API tokens for the bot
+│   ├── admin/users/                    # create, reset, deactivate (admin only)
+│   ├── api/{download,upload}/          # route handlers that inject the token
+│   └── [catalog]/                      # catalog slug — LAST segment
+│       ├── page.tsx                    # the project grid
+│       ├── projects/[...path]/         # project detail, by path with redirects
+│       ├── fonts/  icons/
+│       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
+│       ├── sync/                       # source, sync status, sync review
+│       └── settings/                   # members, import controls
+├── actions/                # auth, users, tokens, catalogs, sources, projects,
+│                           # uploads, inventory, cost, customizer
 ├── lib/                    # api.ts + one *.api.ts per domain + pure helpers
-├── components/             # catalog/ project/ files/ cost/ access/ inventory/
-│                           # fonts/ icons/ layout/ forms/ markdown/ common/
+├── components/             # catalog/ project/ files/ cost/ customizer/
+│                           # inventory/ fonts/ icons/ layout/ forms/ markdown/
 └── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
 ```
 
-Route ordering matters: `[username]` is a root-level catch-all, so every
-real application route (`settings`, `discover`, `redeem`, `admin`,
-`login`) must be a reserved username the backend refuses at registration
-(`USERNAME_RESERVED`, see
-[`api-specification.md`](api-specification.md#post-authregister)).
+Route ordering matters: `[catalog]` is a root-level catch-all, so every
+real application route (`settings`, `admin`, `login`, `api`) is a
+reserved slug the backend refuses at catalog creation
+(`CATALOG_SLUG_RESERVED`).
 
 ## `lib/api.ts`
 
@@ -138,9 +136,9 @@ export async function toApiError(res: Response): Promise<ApiError> {
 }
 ```
 
-`details` is carried through deliberately. Quota and entitlement errors
-put the numbers a user needs into `details`, and NFR-015 requires the UI
-to show them rather than a generic failure.
+`details` is carried through deliberately. Sync and upload errors put
+the file, number or limit a user needs into `details`, and NFR-015
+requires the UI to show them rather than a generic failure.
 
 Each domain file follows the same shape: types mirroring the backend
 schemas 1:1 in snake_case, a local `authHeaders(token?)`,
@@ -148,22 +146,26 @@ schemas 1:1 in snake_case, a local `authHeaders(token?)`,
 `throw await toApiError(res)` for everything else.
 
 ```ts
-// lib/entitlements.api.ts — server-side only.
-export async function grantEntitlement(
+// lib/inventory.api.ts — server-side only.
+export async function recordPurchase(
   catalogId: string,
-  payload: GrantEntitlementPayload,
+  supplyKey: string,
+  payload: PurchasePayload,
   token: string,
-): Promise<Entitlement> {
-  const res = await fetch(`${apiBaseUrl()}/catalogs/${catalogId}/entitlements`, {
-    method: "POST",
-    headers: { ...authHeaders(token), "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
+): Promise<Purchase> {
+  const res = await fetch(
+    `${apiBaseUrl()}/catalogs/${catalogId}/supplies/${encodeURIComponent(supplyKey)}/purchases`,
+    {
+      method: "POST",
+      headers: { ...authHeaders(token), "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    },
+  );
   if (!res.ok) {
     throw await toApiError(res);
   }
-  return (await res.json()) as Entitlement;
+  return (await res.json()) as Purchase;
 }
 ```
 
@@ -175,15 +177,15 @@ localized copy per domain:
 ```ts
 "use server";
 
-function messageFor(error: unknown, t: Dictionary["access"]): string {
+function messageFor(error: unknown, t: Dictionary["supplies"]): string {
   if (error instanceof ApiError) {
     switch (error.code) {
-      case "NOT_CATALOG_OWNER":
-        return t.errorNotOwner;
-      case "USER_NOT_FOUND":
-        return t.errorNoSuchUser;
-      case "ENTITLEMENT_EXISTS":
-        return t.errorAlreadyGranted;
+      case "SUPPLY_NOT_FOUND":
+        return t.errorNoSuchSupply;
+      case "PURCHASE_URL_SCHEME":
+        return t.errorUrlScheme;
+      case "VALIDATION_ERROR":
+        return t.errorInvalid;
       default:
         return t.errorGeneric;
     }
@@ -191,33 +193,36 @@ function messageFor(error: unknown, t: Dictionary["access"]): string {
   return t.errorGeneric;
 }
 
-export async function grantEntitlementAction(
-  catalogId: string,
-  _prevState: GrantState,
+export async function recordPurchaseAction(
+  catalog: { id: string; slug: string },
+  supplyKey: string,
+  _prevState: PurchaseState,
   formData: FormData,
-): Promise<GrantState> {
+): Promise<PurchaseState> {
   const token = (await cookies()).get(AUTH_COOKIE_NAME)?.value;
   const { dict } = await getServerI18n();
   if (!token) {
-    redirect(`/login?next=/me/catalogs`);
+    redirect(`/login?next=/${catalog.slug}/supplies`);
   }
 
-  const username = String(formData.get("grantee_username") ?? "").trim();
-  if (!username) {
-    return { error: dict.access.errorRequired };
+  const price = Number(formData.get("package_price"));
+  const quantity = Number(formData.get("package_quantity"));
+  if (!(quantity > 0) || !(price >= 0)) {
+    return { error: dict.supplies.errorInvalid };
   }
 
   try {
-    await grantEntitlement(catalogId, {
-      grantee_username: username,
-      project_id: (formData.get("project_id") as string) || null,
-      note: (formData.get("note") as string) || null,
+    await recordPurchase(catalog.id, supplyKey, {
+      package_price: price,
+      package_quantity: quantity,
+      purchased_on: (formData.get("purchased_on") as string) || null,
+      url: (formData.get("url") as string) || null,
     }, token);
   } catch (error) {
-    return { error: messageFor(error, dict.access) };
+    return { error: messageFor(error, dict.supplies) };
   }
 
-  revalidatePath(`/me/catalogs`);
+  revalidatePath(`/${catalog.slug}/supplies`);
   return { error: null, ok: true };
 }
 ```
@@ -230,33 +235,33 @@ extra arguments are bound first so the action still matches
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Ana
+    actor Member
     participant Form as Client form
-    participant Act as grantEntitlementAction
+    participant Act as recordPurchaseAction
     participant Cookie as httpOnly cookie
-    participant Api as lib/entitlements.api.ts
+    participant Api as lib/inventory.api.ts
     participant BE as FastAPI
 
-    Ana->>Form: submits "grant bob access"
+    Member->>Form: "bought 100 rings for 85"
     Form->>Act: useActionState → formAction(FormData)
     Note over Form: isPending = true,<br/>button shows a spinner
     Act->>Cookie: cookies().get("piez_token")
     Cookie-->>Act: token
     Act->>Act: validate the fields it can
-    Act->>Api: grantEntitlement(catalogId, payload, token)
-    Api->>BE: POST /catalogs/{id}/entitlements
+    Act->>Api: recordPurchase(catalogId, key, payload, token)
+    Api->>BE: POST /catalogs/{id}/supplies/{key}/purchases
 
     alt backend rejects
-        BE-->>Api: 409 {error:{code:"ENTITLEMENT_EXISTS"}}
+        BE-->>Api: 422 {error:{code:"PURCHASE_URL_SCHEME"}}
         Api-->>Act: throw ApiError
-        Act->>Act: messageFor(error, dict.access)
-        Act-->>Form: { error: "Bob already has access." }
-        Form-->>Ana: localized Alert, form keeps its values
+        Act->>Act: messageFor(error, dict.supplies)
+        Act-->>Form: { error: "The link must start with http or https." }
+        Form-->>Member: localized Alert, form keeps its values
     else accepted
-        BE-->>Api: 201 Entitlement
-        Act->>Act: revalidatePath("/me/catalogs")
+        BE-->>Api: 201 Purchase (with the new unit price)
+        Act->>Act: revalidatePath("/{catalog}/supplies")
         Act-->>Form: { error: null, ok: true }
-        Form-->>Ana: the list re-renders with Bob on it
+        Form-->>Member: the list re-renders with the new unit price
     end
 ```
 
@@ -297,13 +302,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 nav and the page all call it — without it, `/auth/me` is fetched three
 times per render.
 
-`proxy.ts` guards only the routes that are meaningless without a
-session (`/settings/*`, `/me/*`, `/admin/*`). It is a UX guard: the real
-check is repeated in the action and enforced by the backend (NFR-006).
+`proxy.ts` redirects every route except `/login` to the login page when
+there is no session, since nothing in the product is public. It is a
+UX guard: the real check is repeated in the action and enforced by the backend (NFR-006).
 
 ## Downloads: never point the browser at the backend
 
-The API has no browser-reachable origin in production, and the download
+The browser talks only to the frontend's own origin, and the download
 endpoint needs a bearer token the browser cannot supply. Both problems
 are solved the same way — a route handler on **this** origin that
 injects the token and follows the redirect:
@@ -323,9 +328,9 @@ export async function GET(
     cache: "no-store",
   });
 
-  // The backend answers 302 with a short-lived signed object-storage URL
-  // (FR-168). Hand that straight to the browser: the bytes never pass
-  // through this server, and the URL expires on its own.
+  // The backend answers 302 with a short-lived signed URL (FR-168) —
+  // an HMAC-signed /files/signed/… path for the local-disk store, or a
+  // presigned S3 URL. Hand it to the browser; it expires on its own.
   const location = upstream.headers.get("location");
   if (upstream.status === 302 && location) {
     return NextResponse.redirect(location);
@@ -356,38 +361,38 @@ The one place the frontend does real work. Uploads bypass server actions
 process — and go to a route handler that streams to the backend, with
 `XMLHttpRequest` on the client for progress events.
 
-The quota meter is fed from the `quota` object every upload response
-carries, so it stays accurate without a separate poll. A
-`507 STORAGE_QUOTA_EXCEEDED` is rendered with the real numbers from
-`error.details` (NFR-015):
+Progress, per-file status and the ingest summary come from the upload
+response and the ingest job. An error names the file and the limit it
+broke (NFR-015):
 
-> Not enough space. This upload is 412 MB, you have 214 MB of your 1 GB
-> used, and 786 MB free. Free up space, or ask a maintainer to raise
-> your quota.
+> `Pencil_PLA_5h45m.gcode.3mf` is 612 MB; the limit is 500 MB per file.
 
-## Access-aware rendering
+On a project of a GitHub-backed catalog the Files tab shows the
+repository's text files read-only and an **Upload** area for printable
+files, which go under `out/` by default (FR-050).
 
-Every project payload carries `viewer_can_download` and `viewer_can_edit`,
-computed server-side per request. The UI branches on those two booleans
-and never re-derives access from `access_level` plus a guessed
-entitlement — that would be a second implementation of the rule, and it
-would drift.
+## Customizer
 
-A paid project the viewer lacks renders its page in full — cover,
-description, tags, badges — with the file table replaced by an explicit
-panel saying what is withheld and offering the redeem form (FR-148,
-FR-176). It never pretends the files do not exist.
+The form is `components/customizer/`, ported from the desktop app's
+`web/components/model/customizer.tsx`: the same Basic/Advanced split,
+`DEPENDENT_DEFAULTS`, `MULTI_FIELDS` rows and swatch pickers, driven by
+the `customize_schema` the API returns. Generate posts to a server
+action that starts a run and returns its id; the component then polls
+the run every two seconds until it is `done` or `failed`, and shows the
+3MF preview and download links of its files. Recent runs of the project
+are listed underneath with who started them and from where (web or bot).
 
 ## Cost cards
 
-The cost card is fetched from `/projects/{id}/cost` on the server for the
-signed-in viewer and is simply absent for guests. Rows with `null` are
+The cost card is fetched from `/projects/{id}/cost` on the server. Rows
+with `null` are
 not rendered (FR-144); rows expand to their per-file breakdown; the
 price is an editable field that posts a `target_price` and re-renders
 with the back-solved markup (FR-142).
 
-Because two different makers see two different cost cards for the same
-public project, nothing about cost may ever be cached at the route level.
+A cost card depends on the catalog's current rates and purchases, so it
+is never cached at the route level; editing a rate or recording a
+purchase revalidates the catalog's paths.
 
 ## UI stack
 
@@ -426,11 +431,8 @@ so a missing or extra key is a compile error. Server components call
 `getServerI18n()`; client components call `useI18n()`. Component files
 contain no literal user-facing strings.
 
-Locale resolution: an explicit `piez_locale` cookie, then
-`Accept-Language`, then `en` (FR-201). Note the inversion from
-PrintForHelp — this platform is English-default with Spanish shipped,
-because its audience is makers on the open internet rather than one
-Spanish-speaking community.
+Locale resolution: the user's `preferred_locale`, then an explicit
+`piez_locale` cookie, then `Accept-Language`, then `es` (FR-201).
 
 ## Quality gates
 
