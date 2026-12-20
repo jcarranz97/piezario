@@ -150,7 +150,7 @@ renaming the schema.
 |---|---|
 | [`docs/index.md`](docs/index.md) | Project intro |
 | [`docs/roadmap.md`](docs/roadmap.md) | Phased plan (Phase 0 = design) |
-| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 268 FRs · 22 NFRs · 5 IRs |
+| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 279 FRs · 22 NFRs · 5 IRs |
 | [`docs/architecture/repository-layout.md`](docs/architecture/repository-layout.md) | Where the new code goes and why `web/` stays |
 | [`docs/architecture/backend.md`](docs/architecture/backend.md) | FastAPI domains, the three permission gates |
 | [`docs/architecture/frontend.md`](docs/architecture/frontend.md) | Next.js layers, httpOnly session, downloads |
@@ -159,6 +159,7 @@ renaming the schema.
 | [`docs/architecture/catalog-sources.md`](docs/architecture/catalog-sources.md) | GitHub sync vs hosted upload, the geometry gap |
 | [`docs/architecture/access-control.md`](docs/architecture/access-control.md) | Entitlements, access codes, the download gate |
 | [`docs/architecture/cost-model.md`](docs/architecture/cost-model.md) | The pricing engine, ported and re-homed |
+| [`docs/architecture/customizer.md`](docs/architecture/customizer.md) | Buyer-run generators, the sandbox, the run directory |
 | [`docs/architecture/desktop-client.md`](docs/architecture/desktop-client.md) | How this app becomes an API client |
 
 Serve them with `docker compose up docs` → <http://localhost:2013>.

@@ -17,14 +17,15 @@ flowchart LR
     P1["Phase 1<br/>Accounts and Catalogs"]
     P2["Phase 2<br/>Catalog Import"]
     P3["Phase 3<br/>Access and Entitlements"]
+    P3b["Phase 3b<br/>Customizer"]
     P4["Phase 4<br/>Cost Model"]
     P5["Phase 5<br/>Collaboration"]
     P6["Phase 6<br/>Desktop Client"]
     P7["Phase 7<br/>Polish"]
 
-    P0 --> P1 --> P2 --> P3
+    P0 --> P1 --> P2 --> P3 --> P3b
     P2 --> P4
-    P3 --> P5
+    P3b --> P5
     P4 --> P5
     P5 --> P6 --> P7
     P2 -. "FR-192 is worth pulling forward" .-> P6
@@ -70,7 +71,7 @@ Goal: agree on the project before writing code. This phase produces
 documents, not endpoints.
 
 - [x] `docs/` scaffold — MkDocs Material, nav, theme, stylesheet
-- [x] Requirements SRS — 268 FRs, 22 NFRs, 5 IRs, 27 data schemas
+- [x] Requirements SRS — 279 FRs, 22 NFRs, 5 IRs, 28 data schemas
 - [x] Roadmap with phased v1 scope
 - [x] Architecture: backend, frontend, database, API
 - [x] Architecture: catalog sources, access control, cost model,
@@ -224,6 +225,29 @@ here (FR-163). It is tempting to give them one for moderation, but a
 platform role that can read every paid file is exactly the thing a
 seller is trusting us not to build.
 
+## Phase 3b: Customizer 📅
+
+Goal: a buyer fills a form on a parametric project and downloads their
+own variant, generated on the server. It follows Phase 3 because its
+output is a paid download. Design:
+[`architecture/customizer.md`](architecture/customizer.md).
+
+- [ ] Sandbox runner: unprivileged, read-only, no network, CPU / memory
+      / time caps (NFR-011)
+- [ ] First runtime image, `cad-py312`, with pinned libraries (FR-275)
+- [ ] Introspection at sync and upload; schema stored on the project
+      (FR-272)
+- [ ] `customize.inputs` resolution, including another project's hosted
+      attachment; missing inputs reported at sync (FR-274)
+- [ ] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
+- [ ] Run queue, polling, cache by key (FR-276)
+- [ ] Per-user and per-run limits (FR-277)
+- [ ] Output gate and expiry (FR-278, FR-279)
+- [ ] Customizer form on the project page, ported from
+      `web/components/model/customizer.tsx`, with the 3MF preview
+- [ ] Owner controls and run history (FR-280)
+- [ ] Estimated cost card on generated output (FR-281)
+
 ## Phase 4: Cost Model 📅
 
 Goal: the desktop app's pricing, per user, on the web.
@@ -306,7 +330,6 @@ design that stores a price on the project is wrong.
       `username_chosen` gate already exist for it
 - [ ] Payment-provider webhook creating entitlements (IR-003, FR-166)
 - [ ] Public catalog directory with ranking (FR-195)
-- [ ] Server-side customizer runs, sandboxed (FR-202, NFR-011)
 - [ ] Slicer profiles as a first-class entity, replacing the free-text
       `profiles` list
 

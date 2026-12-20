@@ -42,6 +42,7 @@ nav:
     - Catalog Sources & Sync: architecture/catalog-sources.md
     - Access & Entitlements: architecture/access-control.md
     - Cost Model: architecture/cost-model.md
+    - Customizer: architecture/customizer.md
     - Desktop Client: architecture/desktop-client.md
 
 markdown_extensions:
