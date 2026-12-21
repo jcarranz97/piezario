@@ -52,12 +52,14 @@ const en = {
     form: {
       title: "New catalog",
       name: "Name",
-      slug: "Address",
-      slugHelp: "Lowercase letters, digits and dashes. The catalog lives at /{slug}.",
+      slug: "Address in Piezario",
+      slugHelp:
+        "The end of this catalog's URL: /{slug}. Lowercase letters, digits and dashes.",
       description: "Description",
       source: "Where the text lives",
       sourceGithub: "A GitHub repository",
-      sourceGithubHelp: "READMEs, scripts and catalog.yaml are synced from git.",
+      sourceGithubHelp:
+        "READMEs, scripts and catalog.yaml are synced from git. The repository is connected after the catalog is created, in the next release.",
       sourceHosted: "Uploaded here",
       sourceHostedHelp: "Everything is uploaded through this site.",
       sourceFixed: "This cannot be changed later.",
@@ -166,6 +168,11 @@ const en = {
       LAST_OWNER: "A catalog must keep at least one owner.",
       ALREADY_MEMBER: "That user is already a member.",
       VALIDATION_ERROR: "Some fields are not valid.",
+    } as Record<string, string>,
+    fields: {
+      slug: "Use only lowercase letters, digits and dashes, without a dash at either end. A web address does not go here.",
+      username: "3 to 64 characters: lowercase letters, digits, '-' and '_'.",
+      email: "That is not an email address.",
     } as Record<string, string>,
   },
 };

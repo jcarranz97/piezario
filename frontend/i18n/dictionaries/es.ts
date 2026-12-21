@@ -54,14 +54,14 @@ const es: Dictionary = {
     form: {
       title: "Nuevo catálogo",
       name: "Nombre",
-      slug: "Dirección",
+      slug: "Dirección en Piezario",
       slugHelp:
-        "Minúsculas, dígitos y guiones. El catálogo vive en /{slug}.",
+        "La parte final de la URL de este catálogo: /{slug}. Minúsculas, dígitos y guiones.",
       description: "Descripción",
       source: "Dónde vive el texto",
       sourceGithub: "Un repositorio de GitHub",
       sourceGithubHelp:
-        "Los README, scripts y catalog.yaml se sincronizan desde git.",
+        "Los README, scripts y catalog.yaml se sincronizan desde git. El repositorio se conecta después de crear el catálogo, en la próxima versión.",
       sourceHosted: "Subido aquí",
       sourceHostedHelp: "Todo se sube desde este sitio.",
       sourceFixed: "No se puede cambiar después.",
@@ -170,6 +170,11 @@ const es: Dictionary = {
       LAST_OWNER: "Un catálogo debe conservar al menos un propietario.",
       ALREADY_MEMBER: "Ese usuario ya es miembro.",
       VALIDATION_ERROR: "Algunos campos no son válidos.",
+    },
+    fields: {
+      slug: "Usa solo minúsculas, dígitos y guiones, sin guion al inicio ni al final. Aquí no va una dirección web.",
+      username: "De 3 a 64 caracteres: minúsculas, dígitos, '-' y '_'.",
+      email: "Eso no es un correo.",
     },
   },
 };

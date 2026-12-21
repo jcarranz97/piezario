@@ -14,7 +14,9 @@ export function failure(error: unknown, dict: Dictionary): ActionState {
     const raw = error.details?.errors;
     if (Array.isArray(raw)) {
       for (const item of raw as { field?: string; message?: string }[]) {
-        if (item.field && item.message) fields[item.field] = item.message;
+        if (item.field && item.message) {
+          fields[item.field] = dict.errors.fields[item.field] ?? item.message;
+        }
       }
     }
     return {

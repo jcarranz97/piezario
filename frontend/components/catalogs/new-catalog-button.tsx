@@ -3,6 +3,7 @@
 import {
   Button,
   Description,
+  FieldError,
   Input,
   Label,
   Modal,
@@ -21,7 +22,10 @@ import { useFormAction } from "@/lib/use-form-action";
 
 /** "Piezas de Ana" → "piezas-de-ana". */
 function slugify(name: string): string {
-  return name
+  // A pasted URL or path keeps only its last segment:
+  // "https://github.com/someone/3d-catalog" → "3d-catalog".
+  const last = name.replace(/\/+$/, "").split("/").pop() ?? name;
+  return last
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -38,6 +42,10 @@ export function NewCatalogButton() {
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [state, action, pending] = useFormAction(createCatalogAction);
+  // The submission whose field error the user has since edited away. An
+  // invalid field blocks native submit, so it must clear on the next edit.
+  const [editedAfter, setEditedAfter] = useState<number | undefined>();
+  const slugError = state.stamp !== editedAfter ? state.fields?.slug : undefined;
 
   return (
     <>
@@ -71,15 +79,15 @@ export function NewCatalogButton() {
                   value={slug}
                   onChange={(value) => {
                     setSlugTouched(true);
-                    setSlug(value.toLowerCase());
+                    setEditedAfter(state.stamp);
+                    setSlug(value.includes("/") ? slugify(value) : value.toLowerCase());
                   }}
-                  isInvalid={Boolean(state.fields?.slug)}
+                  isInvalid={Boolean(slugError)}
                 >
                   <Label>{t.slug}</Label>
                   <Input placeholder="piezas" />
-                  <Description>
-                    {state.fields?.slug ?? t.slugHelp.replace("{slug}", slug || "…")}
-                  </Description>
+                  <Description>{t.slugHelp.replace("{slug}", slug || "…")}</Description>
+                  <FieldError>{slugError}</FieldError>
                 </TextField>
                 <TextField name="description">
                   <Label>

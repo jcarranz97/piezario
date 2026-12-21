@@ -3,6 +3,7 @@
 import {
   Button,
   Description,
+  FieldError,
   Input,
   Label,
   ListBox,
@@ -25,6 +26,10 @@ export function NewUserButton({ onCreated }: { onCreated: (name: string) => void
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<PlatformRole>("user");
   const [state, action, pending] = useFormAction(createUserAction);
+  // Cleared on the next edit: an invalid field blocks native submit.
+  const [editedAfter, setEditedAfter] = useState<number | undefined>();
+  const usernameError =
+    state.stamp !== editedAfter ? state.fields?.username : undefined;
 
   useEffect(() => {
     if (state.ok) {
@@ -52,13 +57,12 @@ export function NewUserButton({ onCreated }: { onCreated: (name: string) => void
                 <TextField
                   name="username"
                   isRequired
-                  isInvalid={Boolean(state.fields?.username)}
+                  isInvalid={Boolean(usernameError)}
+                  onChange={() => setEditedAfter(state.stamp)}
                 >
                   <Label>{t.username}</Label>
                   <Input autoComplete="off" />
-                  {state.fields?.username && (
-                    <Description>{state.fields.username}</Description>
-                  )}
+                  <FieldError>{usernameError}</FieldError>
                 </TextField>
                 <TextField name="email" type="email" isRequired>
                   <Label>{t.email}</Label>
