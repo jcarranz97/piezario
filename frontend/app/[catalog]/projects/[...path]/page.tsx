@@ -5,6 +5,7 @@ import { LuArrowLeft } from "react-icons/lu";
 
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
+import { ScrollToTop } from "@/components/ui/scroll-to-top";
 import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
 import { formatDate } from "@/lib/format";
@@ -59,6 +60,7 @@ export default async function ProjectPage({
 
   return (
     <div className="flex flex-col gap-6">
+      <ScrollToTop deps={project.id} />
       <div className="flex flex-col gap-2">
         <nav className="flex flex-wrap items-center gap-1 text-sm text-muted">
           <Link href={`/${catalog.slug}`} className="flex items-center gap-1 hover:text-foreground">
