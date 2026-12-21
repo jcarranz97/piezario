@@ -14,6 +14,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
  && apt-get update \
  && apt-get install -y --no-install-recommends libgl1 libglu1-mesa libxrender1 libxext6 libfontconfig1 \
       fontconfig fonts-dejavu-core fonts-ubuntu \
+ && rm -f /etc/fonts/conf.d/05-reset-dirs-sample.conf \
  && rm -rf /var/lib/apt/lists/*
 
 COPY runtimes/cad-py312/requirements.txt /opt/piezario/requirements.txt
@@ -23,5 +24,6 @@ COPY backend/app/customizer/describe.py /opt/piezario/describe.py
 
 # Scripts run as an unprivileged user with a read-only root filesystem;
 # anything that wants a cache or a home gets /tmp.
-ENV HOME=/tmp MPLCONFIGDIR=/tmp XDG_CACHE_HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+# Unbuffered, so the page shows what a script prints while it runs.
+ENV HOME=/tmp MPLCONFIGDIR=/tmp XDG_CACHE_HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001

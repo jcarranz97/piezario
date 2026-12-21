@@ -106,6 +106,7 @@ class ProcessRunner:
             "PATH": os.environ.get("PATH", ""),
             "HOME": str(root),
             "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUNBUFFERED": "1",
         }
         try:
             done = subprocess.run(  # noqa: S603 — argv is built, never a shell
