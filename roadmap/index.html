@@ -1144,20 +1144,20 @@ ships to the cluster as it lands.</p>
 files, and browse and download them.</p>
 <h3 id="the-importer">The importer</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The core invariant, implemented <strong>once</strong>: a folder with no
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The core invariant, implemented <strong>once</strong>: a folder with no
       non-output subfolders is a project (§3.4)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>exclude</code> / <code>output_dirs</code> pattern matching, including the
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>exclude</code> / <code>output_dirs</code> pattern matching, including the
       dot-prefix rule and the path-vs-name distinction (FR-032)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>catalog.yaml</code> parsing with fallback-to-defaults (FR-048)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Frontmatter parsing: every field, plus legacy singular spellings
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>catalog.yaml</code> parsing with fallback-to-defaults (FR-048)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Frontmatter parsing: every field, plus legacy singular spellings
       and <code>packaging_cost</code> (FR-067, FR-069)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Unknown-key preservation (FR-074)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Derivation rules: title, description, cover, categories, kinds,
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Unknown-key preservation (FR-074)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Derivation rules: title, description, cover, categories, kinds,
       capabilities (FR-063 – FR-066, FR-076, FR-081)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>.3mf</code> slice-summary extraction as a background job (FR-087,
       NFR-003)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Content-hash dedupe on stored files (FR-084)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <strong>Shared invariant fixture corpus</strong> — pathological trees plus the
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Content-hash dedupe on stored files (FR-084)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <strong>Shared invariant fixture corpus</strong> — pathological trees plus the
       expected projects and categories, run in CI against the backend
       importer <strong>and</strong> <code>web/lib/catalog.ts</code> <strong>and</strong>
       <code>web/scripts/thumbnail.py</code>, so the three cannot drift apart
@@ -1175,26 +1175,26 @@ files, and browse and download them.</p>
 </ul>
 <h3 id="github-sync">GitHub sync</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Link a repo, public or with a fine-grained read-only token stored
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Link a repo, public or with a fine-grained read-only token stored
       encrypted (FR-039, FR-204, FR-205, FR-213)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Clone at a ref with size and time caps (FR-040, NFR-010)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Sync records: commit SHA, outcome, per-project diff (FR-041)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Manual sync + scheduled sync (FR-042)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Move detection by content hash, ambiguous matches held as suspected
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Clone at a ref with size and time caps (FR-040, NFR-010)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Sync records: commit SHA, outcome, per-project diff (FR-041)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Manual sync + scheduled sync (FR-042)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Move detection by content hash, ambiguous matches held as suspected
       moves (FR-220, FR-221)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Sync review surface (FR-223)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Failed sync leaves prior state intact; expired token reported
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Sync review surface (FR-223)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Failed sync leaves prior state intact; expired token reported
       plainly (FR-044, FR-208, NFR-017)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Removed-project detection without deletion (FR-045)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Projects with no printable files counted on every sync (FR-046)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Removed-project detection without deletion (FR-045)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Projects with no printable files counted on every sync (FR-046)</li>
 </ul>
 <h3 id="downloads-and-pages">Downloads and pages</h3>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Signed, short-lived download URLs; project archive (FR-167 –
       FR-171, FR-175)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Catalog grid: cover, categories, capability filter, tag filter,
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Catalog grid: cover, categories, capability filter, tag filter,
       search (FR-030, FR-031, FR-078)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Project detail: README, facts, files grouped by kind, gallery
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Project detail: README, facts, files grouped by kind, gallery
       (FR-083, FR-198)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Upload UI with progress; sync status panel with the last error in
       plain language (NFR-015)</li>
@@ -1215,8 +1215,15 @@ members.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Filaments and colors (FR-113 – FR-115)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Supplies with purchase history and the quantity-weighted derived
       unit price (FR-116 – FR-125)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> One-time import of <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> from
-      <code>catalog.yaml</code>, and export back (FR-121, FR-126)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Import <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> on the first sync
+      that finds them; from then on the database owns them and members
+      edit them on the web without touching the repository (FR-121,
+      FR-126)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Differences between the repository's <code>catalog.yaml</code> and the
+      database listed on the Sync tab after every sync, each with <em>take
+      from the file</em> or <em>keep the web's value</em> (FR-291)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Download a <code>catalog.yaml</code> carrying the web's values, comments and
+      other keys preserved, to commit when there is time (FR-292)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Per-file costing: per-material filament pricing, machine rate,
       risk buffer, yield division (FR-132 – FR-135)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Output-group batching — Estimate vs named batches (FR-136)</li>

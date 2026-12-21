@@ -2070,11 +2070,25 @@ member prices with the same ones.</p>
 <li><strong>FR-124</strong>: Replacing a supply photo must remove the previous file, so
   a <code>.png</code> replaced by a <code>.webp</code> does not linger.</li>
 <li><strong>FR-125</strong>: Deleting a supply must delete its photo.</li>
-<li><strong>FR-126</strong>: A catalog's inventory and cost settings must be importable
-  from the <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> sections of a
-  <code>catalog.yaml</code> when the catalog is created, and exportable back to the
-  same format at any time. After that the database is authoritative:
-  a sync never overwrites inventory edited in the web UI.</li>
+<li><strong>FR-126</strong>: A catalog's inventory and cost settings must be imported
+  from the <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> sections of its
+  <code>catalog.yaml</code> by the first sync that finds them while the catalog's
+  inventory is still empty — or, for a hosted catalog, by uploading a
+  <code>catalog.yaml</code>. After that the database is authoritative: members add
+  and edit supplies, filaments and rates in the web UI without touching
+  the repository, and a sync never overwrites them.</li>
+<li><strong>FR-291</strong>: Every later sync must compare those sections of
+  <code>catalog.yaml</code> with the database, item by item on the normalized keys
+  (FR-127), and show the differences on the Sync tab without applying
+  them: items only in the file, items only in the database, and changed
+  fields with both values. Each difference must offer <strong>take from the
+  file</strong> and <strong>keep the web's value</strong>; a kept difference stays listed
+  until the two agree. A malformed section is reported, never imported.</li>
+<li><strong>FR-292</strong>: A member must be able to download a <code>catalog.yaml</code> with the
+  inventory sections replaced by the database's values and every other
+  key and comment of the repository's file preserved, so committing it
+  brings the repository back in line and clears the differences
+  (FR-291) on the next sync.</li>
 <li><strong>FR-127</strong>: Inventory identifiers must be normalized to lower-kebab
   form on write.</li>
 <li><strong>FR-128</strong>: A project's supply and packaging lines must reference

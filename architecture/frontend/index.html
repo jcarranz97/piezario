@@ -1040,25 +1040,35 @@ runs on the server side of that boundary.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── app/
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── layout.tsx  providers.tsx  globals.css
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── login/  logout/route.ts
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── page.tsx                        # the user's catalogs
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── settings/{account,tokens}/      # password, API tokens for the bot
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── admin/users/                    # create, reset, deactivate (admin only)
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── api/{download,upload}/          # route handlers that inject the token
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   └── [catalog]/                      # catalog slug — LAST segment
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│       ├── page.tsx                    # the project grid
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│       ├── projects/[...path]/         # project detail, by path with redirects
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│       ├── fonts/  icons/
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│       ├── sync/                       # source, sync status, sync review
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│       ├── members/                    # owners manage, editors read
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│       └── settings/                   # name, import controls, delete
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── actions/                # auth, users, tokens, catalogs, sources, projects,
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│                           # uploads, inventory, cost, customizer
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── lib/                    # api.ts + one *.api.ts per domain + pure helpers
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── components/             # catalog/ project/ files/ cost/ customizer/
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│                           # inventory/ fonts/ icons/ layout/ forms/ markdown/
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>└── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── page.tsx                        # home: the only catalog, or the list
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── catalogs/                       # the user's catalogs, "New catalog"
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── settings/{account,tokens}/      # password, API tokens for the bot
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── admin/users/                    # create, reset, deactivate (admin only)
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── api/{download,upload}/          # route handlers that inject the token
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   └── [catalog]/                      # catalog slug — LAST segment
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│       ├── page.tsx                    # the project grid
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│       ├── projects/[...path]/         # project detail, by path with redirects
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│       ├── fonts/  icons/
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│       ├── sync/                       # source, sync status, sync review
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│       ├── members/                    # owners manage, editors read
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│       └── settings/                   # name, import controls, delete
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── actions/                # auth, users, tokens, catalogs, sources, projects,
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│                           # uploads, inventory, cost, customizer
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── lib/                    # api.ts + one *.api.ts per domain + pure helpers
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>├── components/             # catalog/ project/ files/ cost/ customizer/
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│                           # inventory/ fonts/ icons/ layout/ forms/ markdown/
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>└── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
 </code></pre></div>
+<p>The top bar carries only the app's name — followed by <code>/ slug</code> inside a
+catalog, as GitHub shows a repository — and the account menu, which
+holds <strong>Your catalogs</strong>, the account, user administration for admins,
+and sign-out. Most members belong to one catalog, so <code>/</code> takes them
+straight into it.</p>
+<p>Inside a catalog, the everyday pages — projects, fonts, icons, and the
+inventory — are tabs. Administration (<code>sync/</code>, <code>members/</code>, <code>settings/</code>)
+sits behind a gear button beside the catalog's name, because most
+members never open it and a row of tabs they don't use is noise.</p>
 <p>Route ordering matters: <code>[catalog]</code> is a root-level catch-all, so every
 real application route (<code>settings</code>, <code>admin</code>, <code>login</code>, <code>api</code>) is a
 reserved name the backend refuses for a catalog or a username

@@ -1152,11 +1152,16 @@ cannot change afterwards without being re-imported (FR-023).</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Printable files never come from git</strong>, whichever the source. A
+<p><strong>Printable files come mostly from uploads</strong>, whichever the source. A
 repository carries the recipe — READMEs, generator scripts,
 <code>catalog.yaml</code>, cover images — and the platform stores the <code>.3mf</code>,
 <code>.stl</code> and <code>.gcode</code> files that members upload against each project
-(FR-050).</p>
+(FR-050). A repository that does commit an <code>.stl</code> gets it imported like
+any other file; an uploaded file at the same path wins, and the sync
+says so (<code>UPLOAD_SHADOWS_REPOSITORY_FILE</code>).</p>
+<p>Every imported file is copied into the content-addressed file store, so
+a page never depends on a clone existing: the clone lives in a scratch
+directory for the length of one sync and is deleted after it.</p>
 <p><strong>What must be identical:</strong> the projects, the categories, the derived
 titles and covers, the capability badges, the cost cards. If a feature
 works for one source type and not the other, that is a bug.</p>
@@ -1247,9 +1252,15 @@ implementation is a defect, including a "quick" one in the frontend.</p>
 </tbody>
 </table>
 <p>A malformed <code>catalog.yaml</code> <strong>falls back to defaults rather than failing
-the sync</strong>. Its <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> sections are not
-read on sync; they are imported once when the catalog is created
-(FR-126), and after that the web UI owns the inventory. Taking a
+the sync</strong>. Its <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> sections are imported by
+the first sync that finds them, and after that the web UI owns the
+inventory (FR-126): day-to-day price and supply changes happen on the
+web, with no commit. Later syncs only <strong>compare</strong> the file with the
+database and list the differences on the Sync tab, each with <em>take from
+the file</em> or <em>keep the web's value</em> (FR-291). When there is time, a
+member downloads a <code>catalog.yaml</code> carrying the web's values — comments
+and the other keys untouched — and commits it, which clears the list
+(FR-292). Taking a
 catalog down because someone fat-fingered a colon
 is the wrong trade.</p>
 <h3 id="frontmatter">Frontmatter</h3>
@@ -1314,8 +1325,10 @@ full list is FR-067; the rules that are easy to get wrong:</p>
 <p>A public repository needs nothing — an anonymous <code>git clone</code> over
 HTTPS (FR-213).</p>
 <p>A <strong>private</strong> repository is read with a <strong>fine-grained personal access
-token</strong> that a member creates on GitHub and pastes when linking the
-source (FR-204):</p>
+token</strong> that an <strong>owner</strong> of the catalog creates on GitHub and pastes
+when linking the source (FR-204). Linking the repository and replacing
+its token are owner-only; editors see the source and its status and can
+press <strong>Sync now</strong>, but never handle the token:</p>
 <ul>
 <li>scoped to <strong>that one repository</strong>;</li>
 <li>permissions <strong>Contents: read-only</strong> and <strong>Metadata: read-only</strong>, and
@@ -1441,18 +1454,24 @@ people.</p>
 row would arrive with no uploaded files and no price, and every kit line
 would still point at the removed one.</p>
 <p>So a sync matches disappeared folders against newly appeared ones by
-their <strong>file content hashes</strong>, using path similarity only to break ties.
-A confident match is a move and carries everything forward (FR-220). An
-ambiguous one is held as a <em>suspected move</em> until a member says which
-it is (FR-221).</p>
+their <strong>file content hashes</strong>: the score is the Jaccard similarity of
+the two sets of <code>(rel_path, content_hash)</code> pairs. A score of at least
+0.8 that is each side's unique best match is a move, and carries
+everything forward (FR-220). A score of at least 0.3 — a folder renamed
+while half its files changed — is held as a <em>suspected move</em>: the old
+project stays alive until a member confirms the rename or rejects it on
+the Sync tab (FR-221). Anything lower is a removal plus a creation.</p>
 <h3 id="safety">Safety</h3>
 <p>A clone is HTTPS only, shallow at one ref, capped in bytes
 (<code>GIT_CLONE_MAX_BYTES</code>) and time (<code>GIT_CLONE_TIMEOUT_SECONDS</code>), and its
 tree is input to the importer, never executed by it (NFR-010). Scripts
 run only in the customizer's sandbox, and only when asked.</p>
-<p>The token is passed to that one command through a credential helper,
-never embedded in the remote URL, so the <code>git</code> command echoed on a
-failure cannot leak it (FR-205).</p>
+<p>The token is passed to that one command as an <code>http.extraHeader</code> in
+<code>GIT_CONFIG_*</code> environment variables — never in the remote URL or the
+argument list — so neither a process listing nor the <code>git</code> command
+echoed on a failure can leak it (FR-205). Host git config, credential
+helpers and prompts are disabled, and Git LFS pointers are left as
+pointers.</p>
 <hr />
 <h2 id="upload-the-pipeline">Upload: the pipeline</h2>
 <div class="mermaid">sequenceDiagram
@@ -1502,14 +1521,14 @@ stored once (FR-084).</p>
 </thead>
 <tbody>
 <tr>
-<td>Link the catalog repository</td>
-<td>New catalog → <strong>GitHub</strong></td>
+<td>Link the catalog repository (owners)</td>
+<td>Catalog → <strong>Sync</strong></td>
 <td>Repo URL, branch, and a token if it is private</td>
 </tr>
 <tr>
-<td>Replace an expired token</td>
-<td>Catalog → <strong>Source</strong></td>
-<td><strong>Replace token</strong></td>
+<td>Replace an expired token (owners)</td>
+<td>Catalog → <strong>Sync</strong></td>
+<td>Paste a new token, <strong>Save and check</strong></td>
 </tr>
 <tr>
 <td>Add printable files to a project</td>
@@ -1523,12 +1542,12 @@ stored once (FR-084).</p>
 </tr>
 <tr>
 <td>See which projects still lack files</td>
-<td>Catalog → <strong>Sync status</strong></td>
+<td>Catalog → <strong>Sync</strong></td>
 <td>The count of projects with no printable files</td>
 </tr>
 <tr>
 <td>Pull a commit in now</td>
-<td>Catalog → <strong>Sync status</strong></td>
+<td>Catalog → <strong>Sync</strong></td>
 <td><strong>Sync now</strong></td>
 </tr>
 <tr>

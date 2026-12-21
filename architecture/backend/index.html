@@ -1128,33 +1128,38 @@ see <a href="../mcp-server/"><code>mcp-server.md</code></a>.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── exceptions.py           # AppExceptionError + global handlers
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   ├── dependencies.py         # CurrentUser / AdminUser / Caller (web or token)
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│   ├── permissions.py          # require_member, require_owner
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── storage.py              # Storage Protocol + LocalDisk + S3 implementations
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── crypto.py               # source-token encryption (SOURCE_TOKEN_KEY)
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   ├── bootstrap.py            # default admin, dev seed — run in lifespan
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   ├── auth/                   # JWT issuance, login, password change
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── users/                  # admin: create, reset, deactivate, roles
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── tokens/                 # personal API tokens for MCP
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── catalogs/               # catalog CRUD, members
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── sources/                # GitHub link, token, sync orchestration
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── imports/                # the walker, frontmatter parser, derivation rules
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   │   ├── walker.py           # THE core invariant — one implementation
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   │   ├── frontmatter.py      # every field + legacy aliases + unknown-key capture
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   │   ├── derive.py           # title / description / cover / kinds / capabilities
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   │   ├── catalog_yaml.py     # import controls + one-time inventory import
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   │   └── threemf.py          # slice-summary extraction
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   ├── projects/               # Project, ProjectFile, components, path history
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>│   ├── uploads/                # multipart + zip ingest
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   ├── downloads/              # signed URLs, archives
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   ├── inventory/              # filaments, supplies, purchases (per catalog)
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   ├── costing/                # the pricing engine — pure functions, no I/O
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   ├── customizer/             # introspection, argv validation, runs
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   │   ├── spec.py             # the README's customize: block
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│   │   ├── argv.py             # toArgv port — the trust boundary
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   │   ├── rundir.py           # assembles the run directory
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   │   └── runner.py           # launches the sandbox (Docker or k8s Job)
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── audit_log/              # append-only; no router
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   └── jobs/                   # queue table, worker loop, scheduled jobs
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>└── tests/                      # mirrors app/, one package per domain
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── storage.py              # content-addressed blobs under MEDIA_ROOT (S3 later)
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── bootstrap.py            # default admin, dev seed — run in lifespan
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   ├── auth/                   # JWT issuance, login, password change
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   ├── users/                  # admin: create, reset, deactivate, roles
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── tokens/                 # personal API tokens for MCP
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── catalogs/               # catalog CRUD, members
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── sources/                # GitHub link, token, sync orchestration
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   │   ├── git.py              # ls-remote + capped clone; the token stays out of argv
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   │   ├── crypto.py           # source-token encryption (SOURCE_TOKEN_KEY)
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   │   ├── sync.py             # stage → diff → apply in one transaction
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   │   └── scheduler.py        # enqueue due syncs, fail stale runs
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── imports/                # the walker, frontmatter parser, derivation rules
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   │   ├── walker.py           # THE core invariant — one implementation
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   │   ├── frontmatter.py      # every field + legacy aliases + unknown-key capture
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   │   ├── derive.py           # title / description / cover / kinds / capabilities
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>│   │   ├── catalog_config.py   # import controls from catalog.yaml
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   │   ├── patterns.py         # exclude / output_dirs matching
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   │   ├── kinds.py            # extension → file kind → capability
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   │   └── threemf.py          # slice-summary extraction
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   ├── projects/               # Project, ProjectFile, components, path history
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   ├── uploads/                # multipart + zip ingest
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│   ├── downloads/              # signed URLs, archives
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   ├── inventory/              # filaments, supplies, purchases (per catalog)
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── costing/                # the pricing engine — pure functions, no I/O
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── customizer/             # introspection, argv validation, runs
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   │   ├── spec.py             # the README's customize: block
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   │   ├── argv.py             # toArgv port — the trust boundary
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>│   │   ├── rundir.py           # assembles the run directory
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>│   │   └── runner.py           # launches the sandbox (Docker or k8s Job)
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   ├── audit_log/              # append-only; no router
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>│   └── jobs/                   # queue table, worker loop, scheduled jobs
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>└── tests/                      # mirrors app/, one package per domain
 </code></pre></div>
 <h2 id="domain-module-layout">Domain Module Layout</h2>
 <p>Every domain has the same files. Copy a folder, swap the names, write
@@ -1430,7 +1435,9 @@ that one key → redirect (FR-167 – FR-169).</p>
 <p>Every expensive operation is a job, never a request (NFR-003). The
 queue is a PostgreSQL table drained by the worker with
 <code>SELECT … FOR UPDATE SKIP LOCKED</code>, so no broker is needed and a second
-worker replica is safe.</p>
+worker replica is safe. The same process ticks the scheduler every
+minute, enqueueing due syncs; on start it fails any run left <code>running</code>
+by a worker that died, so a catalog never sticks at "Syncing…".</p>
 <table>
 <thead>
 <tr>

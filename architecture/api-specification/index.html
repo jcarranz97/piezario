@@ -928,6 +928,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#get-catalogsidprojectsby-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GET /catalogs/{id}/projects/by-path
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#get-projectsid" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -960,6 +971,17 @@
     <span class="md-ellipsis">
       
         POST /catalogs/{id}/uploads
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#get-filesidcontent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GET /files/{id}/content
       
     </span>
   </a>
@@ -1597,12 +1619,22 @@ name), <code>422 HANDLE_RESERVED</code></p>
 <tr>
 <td><code>POST</code></td>
 <td><code>/catalogs/{id}/inventory/import</code></td>
-<td>Import <code>filaments:</code>, <code>supplies:</code>, <code>cost:</code> from a <code>catalog.yaml</code> (FR-126). <strong>Member.</strong></td>
+<td>Import <code>filaments:</code>, <code>supplies:</code>, <code>cost:</code> from an uploaded <code>catalog.yaml</code> — hosted catalogs; a GitHub catalog imports on its first sync (FR-126). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}/inventory/drift</code></td>
+<td>Where the repository's <code>catalog.yaml</code> and the database disagree, per item (FR-291). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/catalogs/{id}/inventory/drift/{key}/take-file</code></td>
+<td>Apply the file's version of one item (FR-291). <strong>Member.</strong></td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/catalogs/{id}/inventory/export</code></td>
-<td>The same sections as <code>catalog.yaml</code>. <strong>Member.</strong></td>
+<td>The repository's <code>catalog.yaml</code> with the inventory sections replaced by the database's values, comments and other keys kept (FR-292). <strong>Member.</strong></td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -1613,8 +1645,10 @@ name), <code>422 HANDLE_RESERVED</code></p>
 </table>
 <h3 id="5-catalog-sources-sync">5. Catalog Sources &amp; Sync</h3>
 <h4 id="put-catalogsidsource">PUT /catalogs/{id}/source</h4>
-<p>Link or update the GitHub repository. <strong>Member.</strong> Only valid when
-<code>source_type = "github"</code>.</p>
+<p>Link or update the GitHub repository. <strong>Owner.</strong> Only valid when
+<code>source_type = "github"</code>. Editors read the link through
+<code>GET /catalogs/{id}/source</code> (<strong>Member</strong>, <code>null</code> until linked) but never
+change it: the token belongs to an owner, who creates it on GitHub.</p>
 <p><strong>Request Body:</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">"repo_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://github.com/owner/3d-catalog"</span><span class="p">,</span>
@@ -1625,25 +1659,27 @@ name), <code>422 HANDLE_RESERVED</code></p>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>token</code> is optional for a public repository and write-only: it is
-encrypted on save and never returned (FR-205). Sending the field again
-replaces it.</p>
+encrypted on save and never returned (FR-205). Omitting it keeps the
+stored token, a new value replaces it, and <code>""</code> removes it.</p>
 <p><strong>Response:</strong> <code>200 OK</code></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">{</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="nt">"catalog_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cat1-…"</span><span class="p">,</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nt">"repo_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://github.com/owner/3d-catalog"</span><span class="p">,</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nt">"branch"</span><span class="p">:</span><span class="w"> </span><span class="s2">"main"</span><span class="p">,</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="nt">"subdirectory"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span><span class="nt">"has_token"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="nt">"token_expires_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-03-20"</span><span class="p">,</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span><span class="nt">"sync_interval_minutes"</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">  </span><span class="nt">"last_commit_sha"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">  </span><span class="nt">"last_synced_at"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">  </span><span class="nt">"last_status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"never_run"</span><span class="p">,</span>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">  </span><span class="nt">"last_error"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="p">}</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nt">"repo_full_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"owner/3d-catalog"</span><span class="p">,</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="nt">"branch"</span><span class="p">:</span><span class="w"> </span><span class="s2">"main"</span><span class="p">,</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span><span class="nt">"subdirectory"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="nt">"has_token"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span><span class="nt">"token_expires_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-03-20"</span><span class="p">,</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">  </span><span class="nt">"sync_interval_minutes"</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">  </span><span class="nt">"last_commit_sha"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">  </span><span class="nt">"last_synced_at"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">  </span><span class="nt">"last_status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"never_run"</span><span class="p">,</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="w">  </span><span class="nt">"last_error"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="p">}</span>
 </code></pre></div>
-<p><strong>Errors:</strong> <code>422 REPO_URL_INVALID</code>, <code>404 REPO_UNREACHABLE</code>,
-<code>403 SOURCE_TOKEN_REQUIRED</code>, <code>403 SOURCE_TOKEN_INVALID</code> — the backend
+<p><strong>Errors:</strong> <code>403 NOT_CATALOG_OWNER</code>, <code>422 REPO_URL_INVALID</code>,
+<code>404 REPO_UNREACHABLE</code>, <code>403 SOURCE_TOKEN_REQUIRED</code>,
+<code>403 SOURCE_TOKEN_INVALID</code>, <code>422 BRANCH_NOT_FOUND</code> — the backend
 performs an <code>ls-remote</code> before saving, so a bad token fails here rather
 than at the first sync.</p>
 <h4 id="post-catalogsidsync">POST /catalogs/{id}/sync</h4>
@@ -1652,9 +1688,10 @@ than at the first sync.</p>
 <p><strong>Response:</strong> <code>202 Accepted</code></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"sync_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syn1-…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"running"</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
-<p><strong>Errors:</strong> <code>409 SYNC_ALREADY_RUNNING</code>, <code>409 NOT_A_GITHUB_CATALOG</code></p>
+<p><strong>Errors:</strong> <code>409 SYNC_ALREADY_RUNNING</code>, <code>409 NOT_A_GITHUB_CATALOG</code>,
+<code>409 SOURCE_NOT_LINKED</code></p>
 <h4 id="get-catalogsidsyncssync_id">GET /catalogs/{id}/syncs/{sync_id}</h4>
-<p>Poll a sync. <strong>Member.</strong></p>
+<p>Poll a sync. <strong>Member.</strong> <code>GET /catalogs/{id}/syncs</code> lists recent ones.</p>
 <p><strong>Response:</strong> <code>200 OK</code></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syn1-…"</span><span class="p">,</span>
@@ -1663,30 +1700,38 @@ than at the first sync.</p>
 <a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span><span class="nt">"commit_sha"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b40d5f1…"</span><span class="p">,</span>
 <a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">  </span><span class="nt">"started_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-20T00:00:00Z"</span><span class="p">,</span>
 <a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">  </span><span class="nt">"finished_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-20T00:00:41Z"</span><span class="p">,</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">  </span><span class="nt">"projects_created"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">  </span><span class="nt">"projects_updated"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">  </span><span class="nt">"projects_moved"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">  </span><span class="nt">"projects_suspected_moved"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">  </span><span class="nt">"projects_removed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">  </span><span class="nt">"files_imported"</span><span class="p">:</span><span class="w"> </span><span class="mi">388</span><span class="p">,</span>
-<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="w">  </span><span class="nt">"warnings"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="w">    </span><span class="p">{</span>
-<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="w">      </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PROJECTS_WITHOUT_PRINTABLE_FILES"</span><span class="p">,</span>
-<a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="w">      </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"34 projects have no printable files yet. Upload their .3mf or .stl files to each project."</span><span class="p">,</span>
-<a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="w">      </span><span class="nt">"details"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">34</span><span class="w"> </span><span class="p">}</span>
-<a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a><span class="w">  </span><span class="p">],</span>
-<a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a><span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
-<a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a><span class="p">}</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">  </span><span class="nt">"stats"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">    </span><span class="nt">"projects_created"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="nt">"projects_updated"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">    </span><span class="nt">"projects_moved"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">    </span><span class="nt">"projects_suspected_moved"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">    </span><span class="nt">"projects_removed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="w">    </span><span class="nt">"projects_unchanged"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="w">    </span><span class="nt">"files_imported"</span><span class="p">:</span><span class="w"> </span><span class="mi">388</span>
+<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="w">  </span><span class="nt">"warnings"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="w">    </span><span class="p">{</span>
+<a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a><span class="w">      </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PROJECTS_WITHOUT_PRINTABLE_FILES"</span><span class="p">,</span>
+<a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a><span class="w">      </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"34 projects have no printable files yet. Upload their .3mf or .stl files to each project."</span><span class="p">,</span>
+<a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a><span class="w">      </span><span class="nt">"details"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">34</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-9-24" name="__codelineno-9-24" href="#__codelineno-9-24"></a><span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-9-25" name="__codelineno-9-25" href="#__codelineno-9-25"></a><span class="w">  </span><span class="nt">"error_code"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
+<a id="__codelineno-9-26" name="__codelineno-9-26" href="#__codelineno-9-26"></a><span class="p">}</span>
 </code></pre></div>
+<p>A failed run carries <code>error_code</code> — one of the source errors below, or
+<code>CLONE_TOO_LARGE</code>, <code>CLONE_TIMEOUT</code>, <code>SUBDIRECTORY_MISSING</code>,
+<code>SYNC_INTERRUPTED</code>, <code>SYNC_FAILED</code> — so the UI can explain it in the
+user's language; <code>error</code> is the English text.</p>
 <p>On a first sync of a repository that gitignores its geometry, the
 warning is expected: it is the list of uploads still to do (FR-046).</p>
 <h4 id="get-catalogsidsync-review">GET /catalogs/{id}/sync-review</h4>
 <p>What the last sync changed, and which suspected moves await a decision.
 <strong>Member</strong> (FR-223).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">"sync_run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syn1-…"</span><span class="p">,</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">"awaiting_review"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">"sync"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"syn1-…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"…"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">"awaiting_review"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"chg3-…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"suspected_move"</span><span class="p">,</span><span class="w"> </span><span class="nt">"…"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
 <a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span><span class="nt">"changes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"created"</span><span class="p">,</span><span class="w"> </span><span class="nt">"project_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"prj9-…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"new_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"keychains/halloween-bat"</span><span class="w"> </span><span class="p">},</span>
 <a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">    </span><span class="p">{</span>
@@ -1729,11 +1774,16 @@ warning is expected: it is the list of uploads still to do (FR-046).</p>
 </tr>
 </tbody>
 </table>
+<p>Both answer <code>404 SYNC_CHANGE_NOT_FOUND</code> for a change that is already
+resolved.</p>
 <h3 id="6-projects">6. Projects</h3>
 <h4 id="get-catalogsidprojects">GET /catalogs/{id}/projects</h4>
 <p>List a catalog's projects. <strong>Member.</strong></p>
 <p><strong>Query:</strong> <code>category</code> (path prefix), <code>tag</code>, <code>capability</code> (repeatable,
-ANDed), <code>search</code>, <code>limit</code>, <code>offset</code></p>
+ANDed), <code>search</code>, <code>limit</code>, <code>offset</code>. Order: declared <code>date</code>
+descending (undated last), then <code>content_updated_at</code>, then title. The
+response carries <code>facets</code> — category, tag and capability counts across
+the whole catalog — for the filter controls.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">{</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="p">{</span>
@@ -1744,19 +1794,23 @@ ANDed), <code>search</code>, <code>limit</code>, <code>offset</code></p>
 <a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">      </span><span class="nt">"categories"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"pencil-container"</span><span class="p">],</span>
 <a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">      </span><span class="nt">"tags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"container"</span><span class="p">,</span><span class="w"> </span><span class="s2">"parametric"</span><span class="p">,</span><span class="w"> </span><span class="s2">"personalised"</span><span class="p">],</span>
 <a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">      </span><span class="nt">"capabilities"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parametric"</span><span class="p">,</span><span class="w"> </span><span class="s2">"printable"</span><span class="p">],</span>
-<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="w">      </span><span class="nt">"cover_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/api/v1/files/fil9-…/inline"</span><span class="p">,</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="w">      </span><span class="nt">"cover_file_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fil9-…"</span><span class="p">,</span>
 <a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">      </span><span class="nt">"has_readme"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">      </span><span class="nt">"has_printable_files"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">      </span><span class="nt">"has_customizer"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">      </span><span class="nt">"declared_date"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14"</span><span class="p">,</span>
-<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">      </span><span class="nt">"content_updated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14T11:02:00Z"</span>
-<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">  </span><span class="p">],</span>
-<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
-<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
-<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
-<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="p">}</span>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">      </span><span class="nt">"declared_date"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14"</span><span class="p">,</span>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">      </span><span class="nt">"content_updated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14T11:02:00Z"</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
+<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
+<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="p">}</span>
 </code></pre></div>
+<h4 id="get-catalogsidprojectsby-path">GET /catalogs/{id}/projects/by-path</h4>
+<p><code>?path=keychains/ysisi</code> → <code>{ "project": {…}, "redirect_to": null }</code>, or
+<code>{ "project": null, "redirect_to": "keychains/ysisi-v2" }</code> for a path a
+project has since left (FR-062). <strong>Member.</strong> <code>404 PROJECT_NOT_FOUND</code> for
+a path no project ever had.</p>
 <h4 id="get-projectsid">GET /projects/{id}</h4>
 <p>Full project detail. <strong>Member.</strong> Returns the README body, facts,
 components, supply lines, files grouped by kind (each with <code>origin</code>:
@@ -1812,6 +1866,13 @@ parts and an optional <code>project_id</code> and <code>target_path</code>:</p>
 <p><strong>Errors:</strong> <code>413 FILE_TOO_LARGE</code>, <code>415 EXTENSION_NOT_ALLOWED</code>,
 <code>422 ARCHIVE_UNSAFE</code> (NFR-009), <code>409 CATALOG_IS_READ_ONLY</code> for text
 files uploaded into a GitHub-backed catalog.</p>
+<h4 id="get-filesidcontent">GET /files/{id}/content</h4>
+<p>Serve one file straight from the store. <strong>Member.</strong> Images and text are
+inline unless <code>?download=true</code>; everything else is an attachment. Every
+response carries <code>Content-Security-Policy: sandbox</code> and <code>nosniff</code>, so a
+hostile SVG or HTML file renders inert. The frontend proxies it at
+<code>/api/files/{id}</code> with the session's token. This is the Phase 2 route;
+the signed-URL flow below replaces it for large downloads.</p>
 <h4 id="get-filesiddownload">GET /files/{id}/download</h4>
 <p>Download one file. <strong>Member.</strong></p>
 <p><strong>Response:</strong> <code>302 Found</code> with a <code>Location</code> pointing at a short-lived
@@ -2183,9 +2244,34 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td>Token expired, revoked or lacks access (FR-208)</td>
 </tr>
 <tr>
+<td><code>BRANCH_NOT_FOUND</code></td>
+<td>422</td>
+<td>The repository has no such branch</td>
+</tr>
+<tr>
+<td><code>CLONE_TOO_LARGE</code></td>
+<td>422</td>
+<td>The clone passed the size cap (NFR-010)</td>
+</tr>
+<tr>
+<td><code>CLONE_TIMEOUT</code></td>
+<td>422</td>
+<td>The clone passed the time cap (NFR-010)</td>
+</tr>
+<tr>
+<td><code>SOURCE_NOT_LINKED</code></td>
+<td>409</td>
+<td>Sync requested before a repository is linked</td>
+</tr>
+<tr>
 <td><code>SYNC_ALREADY_RUNNING</code></td>
 <td>409</td>
 <td></td>
+</tr>
+<tr>
+<td><code>SYNC_CHANGE_NOT_FOUND</code></td>
+<td>404</td>
+<td>Already resolved, or not in the caller's catalogs</td>
 </tr>
 <tr>
 <td><code>PROJECT_NOT_FOUND</code></td>
