@@ -110,6 +110,73 @@ function parseMesh(body: string): { positions: Float32Array; indices: Uint32Arra
   return { positions: new Float32Array(coords), indices: new Uint32Array(tris) };
 }
 
+/** A 3MF affine transform: twelve numbers, row-vector, identity if absent. */
+type Affine = number[];
+const IDENTITY: Affine = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+
+function parseTransform(value: string | null): Affine {
+  const m = (value ?? "").trim().split(/\s+/).map(Number);
+  return m.length === 12 && m.every(Number.isFinite) ? m : IDENTITY;
+}
+
+/** `a` then `b`: a point goes through `a` first. */
+function compose(a: Affine, b: Affine): Affine {
+  const out: number[] = [];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 3; c++) {
+      out.push(a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c] + (r === 3 ? b[9 + c] : 0));
+    }
+  }
+  return out;
+}
+
+function isIdentity(m: Affine): boolean {
+  return m.every((v, i) => v === IDENTITY[i]);
+}
+
+/**
+ * Where each mesh object is placed: the build items' transforms, through
+ * any component wrappers. A file whose objects sit on separate plates (a
+ * part per plate) would otherwise draw them all on top of one another.
+ * An object the build places twice is drawn at its first placement.
+ */
+function placements(xml: string): Map<string, Affine> {
+  const components = new Map<string, { id: string; transform: Affine }[]>();
+  for (const [, attrs, body] of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
+    const id = attr(`<object${attrs}>`, "id");
+    if (!id || body.includes("<vertex")) continue;
+    const children = [...body.matchAll(/<component\b[^>]*>/g)].map(([tag]) => ({
+      id: attr(tag, "objectid") ?? "",
+      transform: parseTransform(attr(tag, "transform")),
+    }));
+    components.set(id, children);
+  }
+  const out = new Map<string, Affine>();
+  const place = (id: string, transform: Affine, depth: number) => {
+    const children = components.get(id);
+    if (!children) {
+      if (!out.has(id)) out.set(id, transform);
+      return;
+    }
+    if (depth > 8) return;
+    for (const child of children) place(child.id, compose(child.transform, transform), depth + 1);
+  };
+  const build = xml.match(/<build\b[\s\S]*?<\/build>/)?.[0] ?? "";
+  for (const [tag] of build.matchAll(/<item\b[^>]*>/g)) {
+    place(attr(tag, "objectid") ?? "", parseTransform(attr(tag, "transform")), 0);
+  }
+  return out;
+}
+
+function applyTransform(positions: Float32Array, m: Affine): void {
+  for (let i = 0; i < positions.length; i += 3) {
+    const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]];
+    positions[i] = x * m[0] + y * m[3] + z * m[6] + m[9];
+    positions[i + 1] = x * m[1] + y * m[4] + z * m[7] + m[10];
+    positions[i + 2] = x * m[2] + y * m[5] + z * m[8] + m[11];
+  }
+}
+
 /** Strip the file's own stem: "custom-paw" reads better as "paw". */
 function shortName(name: string, index: number): string {
   const dash = name.lastIndexOf("-");
@@ -138,6 +205,7 @@ export function parseThreeMfMesh(buffer: ArrayBuffer): MeshPart[] {
   const settingsKey = Object.keys(entries).find((key) => key.toLowerCase().endsWith("model_settings.config"));
   const extruders = settingsKey ? parseExtruders(decoder.decode(entries[settingsKey])) : [];
 
+  const placed = placements(xml);
   const parts: MeshPart[] = [];
   // Objects do not nest in this format, so a non-greedy match per object is
   // safe and avoids walking the whole document with an XML parser.
@@ -150,6 +218,8 @@ export function parseThreeMfMesh(buffer: ArrayBuffer): MeshPart[] {
     if (positions.length === 0 || indices.length === 0) {
       continue;
     }
+    const transform = placed.get(attr(`<object${attrs}>`, "id") ?? "");
+    if (transform && !isIdentity(transform)) applyTransform(positions, transform);
 
     const pindex = Number(attr(`<object${attrs}>`, "pindex") ?? NaN);
     const material = Number.isInteger(pindex) ? materials[pindex] : undefined;
