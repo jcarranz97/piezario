@@ -7,8 +7,13 @@
 FROM python:3.12-slim-bookworm
 
 # OCC needs a few X/GL libraries even when nothing is ever drawn.
-RUN apt-get update \
+# fontconfig and the fonts are for scripts whose default is an installed
+# family ("Ubuntu", "DejaVu Sans") rather than a catalog font file; the
+# Ubuntu font is in Debian's non-free section.
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
+ && apt-get update \
  && apt-get install -y --no-install-recommends libgl1 libglu1-mesa libxrender1 libxext6 libfontconfig1 \
+      fontconfig fonts-dejavu-core fonts-ubuntu \
  && rm -rf /var/lib/apt/lists/*
 
 COPY runtimes/cad-py312/requirements.txt /opt/piezario/requirements.txt
