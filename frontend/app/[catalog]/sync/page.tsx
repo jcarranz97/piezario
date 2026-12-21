@@ -1,12 +1,14 @@
 import { Card } from "@heroui/react";
 import { notFound } from "next/navigation";
 
+import { PricingDifferences } from "@/components/costing/pricing-differences";
 import { InventoryDifferences } from "@/components/inventory/inventory-differences";
 import { SourceForm } from "@/components/sync/source-form";
 import { SyncPanel } from "@/components/sync/sync-panel";
 import { SyncReviewList } from "@/components/sync/sync-review";
 import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
+import { getPricingDifferences } from "@/lib/costing.api";
 import { getInventoryReview } from "@/lib/inventory.api";
 import { getSource, getSyncReview } from "@/lib/sources.api";
 
@@ -26,6 +28,7 @@ export default async function SyncPage({
     getSyncReview(token, catalog.id),
     getInventoryReview(token, catalog.id),
   ]);
+  const pricing = source ? await getPricingDifferences(token, catalog.id) : [];
   const t = dict.sync;
   const owner = catalog.my_role === "owner";
 
@@ -34,6 +37,7 @@ export default async function SyncPage({
       <div className="flex flex-col gap-6">
         {source && <SyncPanel catalog={catalog} source={source} lastRun={review.sync} />}
         {source && <InventoryDifferences catalogId={catalog.id} slug={catalog.slug} review={inventory} />}
+        <PricingDifferences slug={catalog.slug} differences={pricing} />
         {source && (
           <SyncReviewList
             catalog={catalog}

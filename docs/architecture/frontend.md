@@ -403,11 +403,17 @@ are listed underneath with who started them and from where (web or bot).
 
 ## Cost cards
 
-The cost card is fetched from `/projects/{id}/cost` on the server. Rows
-with `null` are
-not rendered (FR-144); rows expand to their per-file breakdown; the
-price is an editable field that posts a `target_price` and re-renders
-with the back-solved markup (FR-142).
+The cost card (`components/costing/cost-card.tsx`) is fetched from
+`/projects/{id}/cost` on the server, at the filament in the page's
+`?filament=` parameter; the filament picker only rewrites that
+parameter. Rows with `null` are not rendered (FR-144); rows expand to
+their per-file, per-material and per-line breakdown (FR-143); the price
+is an editable field that posts a `target_price` and renders the card
+the API answers with, back-solved markup included (FR-142).
+
+The pricing action does not revalidate the page: the API already
+returns the repriced card, and re-rendering the whole project page
+inside the action left the card's transition pending now and then.
 
 A cost card depends on the catalog's current rates and purchases, so it
 is never cached at the route level; editing a rate or recording a

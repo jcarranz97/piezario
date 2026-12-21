@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { buttonVariants } from "@heroui/styles";
 import { LuArrowLeft, LuPencil } from "react-icons/lu";
 
+import { CostCard } from "@/components/costing/cost-card";
 import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
@@ -12,6 +13,7 @@ import { ScrollToTop } from "@/components/ui/scroll-to-top";
 import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
 import { formatDate } from "@/lib/format";
+import { getCostCard } from "@/lib/costing.api";
 import { lookupProject } from "@/lib/projects.api";
 import { fileUrl, projectUrl } from "@/lib/urls";
 
@@ -27,10 +29,13 @@ function decodeSegment(segment: string): string {
 
 export default async function ProjectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ catalog: string; path: string[] }>;
+  searchParams: Promise<{ filament?: string }>;
 }) {
   const { catalog: slug, path: segments } = await params;
+  const { filament } = await searchParams;
   const path = segments.map(decodeSegment).join("/");
   const { token, catalog } = await loadCatalog(slug);
   const [{ dict, locale }, lookup] = await Promise.all([
@@ -42,6 +47,7 @@ export default async function ProjectPage({
   if (lookup.redirect_to) redirect(projectUrl(catalog.slug, lookup.redirect_to));
   const project = lookup.project;
   if (!project) notFound();
+  const cost = await getCostCard(token, project.id, filament);
 
   const t = dict.project;
   const tp = dict.projects;
@@ -147,6 +153,7 @@ export default async function ProjectPage({
         </div>
 
         <div className="flex flex-col gap-6">
+          {cost && <CostCard card={cost} projectId={project.id} />}
           {facts.length > 0 && (
             <Card>
               <Card.Header>

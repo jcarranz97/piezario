@@ -1,0 +1,626 @@
+"""Gathering a project's facts and its catalog's rates for the engine.
+
+The engine is pure; everything that touches the database is here: the
+project's sliced output files and their summaries, its supply and
+packaging lines, the catalog's rates, filaments and supplies, and where
+a price set on the web is kept (FR-142).
+"""
+
+import re
+import uuid
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any, Literal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import storage
+from app.audit_log import service as audit_log
+from app.catalogs.exceptions import CatalogNotFoundError
+from app.costing import engine
+from app.costing.exceptions import (
+    KitAddsNothingError,
+    NothingToPriceError,
+    PriceAbovePartsNeedsConfirmError,
+)
+from app.costing.schemas import (
+    CostCard,
+    CostGroup,
+    CostRates,
+    FilamentOption,
+    FileRow,
+    MachineRateOut,
+    MaterialRow,
+    PricingDifference,
+    PricingIn,
+    PricingSource,
+    Rows,
+    SupplyRow,
+    SupplyUse,
+)
+from app.dependencies import CallerInfo
+from app.imports.kinds import FileKind
+from app.inventory import sections, store as inventory
+from app.inventory.models import Filament
+from app.permissions import require_member
+from app.projects import readme as readme_text
+from app.projects.exceptions import ProjectNotFoundError
+from app.projects.models import FileOrigin, Project, ProjectFile
+from app.projects.service import is_editable
+from app.slices.models import SliceSummary
+
+PRICING_KEYS = ("markup_percent", "discount_percent")
+CENT = Decimal("0.01")
+# (kind on the card, frontmatter key)
+LINE_KINDS: tuple[tuple[Literal["supply", "packaging"], str], ...] = (
+    ("supply", "supplies"),
+    ("packaging", "packaging"),
+)
+
+
+def _dec(value: object) -> Decimal | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        out = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return out if out.is_finite() else None
+
+
+def _color(value: object) -> str | None:
+    """A slot's color if it is a plain hex value; anything else is dropped."""
+    if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}", value):
+        return value
+    return None
+
+
+# --------------------------------------------------------------------------
+# The project's half.
+# --------------------------------------------------------------------------
+
+
+def parse_lines(value: object) -> list[tuple[str, Decimal]]:
+    """A ``supplies:`` or ``packaging:`` list as (key, quantity), merged.
+
+    ``item`` (or ``name``/``id``) names the supply and ``qty`` (or
+    ``count``) the quantity, 1 when absent, as the desktop reads them.
+    Keys are normalized like the inventory's (FR-127), so a README may
+    name ``Bolsa-de-Carton`` and still find ``bolsa-de-carton``.
+    """
+    out: dict[str, Decimal] = {}
+    if not isinstance(value, list):
+        return []
+    for raw in value:  # pyright: ignore[reportUnknownVariableType]
+        if not isinstance(raw, dict):
+            continue
+        name = raw.get("item") or raw.get("name") or raw.get("id")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        key = sections.kebab(str(name)) if name else ""
+        qty = _dec(raw.get("qty", raw.get("count", 1)))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        if not key or qty is None or qty <= 0:
+            continue
+        out[key] = out.get(key, Decimal(0)) + qty
+    return list(out.items())
+
+
+def batch_of(rel_path: str) -> str | None:
+    """The output subfolder a file is in, or None directly in it (FR-136).
+
+    ``out/order-1/plate.3mf`` is batch ``order-1``; ``out/plate.3mf`` is
+    the Estimate.
+    """
+    parts = rel_path.split("/")
+    return parts[1] if len(parts) > 2 else None  # noqa: PLR2004
+
+
+def _print_files(db: Session, project: Project) -> list[engine.PrintFile]:
+    rows = db.execute(
+        select(ProjectFile, SliceSummary)
+        .join(SliceSummary, SliceSummary.project_file_id == ProjectFile.id)
+        .where(
+            ProjectFile.project_id == project.id,
+            ProjectFile.active,
+            ProjectFile.is_output,  # a .3mf at the root is a source (FR-089)
+            ProjectFile.kind == FileKind.PRINT,
+            ProjectFile.origin != FileOrigin.GENERATED,
+            SliceSummary.sliced,
+        )
+        .order_by(ProjectFile.rel_path)
+    ).all()
+    return [
+        engine.PrintFile(
+            file_id=str(f.id),
+            rel_path=f.rel_path,
+            batch=batch_of(f.rel_path),
+            grams=s.grams,
+            seconds=s.seconds,
+            materials=tuple(
+                engine.SliceMaterial(
+                    type=str(m["type"]) if m.get("type") else None,
+                    grams=_dec(m.get("grams")),
+                    color=_color(m.get("color")),
+                )
+                for m in s.filaments
+                if isinstance(m, dict)  # pyright: ignore[reportUnnecessaryIsInstance]
+            ),
+        )
+        for f, s in rows
+    ]
+
+
+def pricing_of(project: Project) -> tuple[Decimal | None, Decimal | None]:
+    """The effective markup and discount: the web's where it set one."""
+    web = project.web_pricing or {}
+    markup = (
+        _dec(web["markup_percent"])
+        if "markup_percent" in web
+        else project.markup_percent
+    )
+    discount = (
+        _dec(web["discount_percent"])
+        if "discount_percent" in web
+        else project.discount_percent
+    )
+    return markup, discount
+
+
+# --------------------------------------------------------------------------
+# The catalog's half.
+# --------------------------------------------------------------------------
+
+
+def rates_of(state: inventory.State) -> engine.Rates:
+    """The engine's rates from the stored (or default) cost settings."""
+    snap = state.cost_snapshot()
+
+    def d(name: str) -> Decimal | None:
+        return _dec(snap[name])
+
+    return engine.Rates(
+        currency=snap["currency"],
+        filament_per_kg=d("filament_per_kg"),
+        filament_per_kg_by_type={
+            k: Decimal(str(v)) for k, v in snap["filament_per_kg_by_type"].items()
+        },
+        risk={
+            "low": d("failure_risk_low") or Decimal("1.1"),
+            "medium": d("failure_risk_medium") or Decimal("1.3"),
+            "high": d("failure_risk_high") or Decimal("1.7"),
+        },
+        printer_price=d("printer_price"),
+        maintenance_cost=d("maintenance_cost"),
+        lifespan_hours=d("lifespan_hours"),
+        power_watts=d("power_watts"),
+        electricity_per_kwh=d("electricity_per_kwh"),
+        labor_per_hour=d("labor_per_hour"),
+        shipping_cost=d("shipping_cost"),
+        markup_percent=d("markup_percent"),
+        tax_percent=d("tax_percent"),
+    )
+
+
+def _lines(state: inventory.State, raw: object) -> tuple[engine.Line, ...]:
+    out: list[engine.Line] = []
+    for key, qty in parse_lines(raw):
+        supply = state.supplies.get(key)
+        if supply is None:
+            out.append(engine.Line(key=key, quantity=qty))
+            continue
+        out.append(
+            engine.Line(
+                key=key,
+                quantity=qty,
+                name=supply.name,
+                unit=supply.unit,
+                unit_price=inventory.unit_price(state.purchases.get(supply.id, [])),
+            )
+        )
+    return tuple(out)
+
+
+def filament_options(project: Project, state: inventory.State) -> list[Filament]:
+    """The filaments whose material the project uses, by name."""
+    wanted = {m.strip().lower() for m in project.materials}
+    return sorted(
+        (
+            f
+            for f in state.filaments.values()
+            if f.material and f.material.strip().lower() in wanted
+        ),
+        key=lambda f: f.name.lower(),
+    )
+
+
+def _chosen(
+    project: Project, state: inventory.State, requested: str | None
+) -> Filament | None:
+    """The filament asked for, else the preferred one, else the first match.
+
+    None prices each material by the rate table.
+    """
+    if requested is not None:
+        return state.filaments.get(sections.kebab(requested))
+    options = filament_options(project, state)
+    preferred = (
+        sections.kebab(project.preferred_filament_key)
+        if project.preferred_filament_key
+        else None
+    )
+    return next((f for f in options if f.key == preferred), None) or (
+        options[0] if options else None
+    )
+
+
+def facts(
+    db: Session, project: Project, state: inventory.State, filament: Filament | None
+) -> engine.Project:
+    """The engine's view of the project."""
+    markup, discount = pricing_of(project)
+    extra = project.extra_frontmatter or {}
+    return engine.Project(
+        files=tuple(_print_files(db, project)),
+        supplies=_lines(state, extra.get("supplies")),
+        packaging=_lines(state, extra.get("packaging")),
+        failure_risk=project.failure_risk,
+        labor_minutes=project.labor_minutes,
+        labor_basis=project.labor_basis,
+        yield_units=project.yield_units,
+        shipping_cost=project.shipping_cost,
+        markup_percent=markup,
+        discount_percent=discount,
+        filament_per_kg=filament.price_per_kg if filament else None,
+    )
+
+
+# --------------------------------------------------------------------------
+# The card.
+# --------------------------------------------------------------------------
+
+
+def _member_project(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Project:
+    project = db.get(Project, project_id)
+    if project is None or not project.active:
+        raise ProjectNotFoundError
+    try:
+        require_member(db, project.catalog_id, caller.user)
+    except CatalogNotFoundError as exc:
+        raise ProjectNotFoundError from exc
+    return project
+
+
+def _group_out(g: engine.Group) -> CostGroup:
+    return CostGroup(
+        name=g.name,
+        is_estimate=g.is_estimate,
+        file_count=len(g.files),
+        files=[
+            FileRow(
+                file_id=uuid.UUID(f.file_id),
+                rel_path=f.rel_path,
+                grams=f.grams,
+                seconds=f.seconds,
+                filament=f.filament,
+                machine=f.machine,
+                per_material=f.per_material,
+                materials=[
+                    MaterialRow(
+                        type=m.type,
+                        grams=m.grams,
+                        rate=m.rate,
+                        cost=m.cost,
+                        color=m.color,
+                    )
+                    for m in f.materials
+                ],
+            )
+            for f in g.files
+        ],
+        rows=Rows(
+            components=g.components,
+            filament=g.filament,
+            machine=g.machine,
+            supplies=g.supplies,
+            packaging=g.packaging,
+            shipping=g.shipping,
+            labor=g.labor,
+        ),
+        own_landed=g.own_landed,
+        landed=g.landed,
+        markup_percent=g.markup_percent,
+        profit=g.profit,
+        components_profit=g.components_profit,
+        discount_percent=g.discount_percent,
+        discount=g.discount,
+        total=g.total,
+        tax_percent=g.tax_percent,
+        tax=g.tax,
+        price=g.price,
+        effective_markup_percent=g.effective_markup_percent,
+    )
+
+
+def _source(db: Session, project: Project, rates: engine.Rates) -> PricingSource:
+    web = project.web_pricing or {}
+    markup, discount = pricing_of(project)
+    if "markup_percent" in web:
+        markup_source = "web"
+    elif project.markup_percent is not None:
+        markup_source = "readme"
+    elif rates.markup_percent is not None:
+        markup_source = "catalog"
+    else:
+        markup_source = "none"
+    if "discount_percent" in web:
+        discount_source = "web"
+    else:
+        discount_source = "readme" if discount is not None else "none"
+    del markup
+    return PricingSource(
+        markup=markup_source,
+        discount=discount_source,
+        readme_markup_percent=project.markup_percent,
+        readme_discount_percent=project.discount_percent,
+        editable_readme=is_editable(db, project),
+    )
+
+
+def compute(
+    db: Session, project: Project, filament_key: str | None = None
+) -> tuple[engine.Cost | None, engine.Rates, inventory.State, Filament | None]:
+    """The engine's answer for a project, with what it was priced with."""
+    state = inventory.load(db, project.catalog_id)
+    rates = rates_of(state)
+    filament = _chosen(project, state, filament_key)
+    return (
+        engine.compute(facts(db, project, state, filament), rates),
+        rates,
+        state,
+        filament,
+    )
+
+
+def cost_card(
+    db: Session, caller: CallerInfo, project_id: uuid.UUID, filament_key: str | None
+) -> CostCard | None:
+    """The cost card, or None when there is nothing to price (FR-144)."""
+    project = _member_project(db, caller, project_id)
+    cost, rates, state, filament = compute(db, project, filament_key)
+    if cost is None:
+        return None
+    extra = project.extra_frontmatter or {}
+    lines = [
+        SupplyRow(
+            kind=kind,
+            key=ln.key,
+            name=ln.name,
+            unit=ln.unit,
+            quantity=ln.quantity,
+            unit_price=ln.unit_price,
+            line_total=ln.quantity * ln.unit_price
+            if ln.unit_price is not None
+            else None,
+        )
+        for kind, name in LINE_KINDS
+        for ln in _lines(state, extra.get(name))
+    ]
+    notes: list[str] = []
+    if not any(g.files for g in cost.groups):
+        notes.append("NO_SLICED_OUTPUT")
+    if any(g.profit is not None and g.profit < 0 for g in cost.groups):
+        notes.append("BELOW_COST")
+    return CostCard(
+        currency=rates.currency,
+        filament_key=filament.key if filament else None,
+        filament_options=[
+            FilamentOption(
+                key=f.key, name=f.name, material=f.material, price_per_kg=f.price_per_kg
+            )
+            for f in filament_options(project, state)
+        ],
+        groups=[_group_out(g) for g in cost.groups],
+        lines=lines,
+        unresolved_supplies=list(cost.unresolved),
+        rates=CostRates(
+            risk_level=cost.risk_level,
+            risk_factor=cost.risk_factor,
+            machine=MachineRateOut(
+                depreciation=cost.machine.depreciation,
+                electricity=cost.machine.electricity,
+                risk=cost.machine.risk,
+                per_hour=cost.machine.per_hour,
+            )
+            if cost.machine
+            else None,
+            labor_per_hour=cost.labor_per_hour,
+            labor_minutes=project.labor_minutes,
+            labor_basis=project.labor_basis,
+            yield_units=project.yield_units,
+            filament_per_kg=rates.filament_per_kg,
+            filament_per_kg_by_type=rates.filament_per_kg_by_type,
+        ),
+        pricing=_source(db, project, rates),
+        notes=notes,
+    )
+
+
+# --------------------------------------------------------------------------
+# Saving a price (FR-141, FR-142).
+# --------------------------------------------------------------------------
+
+
+def _round(value: Decimal | None) -> Decimal | None:
+    return None if value is None else value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _readme_text(project_files: list[ProjectFile]) -> str:
+    f = next((f for f in project_files if f.rel_path == "README.md"), None)
+    if f is None:
+        return ""
+    with storage.open_blob(f.storage_key) as handle:
+        return handle.read().decode("utf-8", errors="replace")
+
+
+def _write(
+    db: Session,
+    caller: CallerInfo,
+    project: Project,
+    changes: dict[str, Decimal | None],
+) -> None:
+    """Into the README where the server owns it; else the web's override."""
+    from app.projects.editing import write_readme  # noqa: PLC0415 — avoids a cycle
+
+    if is_editable(db, project):
+        files = list(
+            db.scalars(
+                select(ProjectFile).where(
+                    ProjectFile.project_id == project.id, ProjectFile.active
+                )
+            )
+        )
+        text = readme_text.set_frontmatter(
+            _readme_text(files),
+            {k: None if v is None else float(v) for k, v in changes.items()},
+        )
+        write_readme(db, project, text, caller.user.id)
+        return
+    web = dict(project.web_pricing or {})
+    for key, value in changes.items():
+        readme = getattr(project, key)
+        if value == readme or (
+            value is not None and readme is not None and value.compare(readme) == 0
+        ):
+            web.pop(key, None)  # the README already says so
+        else:
+            web[key] = None if value is None else str(value)
+    project.web_pricing = web
+
+
+def _target_changes(
+    db: Session, project: Project, body: PricingIn, target: Decimal
+) -> dict[str, Decimal | None]:
+    """What to write so the group sells at ``target`` (FR-142)."""
+    cost, _rates, _state, _f = compute(db, project, body.filament_key)
+    if cost is None:
+        raise NothingToPriceError
+    group = next(
+        (g for g in cost.groups if g.name == (body.group or engine.ESTIMATE)),
+        cost.groups[0],
+    )
+    solved = engine.back_solve(group, target)
+    if solved is None:
+        raise NothingToPriceError
+    if solved.kind == "nothing":
+        raise KitAddsNothingError
+    if solved.needs_confirm and not body.confirm:
+        raise PriceAbovePartsNeedsConfirmError(
+            price=target,
+            extra_profit=_round(solved.extra_profit),
+            markup_percent=_round(solved.markup_percent),
+        )
+    if solved.kind == "discount":
+        return {"discount_percent": _round(solved.discount_percent)}
+    if solved.needs_confirm:
+        # A kit raised above its parts no longer sells below them.
+        return {
+            "markup_percent": _round(solved.markup_percent),
+            "discount_percent": None,
+        }
+    return {"markup_percent": _round(solved.markup_percent)}
+
+
+def set_pricing(
+    db: Session, caller: CallerInfo, project_id: uuid.UUID, body: PricingIn
+) -> CostCard | None:
+    """Set the markup or discount, or back-solve a target price. Member."""
+    project = _member_project(db, caller, project_id)
+    changes: dict[str, Decimal | None] = {}
+    if body.reset:
+        project.web_pricing = {}
+    elif body.target_price is not None:
+        changes = _target_changes(db, project, body, body.target_price)
+    else:
+        if body.markup_percent is not None:
+            changes["markup_percent"] = _round(body.markup_percent)
+        if "discount_percent" in body.model_fields_set:
+            changes["discount_percent"] = _round(body.discount_percent) or None
+    if changes:
+        _write(db, caller, project, changes)
+    audit_log.record(
+        db,
+        actor_user_id=caller.user.id,
+        channel=caller.channel,
+        catalog_id=project.catalog_id,
+        action="PROJECT_PRICED",
+        target_type="project",
+        target_id=project.id,
+        details={
+            "path": project.path,
+            "reset": body.reset,
+            **{k: None if v is None else str(v) for k, v in changes.items()},
+        },
+    )
+    db.commit()
+    db.refresh(project)
+    return cost_card(db, caller, project.id, body.filament_key)
+
+
+# --------------------------------------------------------------------------
+# Across the catalog.
+# --------------------------------------------------------------------------
+
+
+def supply_uses(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, key: str
+) -> list[SupplyUse]:
+    """The projects that use a supply, and how many (FR-122). Member."""
+    require_member(db, catalog_id, caller.user)
+    out: list[SupplyUse] = []
+    for project in db.scalars(
+        select(Project)
+        .where(Project.catalog_id == catalog_id, Project.active)
+        .order_by(Project.path)
+    ):
+        extra: dict[str, Any] = project.extra_frontmatter or {}
+        for kind, name in LINE_KINDS:
+            for line_key, qty in parse_lines(extra.get(name)):
+                if line_key == key:
+                    out.append(
+                        SupplyUse(
+                            project_id=project.id,
+                            path=project.path,
+                            title=project.title,
+                            kind=kind,
+                            quantity=qty,
+                        )
+                    )
+    return out
+
+
+def pricing_differences(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID
+) -> list[PricingDifference]:
+    """Projects priced on the web differently from their README. Member."""
+    require_member(db, catalog_id, caller.user)
+    out: list[PricingDifference] = []
+    for project in db.scalars(
+        select(Project)
+        .where(
+            Project.catalog_id == catalog_id,
+            Project.active,
+            Project.web_pricing != {},
+        )
+        .order_by(Project.path)
+    ):
+        for key in PRICING_KEYS:
+            if key in project.web_pricing:
+                out.append(
+                    PricingDifference(
+                        project_id=project.id,
+                        path=project.path,
+                        title=project.title,
+                        field=key,  # pyright: ignore[reportArgumentType]
+                        readme_value=getattr(project, key),
+                        web_value=_dec(project.web_pricing[key]),
+                    )
+                )
+    return out

@@ -8,6 +8,8 @@ files — a sync, an upload, a deletion, a confirmed move — this runs over
 the files the project has now, whatever their origin.
 """
 
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -52,9 +54,26 @@ def apply_readme(  # noqa: PLR0913 — every argument is a distinct derived fact
         meta.cost_filament[:120] if meta.cost_filament else None
     )
     row.customize = meta.customize
+    settle_web_pricing(row)
     row.extra_frontmatter = meta.extra
     row.import_warnings = warnings
     row.content_updated_at = utcnow()
+
+
+def settle_web_pricing(row: Project) -> None:
+    """Drop a price set on the web once the README says the same (FR-142)."""
+    web = dict(row.web_pricing or {})
+    for key in ("markup_percent", "discount_percent"):
+        if key not in web:
+            continue
+        readme = getattr(row, key)
+        value = None if web[key] is None else Decimal(str(web[key]))
+        if (value is None and readme is None) or (
+            value is not None and readme is not None and value.compare(readme) == 0
+        ):
+            del web[key]
+    if web != (row.web_pricing or {}):
+        row.web_pricing = web
 
 
 def is_kit(project: Project) -> bool:

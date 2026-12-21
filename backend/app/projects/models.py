@@ -103,6 +103,13 @@ class Project(BaseModel):
     discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(9, 4))
     yield_units: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     preferred_filament_key: Mapped[str | None] = mapped_column(String(120))
+    # A price set on the web for a project whose README the repository
+    # owns: {"markup_percent": "143.61", "discount_percent": null}. A key
+    # present wins over the README's value, null included, and a sync
+    # never touches it; a sync drops a key once the README says the same.
+    web_pricing: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
     customize: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     extra_frontmatter: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict

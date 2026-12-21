@@ -11,6 +11,7 @@ from app.auth.router import router as auth_router
 from app.bootstrap import check_secrets, ensure_admin
 from app.catalogs.router import router as catalogs_router
 from app.config import settings
+from app.costing.router import router as costing_router
 from app.database import SessionLocal
 from app.downloads.router import router as downloads_router
 from app.exceptions import register_exception_handlers
@@ -54,6 +55,7 @@ def create_app(*, run_lifespan: bool = True) -> FastAPI:
     app.include_router(downloads_router, prefix=API_PREFIX)
     app.include_router(assets_router, prefix=API_PREFIX)
     app.include_router(inventory_router, prefix=API_PREFIX)
+    app.include_router(costing_router, prefix=API_PREFIX)
     return app
 
 
