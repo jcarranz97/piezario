@@ -58,8 +58,16 @@ worker:
 # The file store: every imported and uploaded file, content-addressed.
 files:
   persistence:
+    # Dynamic provisioning (local-path by default) unless `local.path` is
+    # set. Uploaded files exist nowhere else, so a real deployment pins
+    # them: the folder must exist on the node, owned by uid 10001. A
+    # local volume's size is not enforced; to cap it, make the folder a
+    # loop-mounted image file of that size (see deployment.md).
     storageClass: ""
     size: 20Gi
+    local:
+      node: ""
+      path: ""
 
 mcp:
   image:

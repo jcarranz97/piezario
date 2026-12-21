@@ -73,7 +73,7 @@ flowchart TB
 | `piezario-worker` | Deployment | `piezario/piezario-backend` | `python -m app.jobs.worker`; the only pod with a service account that may create sandbox Jobs |
 | `piezario-mcp` | Deployment | `piezario/piezario-mcp` | Stateless |
 | `piezario-postgres` | Deployment + PVC | `postgres:17-alpine` | `local-path`, like colony; the PVC survives `helm uninstall` |
-| `piezario-files` | PVC | — | The file store (`STORAGE_BACKEND=local`), mounted by backend, worker and sandbox Jobs |
+| `piezario-files` | PV + PVC | — | The file store, mounted by backend, worker and sandbox Jobs. With `files.persistence.local` set, a `Retain` local volume pinned to a folder on one node, which pulls the backend and worker onto that node. The folder must exist, owned by uid 10001 |
 | `piezario-backup` | CronJob | `postgres:17-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
 | customizer runs | Job, per run | `piezario/piezario-runtime-cad-py312` | Created by the worker in `piezario-sandbox` |
 
@@ -97,6 +97,25 @@ Two `local-path` volumes: PostgreSQL's, and the file store. `local-path`
 pins both to one node, which is the same trade colony makes, and is why
 backups are part of Phase 2 rather than polish: the uploaded `.3mf`
 files exist nowhere else.
+
+The file store can also be pinned to a folder you choose
+(`files.persistence.local.node` and `.path`), as a local volume with
+`Retain`, so the files sit somewhere deliberate and outlive the claim.
+Kubernetes does not enforce the size of a local volume. To cap it, make
+the folder a loop-mounted image file of that size on the node:
+
+```bash
+sudo fallocate -l 25G /srv/piezario.img
+sudo mkfs.ext4 -m 0 /srv/piezario.img
+echo '/srv/piezario.img /srv/piezario ext4 loop,defaults,nofail 0 2' | sudo tee -a /etc/fstab
+sudo mkdir -p /srv/piezario && sudo mount /srv/piezario
+sudo install -d -o 10001 -g 10001 -m 2775 /srv/piezario/files
+```
+
+It grows in place later: `fallocate` a larger size, then `losetup -c`
+and `resize2fs` on its loop device. Keep the node and path in a
+gitignored `values-<env>.local.yaml`, which `scripts/deploy.sh` layers
+over the tracked values.
 
 The sandbox Jobs need the file store too, so they are scheduled to the
 same node with a `nodeAffinity` matching the volume's. If that becomes a
