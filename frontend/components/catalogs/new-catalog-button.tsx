@@ -40,7 +40,6 @@ export function NewCatalogButton() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
-  const [slugTouched, setSlugTouched] = useState(false);
   const [state, action, pending] = useFormAction(createCatalogAction);
   // The submission whose field error the user has since edited away. An
   // invalid field blocks native submit, so it must clear on the next edit.
@@ -66,8 +65,12 @@ export function NewCatalogButton() {
                   isRequired
                   value={name}
                   onChange={(value) => {
+                    // The address follows the name while it is empty or
+                    // still what the name produced; a custom one stays.
+                    if (slug === "" || slug === slugify(name)) {
+                      setSlug(slugify(value));
+                    }
                     setName(value);
-                    if (!slugTouched) setSlug(slugify(value));
                   }}
                 >
                   <Label>{t.name}</Label>
@@ -78,7 +81,6 @@ export function NewCatalogButton() {
                   isRequired
                   value={slug}
                   onChange={(value) => {
-                    setSlugTouched(true);
                     setEditedAfter(state.stamp);
                     setSlug(value.includes("/") ? slugify(value) : value.toLowerCase());
                   }}
