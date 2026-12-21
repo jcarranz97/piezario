@@ -14,7 +14,8 @@ Identifiers are allocated from one flat sequence per prefix and are
 **never renumbered**. A new requirement takes the next free number and
 is then filed into the topically correct section, so section numbering
 is not contiguous. Requirements withdrawn when the platform stopped
-serving customers are listed in §8 rather than reused.
+serving customers, or later found unnecessary, are listed in §8 rather
+than reused.
 
 ### 1.2 Scope
 
@@ -327,9 +328,6 @@ shared is the wrong order of work.
 - **FR-052**: A member must be able to upload files directly through the
   browser: individual files, a multi-file selection, or a `.zip` archive
   of a folder tree.
-- **FR-053**: An uploaded `.zip` must be expanded and walked with the
-  same import rule, producing the same projects and categories a
-  repository would.
 - **FR-054**: Uploads must be resumable and must report progress, since
   a single `.3mf` can exceed 50 MB.
 - **FR-055**: A member must be able to create, rename, move and delete
@@ -1210,3 +1208,9 @@ numbers are not reused.
   FR-224 – FR-225, FR-229 – FR-270
 - **Non-functional**: NFR-021 – NFR-022
 - **Integration**: IR-002 – IR-005
+
+Withdrawn later, as not needed:
+
+- **FR-053**: a `.zip` uploaded to a hosted catalog walked into new
+  projects. Projects are created one at a time (FR-055, FR-293), and a
+  `.zip` uploaded into a project still expands into it (FR-052).

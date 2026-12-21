@@ -141,9 +141,6 @@ files, and browse and download them.
 
 - [x] Resumable, chunked multi-file upload into a project, and `.zip`
       expansion into it (FR-052, FR-054)
-- [ ] A `.zip` uploaded to a hosted catalog walked into new projects
-      (FR-053) — under server-only projects below, which bring the
-      project creation it needs
 - [x] Archive hardening: traversal, absolute paths, symlinks, bombs
       (NFR-009)
 - [x] Extension allowlist and per-file cap (FR-060)
@@ -194,8 +191,6 @@ files, and browse and download them.
       its URL and uploads, and reports a README that differs (FR-295)
 - [x] Never marked removed by a sync (FR-045)
 - [x] The same editing for hosted catalogs (FR-055)
-- [ ] A `.zip` uploaded to a hosted catalog walked into new projects
-      (FR-053)
 
 ## Phase 3: Inventory & Cost Model 📅
 

@@ -467,9 +467,6 @@ catalog, `422 INVALID_UPLOAD_PATH`, `409 UPLOAD_OFFSET_MISMATCH` with
 An archive that fails the hardening checks (NFR-009) fails the upload
 with `error_code: "ARCHIVE_UNSAFE"`.
 
-Uploading a tree into a hosted catalog so that it creates projects
-(FR-053) arrives with hosted-catalog editing.
-
 #### DELETE /files/{id}
 
 Remove an uploaded file. **Member.** A repository file answers
