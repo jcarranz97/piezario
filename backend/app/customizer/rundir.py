@@ -54,10 +54,12 @@ class Placed:
 
 
 def project_files(db: Session, project: Project) -> list[ProjectFile]:
-    """The project's own files, without its committed outputs.
+    """All of the project's own files, its output folders included.
 
-    A run writes its own; copying the repository's ``out/`` in would
-    only cost time and blur which files the run produced.
+    ``output_dirs`` also holds what generators read — patterns,
+    references, parts libraries — so nothing is left out. What a run
+    produced is told apart by modification time (``stamps``), not by
+    folder.
     """
     return list(
         db.scalars(
@@ -66,7 +68,6 @@ def project_files(db: Session, project: Project) -> list[ProjectFile]:
                 ProjectFile.project_id == project.id,
                 ProjectFile.active,
                 ProjectFile.origin != FileOrigin.GENERATED,
-                ProjectFile.is_output.is_(False),
             )
             .order_by(ProjectFile.rel_path)
         )
@@ -231,6 +232,16 @@ def assemble(run_id: uuid.UUID, files: list[Placed]) -> Path:
     for path in [root, *root.rglob("*")]:
         path.chmod(0o777 if path.is_dir() else 0o666)
     return root
+
+
+def stamps(root: Path) -> dict[str, tuple[int, int]]:
+    """Every file's size and modification time, right after assembly."""
+    out: dict[str, tuple[int, int]] = {}
+    for path in root.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            st = path.stat()
+            out[path.relative_to(root).as_posix()] = (st.st_size, st.st_mtime_ns)
+    return out
 
 
 def remove(run_id: uuid.UUID) -> None:

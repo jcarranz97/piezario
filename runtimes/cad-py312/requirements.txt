@@ -14,3 +14,4 @@ fonttools==4.68.0
 svgpathtools==1.8.0
 bd_warehouse==0.3.0
 svgelements==1.9.6
+matplotlib==3.11.1

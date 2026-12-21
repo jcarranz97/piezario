@@ -302,17 +302,21 @@ def list_runs(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> list[Ru
 
 
 def _collect(
-    root: Path, workdir: str, placed: dict[str, str]
+    root: Path, workdir: str, before: dict[str, tuple[int, int]]
 ) -> list[tuple[str, Path]]:
-    """Files the run wrote or changed under its project folder."""
+    """Files the run wrote under its project folder.
+
+    New, or touched since assembly: a file rewritten with the same bytes
+    as the committed one is still this run's output.
+    """
     base = root / workdir
     out: list[tuple[str, Path]] = []
     for path in sorted(base.rglob("*")):
         rel = path.relative_to(base)
         if not path.is_file() or path.is_symlink() or SKIP_DIRS & set(rel.parts):
             continue
-        known = placed.get(f"{workdir}/{rel.as_posix()}")
-        if known is None or storage.sha256_file(path) != known:
+        st = path.stat()
+        if before.get(f"{workdir}/{rel.as_posix()}") != (st.st_size, st.st_mtime_ns):
             out.append((rel.as_posix(), path))
     return out
 
@@ -362,6 +366,7 @@ def execute(db: Session, run_id: uuid.UUID) -> None:
     ]
     placed += inputs + argv.placed
     root = rundir.assemble(run.id, placed)
+    before = rundir.stamps(root)
 
     def progress(stage: str, log: str) -> None:
         # Written as it changes, so a poll sees the script's own output.
@@ -396,7 +401,7 @@ def execute(db: Session, run_id: uuid.UUID) -> None:
                 run=run,
                 root=root,
                 workdir=workdir,
-                placed=placed,
+                before=before,
                 log=outcome.log,
             )
     except RunnerError as exc:
@@ -414,10 +419,10 @@ def _store(  # noqa: PLR0913 — the run's parts
     run: CustomizerRun,
     root: Path,
     workdir: str,
-    placed: list[rundir.Placed],
+    before: dict[str, tuple[int, int]],
     log: str,
 ) -> None:
-    written = _collect(root, workdir, {p.rel: p.content_hash for p in placed})
+    written = _collect(root, workdir, before)
     total = sum(path.stat().st_size for _rel, path in written)
     if total > settings.CUSTOMIZER_MAX_OUTPUT_BYTES:
         _fail(run, f"The generator wrote {total // 1024**2} MB, over the limit.", log)
