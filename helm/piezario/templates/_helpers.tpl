@@ -211,3 +211,22 @@ volumes:
   mountPath: /rclone
   readOnly: true
 {{- end }}
+
+{{/* How the worker starts customizer runs (FR-275, NFR-011). */}}
+{{- define "piezario.customizerEnv" -}}
+{{- $c := .Values.customizer -}}
+- name: CUSTOMIZER_RUNNER
+  value: {{ ternary "kubernetes" "off" $c.enabled | quote }}
+- name: CUSTOMIZER_RUNTIMES
+  value: {{ $rt := dict }}{{ range $k, $v := $c.runtimes }}{{ $_ := set $rt $k (printf "%s/%s:%s" $.Values.image.registry $v.repository (required (printf "customizer.runtimes.%s.tag" $k) $v.tag)) }}{{ end }}{{ toJson $rt | quote }}
+- name: CUSTOMIZER_DEFAULT_RUNTIME
+  value: {{ $c.defaultRuntime | quote }}
+- name: CUSTOMIZER_TIMEOUT_SECONDS
+  value: {{ $c.timeoutSeconds | quote }}
+- name: CUSTOMIZER_CPU
+  value: {{ $c.cpu | quote }}
+- name: CUSTOMIZER_MEMORY
+  value: {{ $c.memory | quote }}
+- name: CUSTOMIZER_FILES_CLAIM
+  value: {{ include "piezario.fullname" . }}-files
+{{- end }}

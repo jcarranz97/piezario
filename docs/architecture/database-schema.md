@@ -373,6 +373,8 @@ CREATE TABLE projects (
     -- Introspected click parameters, refreshed on every sync (FR-272).
     customize_schema JSONB,
     customize_error TEXT,                -- last introspection failure
+    customize_rev VARCHAR(64),           -- hash of what the schema was read from
+    customize_checked_at TIMESTAMPTZ,
     customize_enabled BOOLEAN NOT NULL DEFAULT TRUE,   -- FR-280
     extra_frontmatter JSONB NOT NULL DEFAULT '{}'::jsonb,  -- FR-074
     -- sha256 over the sorted (rel_path, content_hash) pairs: a sync

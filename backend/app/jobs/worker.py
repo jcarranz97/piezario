@@ -20,6 +20,7 @@ from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.customizer import introspect
 from app.database import SessionLocal, engine
 from app.jobs import service as jobs
 from app.jobs.models import Job
@@ -45,10 +46,15 @@ def _slices(db: Session, _job: Job) -> None:
     slices.run_batch(db)
 
 
+def _introspect(db: Session, _job: Job) -> None:
+    introspect.run_batch(db)
+
+
 HANDLERS: dict[str, Handler] = {
     jobs.SYNC_CATALOG_SOURCE: _sync,
     jobs.INGEST_UPLOAD: _ingest,
     jobs.SUMMARIZE_SLICES: _slices,
+    jobs.INTROSPECT_CUSTOMIZERS: _introspect,
 }
 
 
@@ -130,6 +136,7 @@ def main() -> None:
                 scheduler.enqueue_due(db)
                 uploads.expire_abandoned(db)
                 slices.queue_if_pending(db)
+                introspect.queue_if_pending(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:

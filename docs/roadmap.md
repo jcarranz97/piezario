@@ -239,12 +239,13 @@ Goal: fill a form on a parametric project and download the variant,
 generated on the server. Design:
 [`architecture/customizer.md`](architecture/customizer.md).
 
-- [ ] Sandbox runner: separate container, unprivileged, read-only, no
+- [x] Sandbox runner: separate container, unprivileged, read-only, no
       network, CPU / memory / time caps (NFR-011)
-- [ ] First runtime image, `cad-py312`, with pinned libraries (FR-275)
-- [ ] Introspection at sync and upload; schema stored on the project
+- [x] Runtime images `cad-py312` and `freecad`, with pinned libraries
+      (FR-275)
+- [x] Introspection at sync and upload; schema stored on the project
       (FR-272)
-- [ ] `customize.inputs` resolution, including another project's
+- [x] `customize.inputs` resolution, including another project's
       uploaded file; missing inputs reported at sync (FR-274)
 - [ ] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
 - [ ] Run queue, polling, cache by key (FR-276, FR-277)

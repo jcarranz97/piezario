@@ -39,9 +39,6 @@ flowchart TB
         PG[("piezario-postgres<br/>PVC")]
         FS[("piezario-files<br/>PVC")]
         BK["piezario-backup<br/>CronJob"]
-    end
-
-    subgraph SBX["namespace: piezario-sandbox"]
         JOB["customizer Job<br/>runtime image, no network"]
     end
 
@@ -75,7 +72,7 @@ flowchart TB
 | `piezario-postgres` | Deployment + PVC | `postgres:17-alpine` | `local-path`, like colony; the PVC survives `helm uninstall` |
 | `piezario-files` | PV + PVC | — | The file store, mounted by backend, worker and sandbox Jobs. With `files.persistence.local` set, a `Retain` local volume pinned to a folder on one node, which pulls the backend and worker onto that node. The folder must exist, owned by uid 10001 |
 | `piezario-backup` | CronJob | `postgres:17-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
-| customizer runs | Job, per run | `piezario/piezario-runtime-cad-py312` | Created by the worker in `piezario-sandbox` |
+| customizer runs | Job, per run | `piezario/piezario-runtime-<runtime>` | Created by the worker, in the same namespace |
 
 ### Hostnames
 
@@ -129,15 +126,15 @@ code change (§5).
 
 ## The customizer sandbox on k3s
 
-The worker launches each run as a Kubernetes Job in its own namespace,
-so isolation is declared in one place and enforced by the cluster
-(NFR-011):
+The worker launches each run as a Kubernetes Job in the release's
+namespace — the run directory comes from the file store's claim, and a
+claim cannot be mounted from another namespace — so isolation is
+declared in one place and enforced by the cluster (NFR-011):
 
 ```yaml
 apiVersion: batch/v1
 kind: Job
 metadata:
-  namespace: piezario-sandbox
   labels: { app: piezario-customizer, run: "<run-id>" }
 spec:
   backoffLimit: 0
@@ -150,7 +147,7 @@ spec:
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65534
+        runAsUser: 10001      # the file store's owner, so the worker can clean up
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: run
@@ -171,23 +168,27 @@ spec:
         - { name: tmp, emptyDir: { sizeLimit: 512Mi } }
 ```
 
-plus a namespace-wide `NetworkPolicy` that denies all ingress and
-egress. The script sees only its own run directory, cannot reach the
+plus a `NetworkPolicy` selecting `app: piezario-customizer` that denies
+all ingress and egress (k3s enforces it with its built-in controller). The script sees only its own run directory, cannot reach the
 network, and dies at five minutes.
 
-The worker's service account has a `Role` in `piezario-sandbox` that
-allows creating, watching and deleting Jobs and reading their logs —
-nothing in the `piezario` namespace itself. That keeps the API pods
-unable to start anything, and the sandbox unable to reach the API.
+The worker's service account has a `Role` that allows creating,
+reading and deleting Jobs, listing pods and reading their logs, and
+nothing else. The API pods have no token at all, so only the worker can
+start a run, and the runs themselves get no token and no network.
 
 ### Runtime images
 
 Each runtime is an image built in this repository from
-`runtimes/<name>/Dockerfile`, pinned by digest in the backend's
-`SANDBOX_RUNTIMES` setting (FR-275). `cad-py312` carries Python 3.12,
-build123d, trimesh, manifold3d, numpy, click and rich at fixed versions.
-Changing a library is a new image and a new digest, which also changes
-every run's cache key, so old outputs are not mistaken for new ones.
+`runtimes/<name>/Dockerfile`, built from the repository root (FR-275).
+`scripts/deploy.sh` tags each with a hash of its Dockerfile, its pinned
+requirements and the introspection script, builds and pushes it only
+when that tag is missing, and passes the tags to the chart's
+`customizer.runtimes`. Changing a library is a new tag, which re-reads
+every form on that runtime and changes every run's cache key, so old
+outputs are not mistaken for new ones; a deploy that leaves the runtimes
+alone does neither. The libraries are listed in
+[`customizer.md`](customizer.md#runtimes-not-installs).
 
 ## Secrets
 

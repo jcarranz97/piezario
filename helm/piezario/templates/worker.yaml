@@ -19,6 +19,7 @@ spec:
       labels:
         {{- include "piezario.selector" (dict "root" . "component" "worker") | nindent 8 }}
     spec:
+      serviceAccountName: {{ $name }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -37,6 +38,7 @@ spec:
             {{- include "piezario.appEnv" . | nindent 12 }}
             - name: WORK_DIR
               value: /work
+            {{- include "piezario.customizerEnv" . | nindent 12 }}
           volumeMounts:
             - name: files
               mountPath: /data/files

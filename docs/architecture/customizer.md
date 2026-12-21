@@ -125,8 +125,13 @@ dependencies at run time. Instead the platform ships a small set of
 
 ```yaml
 customize:
-  runtime: cad-py312         # build123d, trimesh, manifold3d, numpy, click, rich
+  runtime: freecad           # omitted: cad-py312
 ```
+
+| Runtime | Carries |
+|---|---|
+| `cad-py312` (default) | Python 3.12, build123d, bd_warehouse, trimesh, manifold3d, numpy, scipy, shapely, lib3mf, ezdxf, fonttools, svgpathtools, svgelements, click, rich |
+| `freecad` | Debian's FreeCAD with `freecadcmd` on `PATH`, plus click and rich, for generators whose CLI drives FreeCAD |
 
 Adding a library is a platform release, not a catalog change. That is
 deliberate: a per-catalog dependency build is a supply-chain surface and

@@ -1,0 +1,16 @@
+# Pinned: a run's cache key includes the image digest, and a library
+# changing under a generator must be a deliberate release.
+build123d==0.13.0
+click==8.5.1
+rich==15.0.0
+numpy==2.5.4
+scipy==1.18.1
+trimesh==5.2.1
+manifold3d==3.5.5
+shapely==2.1.2
+lib3mf==2.5.0
+ezdxf==1.4.5
+fonttools==4.68.0
+svgpathtools==1.8.0
+bd_warehouse==0.3.0
+svgelements==1.9.6

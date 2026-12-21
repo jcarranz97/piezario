@@ -1,0 +1,22 @@
+# Runtime for build123d / trimesh generators (FR-275).
+#
+# Built from the repository root so the introspection script comes from
+# the backend tree:  docker build -f runtimes/cad-py312/Dockerfile .
+# Adding a library here is a platform release: generators cannot install
+# anything themselves, since a run has no network.
+FROM python:3.12-slim-bookworm
+
+# OCC needs a few X/GL libraries even when nothing is ever drawn.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglu1-mesa libxrender1 libxext6 libfontconfig1 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY runtimes/cad-py312/requirements.txt /opt/piezario/requirements.txt
+RUN pip install --no-cache-dir -r /opt/piezario/requirements.txt
+
+COPY backend/app/customizer/describe.py /opt/piezario/describe.py
+
+# Scripts run as an unprivileged user with a read-only root filesystem;
+# anything that wants a cache or a home gets /tmp.
+ENV HOME=/tmp MPLCONFIGDIR=/tmp XDG_CACHE_HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+USER 10001:10001

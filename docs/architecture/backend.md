@@ -464,18 +464,31 @@ stateDiagram-v2
 
 ### The customizer sandbox
 
-The worker never runs a catalog's script in its own process. `runner.py`
-has two implementations behind one interface:
+On the cluster the worker never runs a catalog's script in its own
+process. `app/customizer/runner.py` has two implementations behind one
+interface, chosen by `CUSTOMIZER_RUNNER`:
 
-- **Docker** (local development): `docker run --network none
-  --read-only --user 65534 --memory 2g --cpus 1` with the run directory
-  bind-mounted and nothing else.
-- **Kubernetes** (the cluster): a `Job` in the `piezario-sandbox`
-  namespace, created by the worker's service account, with the runtime
-  image, `runAsNonRoot`, `readOnlyRootFilesystem`, dropped capabilities,
-  resource limits, `activeDeadlineSeconds`, and a deny-all
-  `NetworkPolicy`. The run directory is a per-run subdirectory of a
-  shared volume. See [`deployment.md`](deployment.md).
+- **`kubernetes`** (the cluster): a `Job` in the release's namespace,
+  created by the worker's service account, with the runtime image,
+  `runAsNonRoot`, `readOnlyRootFilesystem`, dropped capabilities,
+  resource limits, `activeDeadlineSeconds`, no service account token,
+  and a deny-all `NetworkPolicy` selecting the runs by label. The run
+  directory is mounted by `subPath` from the file store's claim, which is
+  why the Jobs share the namespace: a claim cannot be mounted across
+  namespaces. See [`deployment.md`](deployment.md).
+- **`process`** (tests and docker compose): the same command as a
+  subprocess of the worker, under the worker's Python. It isolates
+  nothing, and the backend image carries none of the CAD libraries, so
+  in compose most forms fail to read; it exists to exercise the
+  plumbing.
+
+`off` hides the customizer. Introspection (FR-272) runs through the same
+runner: `app/customizer/describe.py` is copied into every runtime image
+and prints the click command's options as one line marked
+`PIEZARIO-SCHEMA`, so whatever the script prints while it is imported
+cannot corrupt it. The worker re-reads a form whenever a hash of the
+project's files, its `customize:` block, its resolved inputs and its
+runtime image differs from the one stored with the schema.
 
 Either way the worker waits for completion, collects `out/`, stores each
 file as a `generated` project file, and records the log tail on the run.
@@ -504,9 +517,10 @@ a route that forgets `require_member` fails in CI rather than in use.
 `MEDIA_ROOT`, `S3_*`, `SIGNED_URL_SECRET`, `MAX_UPLOAD_FILE_BYTES`,
 `MAX_ARCHIVE_BYTES`, `DOWNLOAD_URL_TTL_SECONDS`, `GIT_CLONE_MAX_BYTES`,
 `GIT_CLONE_TIMEOUT_SECONDS`, `SOURCE_TOKEN_KEY`,
-`SANDBOX_BACKEND` (`docker` | `kubernetes`), `SANDBOX_NAMESPACE`,
-`SANDBOX_RUNTIMES` (runtime name → image digest),
-`CUSTOMIZER_TIMEOUT_SECONDS`, `CUSTOMIZER_MEMORY`,
+`CUSTOMIZER_RUNNER` (`process` | `kubernetes` | `off`),
+`CUSTOMIZER_RUNTIMES` (runtime name → image),
+`CUSTOMIZER_DEFAULT_RUNTIME`, `CUSTOMIZER_TIMEOUT_SECONDS`,
+`CUSTOMIZER_MEMORY`, `CUSTOMIZER_CPU`, `CUSTOMIZER_FILES_CLAIM`,
 `DEFAULT_ADMIN_USERNAME`, `DEFAULT_ADMIN_PASSWORD`.
 
 Insecure placeholder defaults are defined explicitly and `bootstrap.py`
