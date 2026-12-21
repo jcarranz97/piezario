@@ -991,7 +991,7 @@ database:</p>
 <td><code>piezario</code></td>
 <td><code>values-prod.yaml</code></td>
 <td><code>piezario.dev.lan</code>, <code>api.…</code>, <code>mcp.…</code></td>
-<td>Once the migration is done</td>
+<td>Phase 7, once the migration is done</td>
 </tr>
 </tbody>
 </table>
@@ -1128,9 +1128,10 @@ development one has the same shape.</p>
 </tbody>
 </table>
 <p>Names resolve through the network's local DNS, one record per host.
-TLS is optional on the
-LAN; when it is off, the session cookie is set without <code>Secure</code>, the
-same switch colony's chart exposes as <code>cookieSecure</code>.</p>
+TLS is optional on the LAN; while it is off, <code>frontend.cookieSecure</code>
+stays <code>false</code> so the session cookie is set without <code>Secure</code>, or no
+browser would send it back. <code>frontend.displayTimeZone</code> sets the zone
+every date is shown in.</p>
 <h3 id="storage">Storage</h3>
 <p>Two <code>local-path</code> volumes: PostgreSQL's, and the file store. <code>local-path</code>
 pins both to one node, which is the same trade colony makes, and is why

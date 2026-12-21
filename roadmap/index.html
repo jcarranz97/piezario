@@ -467,12 +467,12 @@
   <a href="#phase-1-accounts-catalogs-deploy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 1: Accounts, Catalogs &amp; Deploy 🚧
+        Phase 1: Accounts, Catalogs &amp; Deploy ✅
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Phase 1: Accounts, Catalogs &amp; Deploy 🚧">
+    <nav class="md-nav" aria-label="Phase 1: Accounts, Catalogs &amp; Deploy ✅">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -517,12 +517,12 @@
   <a href="#phase-2-catalog-import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 2: Catalog Import 📅
+        Phase 2: Catalog Import 🚧
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Phase 2: Catalog Import 📅">
+    <nav class="md-nav" aria-label="Phase 2: Catalog Import 🚧">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -623,6 +623,17 @@
     <span class="md-ellipsis">
       
         Phase 6: Polish 💫
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#phase-7-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Phase 7: Production 📅
       
     </span>
   </a>
@@ -1042,21 +1053,24 @@ cited here as <code>FR-NNN</code>. The schema they imply is in
     P4["Phase 4&lt;br/&gt;Customizer"]
     P5["Phase 5&lt;br/&gt;MCP Server"]
     P6["Phase 6&lt;br/&gt;Polish"]
+    P7["Phase 7&lt;br/&gt;Production"]
 
     P0 --&gt; P1 --&gt; P2
     P2 --&gt; P3 --&gt; P5
     P2 --&gt; P4 --&gt; P5
     P5 --&gt; P6
+    P5 --&gt; P7
 
     classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
     classDef core fill:#166534,stroke:#14532d,color:#fff
-    class P0 done
-    class P1 now
-    class P2,P3,P4 core</div>
+    class P0,P1 done
+    class P2 now
+    class P3,P4 core</div>
 <p>Phases 3 and 4 depend only on Phase 2 and can run in either order. The
 MCP server comes after both, because its useful tools are prices and
-customizer runs.</p>
+customizer runs. Production needs the MCP server, because remote use
+goes through the bot, but not the polish.</p>
 <h2 id="guiding-constraints">Guiding Constraints</h2>
 <ul>
 <li><strong>Members only.</strong> Every page and every endpoint requires an account,
@@ -1092,28 +1106,28 @@ customizer runs.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Helm chart and the development deployment at
       <code>piezario-dev.dev.lan</code> (<code>scripts/deploy.sh dev</code>)</li>
 </ul>
-<h2 id="phase-1-accounts-catalogs-deploy">Phase 1: Accounts, Catalogs &amp; Deploy 🚧</h2>
+<h2 id="phase-1-accounts-catalogs-deploy">Phase 1: Accounts, Catalogs &amp; Deploy ✅</h2>
 <p>Goal: members can log in at <code>piezario-dev.dev.lan</code>, create a catalog
 and see each other in it. Deploying this early means every later phase
 ships to the cluster as it lands.</p>
 <h3 id="backend">Backend</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>POST /auth/login</code>, <code>GET /auth/me</code>, <code>PUT /auth/me/password</code> — JWT
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>POST /auth/login</code>, <code>GET /auth/me</code>, <code>PUT /auth/me/password</code> — JWT
       in an httpOnly cookie, Argon2ID (FR-002 – FR-006)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Default admin bootstrap from env (FR-009)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Admin: create users, reset passwords, deactivate, change roles;
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Admin: create users, reset passwords, deactivate, change roles;
       last-admin guard (FR-010, FR-013 – FR-015, FR-282, FR-283)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Catalog CRUD and membership — owner / editor (FR-021 – FR-028)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The single membership gate every read and write goes through
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Catalog CRUD and membership — owner / editor (FR-021 – FR-028)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The single membership gate every read and write goes through
       (FR-016, FR-170)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Audit log (FR-186) — table and writer exist since Phase 0; every
-      Phase 1 mutation records to it</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Audit log (FR-186) — every Phase 1 mutation records to it, and
+      members see their catalog's recent activity</li>
 </ul>
 <h3 id="frontend">Frontend</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>/login</code>, <code>/logout</code>, <code>/settings/account</code></li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Catalog list and <code>/{catalog}</code> shell, empty state; members page</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Admin users page</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>/login</code>, <code>/logout</code>, <code>/settings/account</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Catalog list and <code>/{catalog}</code> shell, empty state; members page</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Admin users page</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> ES/EN dictionaries wired from the start (FR-201, NFR-020)</li>
 </ul>
 <h3 id="deploy">Deploy</h3>
@@ -1124,11 +1138,8 @@ ships to the cluster as it lands.</p>
       worker and file-store PVC join in Phase 2</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Images pushed to Harbor by <code>scripts/deploy.sh</code></li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Secrets created out of band; refuse default secrets (NFR-013)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Production release: <code>values-prod.yaml</code>, namespace <code>piezario</code>,
-      <code>piezario.dev.lan</code> — once the migration from the desktop app is
-      done</li>
 </ul>
-<h2 id="phase-2-catalog-import">Phase 2: Catalog Import 📅</h2>
+<h2 id="phase-2-catalog-import">Phase 2: Catalog Import 🚧</h2>
 <p>Goal: point the platform at the catalog repository, upload the printable
 files, and browse and download them.</p>
 <h3 id="the-importer">The importer</h3>
@@ -1261,6 +1272,25 @@ generated on the server. Design:
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Slicer profiles as a first-class entity, replacing the free-text
       <code>profiles</code> list</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Cross-catalog kits, if a second catalog ever appears</li>
+</ul>
+<h2 id="phase-7-production">Phase 7: Production 📅</h2>
+<p>Goal: the real catalog moves off the desktop app onto
+<code>piezario.dev.lan</code>. Until then everything runs in <code>piezario-dev</code>,
+whose data is disposable.</p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>values-prod.yaml</code>: namespace <code>piezario</code>, release <code>piezario</code>,
+      hosts <code>piezario.dev.lan</code>, <code>api.…</code> and <code>mcp.…</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The production Secret, created out of band, and DNS records for
+      the three hosts</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Deployed only from <code>main</code> (<code>scripts/deploy.sh prod</code>)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Backups running and one restore rehearsed before real data goes
+      in (NFR-024)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The catalog imported, every project's files uploaded, and the
+      inventory and rates imported from <code>catalog.yaml</code>; prices checked
+      against the desktop app for a sample of projects</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The bot pointed at the production MCP server</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The desktop app kept as a read-only fallback until the hosted
+      prices and files have been trusted for a while</li>
 </ul>
 <hr />
 <p><strong>Legend:</strong></p>

@@ -1458,11 +1458,17 @@ member attempting an owner-only action.</p>
 <td><code>/users/{id}/deactivate</code></td>
 <td><strong>Admin.</strong> Blocked for the last active admin.</td>
 </tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/users/{id}/activate</code></td>
+<td>Undo a deactivation. <strong>Admin.</strong></td>
+</tr>
 </tbody>
 </table>
-<p><strong>Errors:</strong> <code>403 LOCKOUT_PROTECTION</code> when the change would leave no
-active admin (FR-015), <code>409 USERNAME_TAKEN</code>, <code>409 EMAIL_TAKEN</code>,
-<code>400 WEAK_PASSWORD</code>.</p>
+<p><strong>Errors:</strong> <code>403 ADMIN_REQUIRED</code> for a non-admin, <code>403
+LOCKOUT_PROTECTION</code> when the change would leave no active admin
+(FR-015), <code>409 USERNAME_TAKEN</code>, <code>409 EMAIL_TAKEN</code>, <code>400 WEAK_PASSWORD</code>,
+<code>404 USER_NOT_FOUND</code>.</p>
 <h3 id="3-api-tokens">3. API Tokens</h3>
 <table>
 <thead>
@@ -1527,7 +1533,8 @@ inventory and rates from an uploaded <code>catalog.yaml</code> (FR-126).</p>
 <a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">  </span><span class="nt">"created_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-20T00:00:00Z"</span>
 <a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="p">}</span>
 </code></pre></div>
-<p><strong>Errors:</strong> <code>409 CATALOG_SLUG_TAKEN</code>, <code>422 CATALOG_SLUG_RESERVED</code></p>
+<p><strong>Errors:</strong> <code>409 CATALOG_SLUG_TAKEN</code> (a catalog or a user has the
+name), <code>422 HANDLE_RESERVED</code></p>
 <table>
 <thead>
 <tr>
@@ -1548,6 +1555,11 @@ inventory and rates from an uploaded <code>catalog.yaml</code> (FR-126).</p>
 <td>One catalog. <strong>Member.</strong></td>
 </tr>
 <tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}</code></td>
+<td>One catalog. <strong>Member.</strong></td>
+</tr>
+<tr>
 <td><code>PATCH</code></td>
 <td><code>/catalogs/{id}</code></td>
 <td>Name, description, exclude/output dirs. <strong>Member.</strong></td>
@@ -1563,9 +1575,14 @@ inventory and rates from an uploaded <code>catalog.yaml</code> (FR-126).</p>
 <td><strong>Member.</strong></td>
 </tr>
 <tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}/member-candidates?q=</code></td>
+<td>Up to 8 active non-members matching <code>q</code>: username by prefix, display name anywhere, case-insensitive. Returns <code>user_id</code>, <code>username</code>, <code>display_name</code> — no email. Feeds the add-member field. <strong>Owner.</strong></td>
+</tr>
+<tr>
 <td><code>POST</code></td>
 <td><code>/catalogs/{id}/members</code></td>
-<td><code>{ "username", "role": "editor" }</code> (FR-027). <strong>Owner.</strong></td>
+<td><code>{ "username", "role": "editor" }</code> (FR-027). <strong>Owner.</strong> <code>404 USER_NOT_FOUND</code> for an unknown or deactivated user, <code>409 ALREADY_MEMBER</code>.</td>
 </tr>
 <tr>
 <td><code>PATCH</code></td>
@@ -2048,7 +2065,7 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <tr>
 <td><code>VALIDATION_ERROR</code></td>
 <td>422</td>
-<td>Request validation failed</td>
+<td>Request validation failed; <code>details.errors</code> lists <code>{ field, message, type }</code></td>
 </tr>
 <tr>
 <td><code>WEAK_PASSWORD</code></td>
@@ -2069,6 +2086,21 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td><code>INACTIVE_USER</code></td>
 <td>403</td>
 <td>Account deactivated</td>
+</tr>
+<tr>
+<td><code>ADMIN_REQUIRED</code></td>
+<td>403</td>
+<td>Account administration by a non-admin</td>
+</tr>
+<tr>
+<td><code>WRONG_PASSWORD</code></td>
+<td>400</td>
+<td>Current password wrong on a password change</td>
+</tr>
+<tr>
+<td><code>USER_NOT_FOUND</code></td>
+<td>404</td>
+<td></td>
 </tr>
 <tr>
 <td><code>USERNAME_TAKEN</code></td>
@@ -2096,9 +2128,9 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td></td>
 </tr>
 <tr>
-<td><code>CATALOG_SLUG_RESERVED</code></td>
+<td><code>HANDLE_RESERVED</code></td>
 <td>422</td>
-<td>Collides with an application route</td>
+<td>A username or catalog slug that is an application route or system word</td>
 </tr>
 <tr>
 <td><code>NOT_CATALOG_OWNER</code></td>
@@ -2109,6 +2141,16 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td><code>LAST_OWNER</code></td>
 <td>409</td>
 <td>Would leave the catalog with no owner (FR-028)</td>
+</tr>
+<tr>
+<td><code>ALREADY_MEMBER</code></td>
+<td>409</td>
+<td></td>
+</tr>
+<tr>
+<td><code>MEMBER_NOT_FOUND</code></td>
+<td>404</td>
+<td>The user is not a member of the catalog</td>
 </tr>
 <tr>
 <td><code>CATALOG_IS_READ_ONLY</code></td>
@@ -2226,9 +2268,14 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <p>Only <code>POST /auth/login</code> is limited: 10/minute per IP (NFR-012). The
 customizer is limited by its queue, not by a rate.</p>
 <h2 id="data-validation-rules">Data Validation Rules</h2>
-<p><strong>Identifiers.</strong> Usernames are 3–64 characters, <code>[a-z0-9_-]</code>,
-case-insensitively unique. Catalog slugs are 1–80 characters,
-<code>[a-z0-9-]</code>, and checked against the reserved list. Inventory keys are
+<p><strong>Handles.</strong> Usernames and catalog slugs are one namespace, because
+both may be served at <code>/{name}</code> (a catalog now, a member page later).
+A handle is 3–50 characters of lowercase letters and digits, with
+single <code>-</code> or <code>_</code> separators that are never at either end or doubled
+(<code>^[a-z0-9]+(?:[-_][a-z0-9]+)*$</code>). It must not be on the reserved list
+in <code>app/handles.py</code> — application routes and system words — and must
+not be used by any user (deactivated ones included) or any live
+catalog. Inventory keys are
 normalized to lower-kebab on write (FR-127).</p>
 <p><strong>Paths.</strong> A project path is <code>/</code>-joined segments, each 1–100 characters,
 with no <code>.</code> or <code>..</code> segment and no leading slash. File paths may contain

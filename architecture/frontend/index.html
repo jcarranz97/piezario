@@ -1050,18 +1050,20 @@ runs on the server side of that boundary.</p>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│       ├── fonts/  icons/
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│       ├── sync/                       # source, sync status, sync review
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│       └── settings/                   # members, import controls
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── actions/                # auth, users, tokens, catalogs, sources, projects,
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│                           # uploads, inventory, cost, customizer
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── lib/                    # api.ts + one *.api.ts per domain + pure helpers
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── components/             # catalog/ project/ files/ cost/ customizer/
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│                           # inventory/ fonts/ icons/ layout/ forms/ markdown/
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>└── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│       ├── members/                    # owners manage, editors read
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│       └── settings/                   # name, import controls, delete
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── actions/                # auth, users, tokens, catalogs, sources, projects,
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│                           # uploads, inventory, cost, customizer
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── lib/                    # api.ts + one *.api.ts per domain + pure helpers
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── components/             # catalog/ project/ files/ cost/ customizer/
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│                           # inventory/ fonts/ icons/ layout/ forms/ markdown/
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>└── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
 </code></pre></div>
 <p>Route ordering matters: <code>[catalog]</code> is a root-level catch-all, so every
 real application route (<code>settings</code>, <code>admin</code>, <code>login</code>, <code>api</code>) is a
-reserved slug the backend refuses at catalog creation
-(<code>CATALOG_SLUG_RESERVED</code>).</p>
+reserved name the backend refuses for a catalog or a username
+(<code>HANDLE_RESERVED</code>). Usernames and catalog slugs share one namespace,
+so a member page can later live at <code>/{username}</code> too.</p>
 <h2 id="libapits"><code>lib/api.ts</code></h2>
 <p>The entire "API client" — no axios, no interceptors, no wrapper class.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">export</span><span class="w"> </span><span class="kd">const</span><span class="w"> </span><span class="nx">AUTH_COOKIE_NAME</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"piez_token"</span><span class="p">;</span>
