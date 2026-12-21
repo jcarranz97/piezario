@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # Uploads (FR-054, FR-060). A file is sent in chunks so a dropped
     # connection resumes rather than restarts.
     MAX_UPLOAD_FILE_BYTES: int = 512 * 1024**2
+    # Fonts and icons added on the server (FR-296).
+    MAX_FONT_BYTES: int = 20 * 1024**2
+    MAX_ICON_FILE_BYTES: int = 2 * 1024**2
+    # svgapi.com's public demo key: shared and throttled. Set your own.
+    SVGAPI_KEY: str = "Ty5WcDa63E"
     MAX_UPLOAD_CHUNK_BYTES: int = 32 * 1024**2
     # NFR-009: an archive is capped on the wire, unpacked, and in entries;
     # an entry that expands more than this ratio is treated as a bomb.

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.assets.router import router as assets_router
 from app.auth.router import router as auth_router
 from app.bootstrap import check_secrets, ensure_admin
 from app.catalogs.router import router as catalogs_router
@@ -50,6 +51,7 @@ def create_app(*, run_lifespan: bool = True) -> FastAPI:
     app.include_router(projects_router, prefix=API_PREFIX)
     app.include_router(uploads_router, prefix=API_PREFIX)
     app.include_router(downloads_router, prefix=API_PREFIX)
+    app.include_router(assets_router, prefix=API_PREFIX)
     return app
 
 

@@ -298,6 +298,17 @@ The diff produces six outcomes per project:
 
 The sync review lists all six for the last sync (FR-223).
 
+### Fonts and icons
+
+A sync also imports the repository's `fonts_dir` and `icons_dir` trees,
+with the same exclusions as projects (FR-297). Members can add fonts and
+icons on the server too, in either kind of catalog (FR-296); those are
+listed beside the repository's, marked as added on the server, and a
+sync never removes them. When a commit brings the same file at the same
+path, the repository takes it over quietly; a different file at that
+path leaves the server's copy in place and the sync warns
+`ASSET_UPLOAD_SHADOWS_REPOSITORY_FILE`.
+
 ### Server-only projects
 
 Sometimes a project starts as nothing but a `.3mf` or a `.zip` from
@@ -428,6 +439,7 @@ stored once (FR-084).
 | See which projects still lack files | Catalog → **Sync** | The count of projects with no printable files |
 | Pull a commit in now | Catalog → **Sync** | **Sync now** |
 | Rename a project without breaking kits | Rename the folder in git | The sync detects the move (FR-220) |
+| Add a font or icon without a commit | Catalog → **Fonts** / **Icons** | **Add fonts** / **Add icons**, or **Search online** and **Save** |
 
 ### Everyday problems
 

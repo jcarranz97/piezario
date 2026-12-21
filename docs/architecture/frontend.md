@@ -356,8 +356,13 @@ export async function GET(
 A relative URL is also what makes `<a download>` work at all — browsers
 ignore the attribute cross-origin.
 
-Inline assets (covers, gallery images, fonts for the specimen browser)
-go through a `next.config.ts` rewrite instead, so `<img>` and
+Fonts and icons are relayed by `/api/assets/[id]`, which adds the
+session's token; the URL carries `?v=<hash>`, so the browser caches each
+file for good and a changed file is a new URL. The specimen browser's
+`@font-face` rules are written per request from the font list.
+
+Other inline assets (covers, gallery images) go through a
+`next.config.ts` rewrite instead, so `<img>` and
 `@font-face` see same-origin URLs:
 
 ```ts

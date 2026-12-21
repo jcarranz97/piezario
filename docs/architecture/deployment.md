@@ -202,6 +202,7 @@ database password lives only in the Secret.
 | `secret-key` | Backend: JWT signing; download links sign under a key derived from it | Phase 0 |
 | `admin-password` | Backend: first-start admin | Phase 0 |
 | `source-token-key` | Backend, worker: GitHub token encryption | Phase 2 |
+| `svgapi-key` | Backend: the online icon search (optional; a shared demo key otherwise) | Phase 2 |
 | `backup-remote` | Backup CronJob: an `rclone.conf` naming the destination | Phase 2 |
 
 ```bash

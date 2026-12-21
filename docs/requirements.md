@@ -520,12 +520,24 @@ project identity had to stop being a path.
   catalog.
 - **FR-110**: An icon imported from an external library must be fetched
   only from that library's own CDN over HTTPS, must be verified to
-  contain SVG markup, must land inside the target catalog's icons root,
+  contain SVG markup, must land inside the target catalog's icons tree,
   and must be given a unique filename rather than overwriting an
   existing icon.
-
 - **FR-112**: Fonts and icons must be readable only by the catalog's
   members.
+- **FR-296**: In any catalog, GitHub-backed or hosted, a member must be
+  able to add fonts and icons directly on the server: upload font files,
+  SVGs, a folder's `README.md` or a `LICENSE` into a folder of the fonts
+  or icons tree, and delete what was added that way. Files added on the
+  server are listed together with the repository's, marked as such.
+- **FR-297**: A sync must import the repository's fonts and icons trees
+  with the same exclusions as projects. It must never remove a file
+  added on the server. When the repository brings a file at the path of
+  one added on the server, identical content makes it the repository's;
+  different content keeps the server's copy and the sync reports it.
+- **FR-298**: Uploaded fonts must be verified to be font files and
+  uploaded icons to contain SVG markup, and icons must be served so that
+  any script inside them cannot run.
 
 ### 3.9 Inventory: Filaments & Supplies
 
