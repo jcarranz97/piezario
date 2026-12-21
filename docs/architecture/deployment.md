@@ -74,7 +74,9 @@ flowchart TB
 | `piezario-backup` | CronJob | `postgres:17-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
 | customizer runs | Job, per run | `piezario/piezario-runtime-<runtime>` | Created by the worker, in the same namespace |
 | `piezario-printer-bridge` | Deployment, 1 replica | `piezario/piezario-backend` | Phase 5. `python -m app.printers.bridge`; `hostNetwork: true`, pinned to a node on the printers' network, the only pod that may reach them (NFR-025) |
-| slice jobs | Job, per slice | `piezario/piezario-slicer-<family>` | Phase 5. Same sandbox as customizer runs |
+| slice jobs | Job, per slice | `piezario/piezario-slicer-base` | Phase 5. Same sandbox as customizer runs; mounts the active slicer version read-only from `piezario-slicers` |
+| `piezario-slicers` | PVC | — | Phase 5. One folder per installed slicer version, written only by install Jobs |
+| slicer installs | Job, per install | `piezario/piezario-slicer-base` | Phase 5. Started by an admin from the web; HTTPS egress to download a release, nothing else |
 
 ### Hostnames
 

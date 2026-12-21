@@ -760,6 +760,10 @@ run keeps its `params` and lists no files.
 | `GET`   | `/slices/{id}` | Poll; its result files and slice summary once `done`. **Member.** |
 | `GET`   | `/catalogs/{id}/slices` | Recent slices, for the Lab's landing page (FR-304). **Member.** |
 | `POST`  | `/slices/{id}/save` | Save the result into its project (FR-307). **Member.** |
+| `GET`   | `/admin/slicers` | Families, installed versions, the active one, newer upstream releases (FR-318, FR-319). **Admin.** |
+| `POST`  | `/admin/slicers/{family}/versions` | `{ "version" }` or `{ "url" }`: install and test a release. **Admin.** |
+| `POST`  | `/admin/slicer-versions/{id}/activate` | Activate it (rolling back is activating an older one). **Admin.** |
+| `DELETE` | `/admin/slicer-versions/{id}` | Remove a version nothing refers to. **Admin.** |
 | `GET`   | `/catalogs/{id}/printers/discovered` | Printers the bridge sees that are not added yet (FR-309). **Owner.** |
 | `POST`  | `/catalogs/{id}/printers` | Add a printer; credentials write-only (FR-310). **Owner.** |
 | `PATCH` / `DELETE` | `/printers/{id}` | Edit or remove it. **Owner.** |

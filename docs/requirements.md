@@ -798,12 +798,14 @@ the browser; see
   preset and optionally an inventory spool. Presets must come from one
   family. Defaults come from the file's own recorded settings, then the
   project's saved slicing defaults, then the README's `profiles:`.
-- **FR-301**: Slicing must run in the sandbox (NFR-011) with a pinned,
-  platform-provided slicer runtime for the preset's family.
+- **FR-301**: Slicing must run in the sandbox (NFR-011) with the
+  unmodified upstream slicer of the preset's family — OrcaSlicer,
+  Snapmaker Orca or Bambu Studio — at the version an admin activated
+  (FR-319). Piezario must not reimplement slicing.
 - **FR-302**: Slice jobs must be asynchronous and cached by the input
   file's hash, the resolved presets' hashes, the plate, the slot mapping
-  and the runtime image, so identical requests reuse the finished
-  result.
+  and the slicer family and version, so identical requests reuse the
+  finished result.
 - **FR-303**: A slice's result (`.gcode.3mf` or `.gcode`) must be stored
   under its job, and its slice summary extracted (FR-087), so its cost
   card shows real grams per filament and real time, labelled with the
@@ -825,6 +827,17 @@ the browser; see
 - **FR-308**: Slicer failures — nothing to print, an object off the bed,
   a preset with no parent — must be shown in plain language with the
   slicer's log.
+- **FR-318**: Every slice must record the slicer family and version that
+  produced it, and the Lab must show it with the result. The versions
+  in use must be listed on the admin's **Slicers** page and documented
+  in `architecture/slicing-and-printing.md`.
+- **FR-319**: An admin must be able to manage slicer versions from the
+  web UI, per family: list the upstream releases newer than the active
+  one; install a release (download, verify its checksum where upstream
+  publishes one, extract); test it against a reference slice beside the
+  active version; activate it; roll back to a previous installed
+  version; and remove a version no unexpired slice refers to. No
+  redeploy may be needed, and every step must be audited.
 
 ### 3.16 Printers & Print Queue
 
@@ -956,6 +969,15 @@ away, a leaked token — not against hostile tenants.
 - **NFR-020**: All user-facing copy must live in a translation layer,
   with English and Spanish shipped. Code identifiers, table names, enum
   values, URL segments and documentation must be English-only.
+
+### 4.6 Licensing
+
+- **NFR-029**: Code included in Piezario — its own and every library it
+  imports or bundles — must be under a permissive licence (MIT, BSD,
+  Apache-2.0 or similar), so the project can be published. GPL-family
+  programs, the slicers among them, may be used only unmodified, as
+  separate processes, and are downloaded from their upstream rather than
+  redistributed.
 
 ## 5. Technical Constraints
 
@@ -1320,6 +1342,7 @@ Invariants:
 - id: UUID
 - catalog_id: UUID (FK Catalog, required)
 - input: project file or customizer run file (one of, required)
+- slicer_version_id: UUID (FK SlicerVersion, required)
 - requested_by: UUID (FK User, required)
 - family: Enum
 - presets: JSONB (machine, process, filament per slot, spool per slot)
@@ -1331,6 +1354,22 @@ Invariants:
 - summary_id: UUID (FK SliceSummary, nullable)
 - started_at, finished_at, last_used_at, expired_at: DateTime (nullable)
 ```
+
+### 6.18a Slicer Version Schema
+
+```text
+- id: UUID
+- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+- version: String
+- source_url: String (the upstream release asset)
+- sha256: String (computed; checked against upstream's when published)
+- status: Enum (installing, testing, installed, active, failed, removed)
+- test_result: JSONB (nullable; time, grams, unresolved presets)
+- error: Text (nullable)
+- installed_by: UUID (FK User), installed_at, activated_at: DateTime (nullable)
+```
+
+Invariant: at most one `active` version per family.
 
 ### 6.19 Printer Schema
 

@@ -17,7 +17,7 @@ from there. This page is that path carried onto the server.
 | Piece | Where it runs | What it does |
 |---|---|---|
 | Profile import | Sync (backend) | Reads `profiles/` into slicer presets (FR-299) |
-| Slicer runtimes | Sandbox runner | One pinned image per slicer family, headless CLI (FR-301) |
+| Slicers | Sandbox runner | The real OrcaSlicer, Snapmaker Orca and Bambu Studio, headless, at versions an admin installs and activates from the web (FR-301, FR-318, FR-319) |
 | Slice jobs | Worker + sandbox | Queue, cache, store the result and its slice summary (FR-302, FR-303) |
 | Lab | Browser | Plates, slicing options, G-code preview, send to print (FR-304 – FR-306) |
 | Printer bridge | Its own Deployment, on the host network | Discovery, live status, uploads, print commands (FR-309 – FR-314) |
@@ -82,22 +82,92 @@ of the same name apart.
 
 Presets are useless to show until their parents are resolved, so sync
 queues a **resolve** step, the same shape as customizer introspection:
-in the family's runtime image, the preset is flattened against the
+with the family's active slicer version, the preset is flattened against the
 vendor profiles the slicer ships, and the result's facts are stored —
 printer model, nozzle diameter, layer height, filament type and colour.
-A preset whose parent the pinned slicer does not ship is listed with
+A preset whose parent the active slicer version does not ship is listed with
 that error, not hidden (FR-299). The vendor's own system presets
 ("Bambu Lab P1S 0.4 nozzle", "0.20mm Standard @BBL P1P") are listed from
-the image too, so a member is never limited to the catalog's overrides.
+the slicer too, so a member is never limited to the catalog's overrides.
 
 Families are not interchangeable, so neither are presets: the Lab only
 offers presets of one family together.
 
-| Family | Runtime image | Printers it is used for |
-|---|---|---|
-| `orca-slicer` | `slicer-orca` | Bambu Lab, and anything else Orca ships |
-| `snapmaker-orca` | `slicer-snapmaker-orca` | Snapmaker U1 |
-| `bambu-studio` | `slicer-bambu-studio` | Bambu Lab, with Bambu Studio's own presets |
+| Family | Upstream | First version | Printers it is used for |
+|---|---|---|---|
+| `orca-slicer` | OrcaSlicer (`OrcaSlicer/OrcaSlicer` releases) | 2.5.4 | Bambu Lab, and anything else Orca ships |
+| `snapmaker-orca` | Snapmaker Orca (Snapmaker's OrcaSlicer fork, releases) | 2.3.5 | Snapmaker U1 |
+| `bambu-studio` | Bambu Studio (`bambulab/BambuStudio` releases) | 2.9.2.65 | Bambu Lab, with Bambu Studio's own presets |
+
+The first versions are the ones the catalog's presets were saved with,
+on the desktop, when this phase was planned (2026-12-21). The versions
+running at any moment are whatever an admin last activated, shown on
+the admin's **Slicers** page and on every slice (FR-318).
+
+---
+
+## Slicer versions
+
+Slicers change: a new printer appears in a vendor's profiles, a firmware
+needs a newer slicer, a bug is fixed. Moving to a new version must not
+need a code change or a redeploy, so the slicer is **not** baked into an
+image. The sandbox runs one generic image, `slicer-base` (the
+libraries the slicers' Linux builds need, and `xvfb`), and the slicer
+itself is a folder on a read-only volume, `piezario-slicers`, one folder
+per installed version:
+
+```text
+/slicers/
+├── orca-slicer/2.5.4/          ← the extracted AppImage
+├── snapmaker-orca/2.3.5/
+└── bambu-studio/2.9.2.65/
+```
+
+An admin manages them from **Admin → Slicers** (FR-319):
+
+```mermaid
+stateDiagram-v2
+    [*] --> installing: admin picks a release
+    installing --> testing: downloaded, checksum verified, extracted
+    installing --> failed
+    testing --> installed: reference slice matches
+    testing --> failed
+    installed --> active: admin activates
+    active --> installed: another version activated
+    installed --> removed: admin removes, nothing refers to it
+    failed --> [*]
+    removed --> [*]
+```
+
+1. **Pick a release.** The page lists each family's installed versions,
+   which one is active, and the upstream releases newer than it, read
+   from the project's GitHub releases. An admin can also paste a release
+   asset URL.
+2. **Install.** A one-off Job downloads the Linux AppImage, checks it
+   against the release's published SHA-256 where upstream publishes one
+   (and records its own hash either way), and extracts it with
+   `--appimage-extract` into the version's folder — no FUSE, nothing
+   executed yet. This Job is the only slicer workload with network
+   access, it is limited to HTTPS, and it never runs catalog content.
+3. **Test.** The new version slices a small reference file per family,
+   with that family's presets, in the normal sandbox. The page shows the
+   result next to the active version's: time, grams per filament, and
+   whether any preset no longer resolves. A version whose test fails
+   cannot be activated.
+4. **Activate.** One active version per family. Activation re-resolves
+   the family's presets (FR-299) and applies to new slices only; the
+   slice cache key includes the version (FR-302), so nothing sliced
+   with the old one is reused under the new one.
+5. **Roll back** by activating the previous version, which stays
+   installed. A version can be removed once no unexpired slice refers to
+   it.
+
+Every install, activation and removal is audited. Each slice records the
+family and version that produced it, and the Lab shows it beside the
+result, so "this was 5 h 47 min" always says with which slicer.
+
+Running the real slicers is the point: Piezario does not reimplement
+slicing, so its numbers are the desktop slicers' numbers.
 
 ---
 
@@ -143,7 +213,7 @@ orca-slicer --slice 1 \
 statistics) for Orca and Bambu Studio, and a plain `.gcode` where the
 printer wants one (Moonraker). The job's cache key is the input's hash,
 the flattened presets' hashes, the plate, the slot mapping and the
-runtime image's digest: the same file sliced the same way is sliced
+slicer family and version: the same file sliced the same way is sliced
 once.
 
 After the run, the existing slice-summary extractor (FR-087) reads the
@@ -199,8 +269,15 @@ comments the slicers already write (`;LAYER_CHANGE`, `;TYPE:` in Orca,
 three.js, which the customizer preview already ships. A `.gcode.3mf` is
 unzipped in the browser with `fflate` as the preview does today. Files
 of 100 MB must stay interactive (NFR-027); the first spike decides
-between an existing viewer (`gcode-preview`, MIT, three.js) and a small
-renderer of our own.
+between `gcode-preview` (MIT, three.js) as a base and a small renderer
+of our own. Either way it is drawn to look like the desktop slicers:
+their feature colours, the bed at the real size from the machine
+preset, and the layer and move sliders where they put them.
+
+Viewers under the GPL family — Mainsail's (Sindarius), PrusaSlicer's
+`libvgcode` — are not candidates, nor is code copied out of the slicers'
+own previews: Piezario may be published, and code inside it must be
+permissively licensed (NFR-029).
 
 ---
 
@@ -325,6 +402,24 @@ duration the printer reported (FR-316).
 | Printer credentials | Encrypted at rest, write-only through the API, never logged (NFR-026) |
 | Physical actions | Start, pause, resume, cancel and bed-clear audited; no arbitrary commands (FR-314, FR-315) |
 | From the bot | Printer status and the queue are readable; prints are not started or cancelled from MCP (FR-317) |
+| Installing a slicer | Admin only; a one-off Job with HTTPS egress that downloads, verifies and extracts, and runs nothing; testing happens in the normal sandbox (FR-319) |
+
+---
+
+## Licences
+
+Piezario may be published, so what ends up **inside** it must be
+permissively licensed — MIT, BSD, Apache-2.0 (NFR-029). The G-code
+viewer, the 3MF preview and every library the frontend or backend
+imports fall under that rule.
+
+The slicers are a different case. OrcaSlicer, Snapmaker Orca and Bambu
+Studio are AGPL-3.0 programs, and Piezario runs them unmodified, as
+separate processes, through their command line — it does not link,
+import or copy their code, so their licence does not extend to
+Piezario's. Piezario does not redistribute them either: an admin's
+install downloads the release from its upstream project, and the
+Slicers page links to that release and its source.
 
 ---
 
@@ -332,15 +427,18 @@ duration the printer reported (FR-316).
 
 Each is the first task of its part of the phase.
 
-- **Headless slicer CLIs.** Confirm the pinned versions of OrcaSlicer,
-  Snapmaker Orca and Bambu Studio slice headless in a container (with
-  `xvfb` if their CLI still needs a display), resolve `inherits` against
-  their bundled vendor profiles, and export `.gcode.3mf`.
+- **Headless slicer CLIs.** Confirm OrcaSlicer 2.5.4, Snapmaker Orca
+  2.3.5 and Bambu Studio 2.9.2.65 slice headless from an extracted
+  AppImage in `slicer-base` (with `xvfb` if their CLI still needs a
+  display), resolve `inherits` against their bundled vendor profiles,
+  and export `.gcode.3mf`; and which of their releases publish
+  checksums.
 - **The Snapmaker U1's API.** Confirm it exposes Moonraker on the LAN as
   Snapmaker Orca's upload uses it, and what it reports about its
   toolheads' filaments.
 - **Bambu firmware.** Which models and firmware versions in the house
   need Developer mode for LAN control, and whether the A1's MQTT
   differs from the P1S's.
-- **G-code viewer.** `gcode-preview` against our own renderer, measured
-  on the largest `.gcode.3mf` in the catalog.
+- **G-code viewer.** `gcode-preview` against our own three.js renderer,
+  measured on the largest `.gcode.3mf` in the catalog. Permissive
+  licences only.

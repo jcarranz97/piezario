@@ -272,7 +272,11 @@ Slicing:
 - [ ] Spike: OrcaSlicer, Snapmaker Orca and Bambu Studio slicing
       headless in a container, resolving `inherits` against their
       vendor profiles, exporting `.gcode.3mf`
-- [ ] Slicer runtime images per family, pinned (FR-301)
+- [ ] `slicer-base` image and the `piezario-slicers` volume; OrcaSlicer
+      2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio 2.9.2.65 as the
+      first versions (FR-301, FR-318)
+- [ ] **Admin → Slicers**: install from upstream releases, checksum,
+      reference-slice test, activate, roll back, remove (FR-319)
 - [ ] `profiles_dir` import and preset resolution in the sandbox, with
       errors for presets whose parent is missing (FR-299)
 - [ ] Slice jobs: queue, cache, result storage, expiry, "save to
@@ -285,7 +289,8 @@ Slicing:
 Lab:
 
 - [ ] Spike: `gcode-preview` against our own three.js renderer on the
-      largest `.gcode.3mf` in the catalog (NFR-027)
+      largest `.gcode.3mf` in the catalog; permissive licences only
+      (NFR-027, NFR-029)
 - [ ] **Lab** tab, file picker, recent slices, and **Open in the Lab**
       on project and generated files (FR-304)
 - [ ] Plate view, options panel with slot-to-filament and spool
