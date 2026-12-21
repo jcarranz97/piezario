@@ -15,6 +15,7 @@ runs as another user, and some generators write beside their script.
 """
 
 import posixpath
+import re
 import shutil
 import uuid
 from dataclasses import dataclass
@@ -24,10 +25,23 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import storage
+from app.assets.models import AssetTree, CatalogAsset
 from app.customizer.runner import runs_root
 from app.projects.models import FileOrigin, Project, ProjectFile
 
 MODELS = "models"
+
+# What a project's scripts do, read from their text: which libraries
+# they import, and which catalog folders they reach by path.
+TRAITS = {
+    "freecad": re.compile(rb"^\s*(import|from)\s+FreeCAD\b", re.MULTILINE),
+    "build123d": re.compile(rb"^\s*(import|from)\s+build123d\b", re.MULTILINE),
+    "fonts": re.compile(rb"""["'/\\]fonts["'/\\]"""),
+    "icons": re.compile(rb"""["'/\\]icons["'/\\]"""),
+}
+SCAN_BYTES = 2 * 1024 * 1024
+# Script hashes -> traits; scripts are read again only when one changes.
+_traits: dict[tuple[str, ...], frozenset[str]] = {}
 
 
 @dataclass(frozen=True)
@@ -66,6 +80,47 @@ def _declared_inputs(project: Project) -> list[str]:
     if not isinstance(raw, list):
         return []
     return [str(v).strip() for v in raw if str(v).strip()]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+
+
+def script_traits(db: Session, project: Project) -> frozenset[str]:
+    """Which ``TRAITS`` the project's own scripts show."""
+    scripts = [f for f in project_files(db, project) if f.rel_path.endswith(".py")]
+    key = tuple(sorted(f.content_hash for f in scripts))
+    if key not in _traits:
+        found: set[str] = set()
+        for f in scripts:
+            with storage.open_blob(f.storage_key) as handle:
+                text = handle.read(SCAN_BYTES)
+            found |= {name for name, rx in TRAITS.items() if rx.search(text)}
+        _traits[key] = frozenset(found)
+    return _traits[key]
+
+
+def catalog_trees(db: Session, project: Project) -> list[Placed]:
+    """The whole fonts or icons tree, for scripts that reach it by path.
+
+    A generator's default font is often the catalog's own file
+    (``../../fonts/Overpass/…``), as it was on the desktop. Only the
+    trees a project's scripts name are copied, so other runs stay light
+    and a new font does not re-read every form.
+    """
+    traits = script_traits(db, project)
+    trees = [t for t in (AssetTree.FONTS, AssetTree.ICONS) if t.value in traits]
+    if not trees:
+        return []
+    rows = db.scalars(
+        select(CatalogAsset)
+        .where(
+            CatalogAsset.catalog_id == project.catalog_id,
+            CatalogAsset.tree.in_(trees),
+            CatalogAsset.active,
+        )
+        .order_by(CatalogAsset.tree, CatalogAsset.rel_path)
+    )
+    return [
+        Placed(f"{a.tree.value}/{a.rel_path}", a.storage_key, a.content_hash)
+        for a in rows
+    ]
 
 
 def sibling_scripts(db: Session, project: Project) -> list[Placed]:
@@ -114,11 +169,12 @@ def sibling_scripts(db: Session, project: Project) -> list[Placed]:
 def resolve_inputs(db: Session, project: Project) -> tuple[list[Placed], list[str]]:
     """Files a run needs from elsewhere, and declared ones that are missing.
 
-    The sibling projects' scripts, plus the declared ``customize.inputs``.
+    The sibling projects' scripts, the fonts or icons tree when the
+    scripts name it, plus the declared ``customize.inputs``.
     A declared path that leaves the catalog, or names no file any project
     holds, is reported rather than guessed (FR-274).
     """
-    placed: list[Placed] = sibling_scripts(db, project)
+    placed: list[Placed] = sibling_scripts(db, project) + catalog_trees(db, project)
     missing: list[str] = []
     for raw in _declared_inputs(project):
         target = posixpath.normpath(posixpath.join(project.path, raw))

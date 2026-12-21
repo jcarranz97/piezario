@@ -11,13 +11,11 @@ downloadable and the reason on ``customize_error`` (FR-280).
 import hashlib
 import json
 import logging
-import re
 import uuid
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from app import storage
 from app.config import settings
 from app.customizer import rundir
 from app.customizer.runner import Command, RunnerError, get_runner
@@ -32,30 +30,14 @@ MARKER = "PIEZARIO-SCHEMA "
 BATCH = 5
 
 
-FREECAD = re.compile(rb"^\s*(import|from)\s+FreeCAD\b", re.MULTILINE)
-BUILD123D = re.compile(rb"^\s*(import|from)\s+build123d\b", re.MULTILINE)
 FREECAD_RUNTIME = "freecad"
-# Script hashes -> whether they drive FreeCAD; a project's scripts are
-# read again only when one of them changes.
-_drives_freecad: dict[tuple[str, ...], bool] = {}
 
 
 def _uses_freecad(db: Session, project: Project) -> bool:
-    scripts = [
-        f for f in rundir.project_files(db, project) if f.rel_path.endswith(".py")
-    ]
-    key = tuple(sorted(f.content_hash for f in scripts))
-    if key not in _drives_freecad:
-        freecad = build123d = False
-        for f in scripts:
-            with storage.open_blob(f.storage_key) as handle:
-                text = handle.read(2 * 1024 * 1024)
-            freecad = freecad or bool(FREECAD.search(text))
-            build123d = build123d or bool(BUILD123D.search(text))
-        # build123d scripts may still shell out to freecadcmd for an
-        # optional export; their geometry needs the default image.
-        _drives_freecad[key] = freecad and not build123d
-    return _drives_freecad[key]
+    traits = rundir.script_traits(db, project)
+    # build123d scripts may still shell out to freecadcmd for an
+    # optional export; their geometry needs the default image.
+    return "freecad" in traits and "build123d" not in traits
 
 
 def runtime_of(db: Session, project: Project) -> str:

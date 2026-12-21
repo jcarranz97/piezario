@@ -355,3 +355,22 @@ def test_a_failing_run_keeps_the_log_and_the_switch_works(
     )
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "CUSTOMIZER_DISABLED"
+
+
+def test_scripts_that_name_the_fonts_folder_get_it(db, gh_catalog, maker):
+    write(
+        maker,
+        "models/names/swatch/README.md",
+        "---\ncustomize:\n  script: s.py\n---\n",
+    )
+    write(
+        maker,
+        "models/names/swatch/s.py",
+        'import os\nFONT = os.path.join("..", "..", "fonts", "Lobster-Regular.ttf")\n',
+    )
+    do_sync(db, gh_catalog, maker)
+    projects = live(db, gh_catalog)
+    swatch, _missing = rundir.resolve_inputs(db, projects["names/swatch"])
+    assert "fonts/Lobster-Regular.ttf" in {p.rel for p in swatch}
+    plain, _missing = rundir.resolve_inputs(db, projects["names/maker"])
+    assert not any(p.rel.startswith("fonts/") for p in plain)
