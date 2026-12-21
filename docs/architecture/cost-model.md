@@ -32,8 +32,10 @@ member sees the same cost card for the same project.
 This is the desktop app's arrangement, where `catalog.yaml` held the
 inventory beside the models. The hosted version keeps the split between
 the two halves so a price is never stored on a project, and imports the
-inventory out of `catalog.yaml` once when the catalog is created
-(FR-126).
+inventory out of `catalog.yaml` on the first sync that finds it
+(FR-126). From then on the database owns it; later syncs report where
+the file and the database disagree rather than applying the file
+(FR-291), and the web exports a `catalog.yaml` to commit (FR-292).
 
 Supply lines reference a **string key**, not a foreign key (FR-128). A
 README may name `bolsa-de-carton` before anyone has recorded buying

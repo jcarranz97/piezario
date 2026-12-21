@@ -10,6 +10,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 
+# git clones a linked catalog repository (the worker's sync job).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Dependencies first, so code changes don't reinstall them.
@@ -23,7 +28,10 @@ COPY app ./app
 ARG GIT_SHA=dev
 ENV GIT_SHA=${GIT_SHA}
 
-RUN useradd --system --uid 10001 --no-create-home piezario
+RUN useradd --system --uid 10001 --no-create-home piezario \
+    && mkdir -p /data/files /work \
+    && chown 10001:10001 /data/files /work
+ENV MEDIA_ROOT=/data/files WORK_DIR=/work
 USER 10001
 
 EXPOSE 8000

@@ -16,6 +16,10 @@ export async function ActivityFeed({ entries }: { entries: AuditEntry[] }) {
         const template = t.actions[e.action] ?? e.action;
         const text = fill(template, {
           username: String(e.details.username ?? ""),
+          commit: String(e.details.commit_sha ?? "").slice(0, 7),
+          repo: String(e.details.repo ?? ""),
+          to: String(e.details.to ?? ""),
+          removed: String(e.details.removed ?? ""),
           role:
             role === "owner" || role === "editor"
               ? dict.catalogs.roles[role].toLowerCase()

@@ -1,0 +1,51 @@
+{{- $local := .Values.files.persistence.local }}
+{{- $name := printf "%s-files" (include "piezario.fullname" .) }}
+{{- if $local.path }}
+# A volume pinned to a folder on one node: the files live at a path
+# someone chose, and `Retain` keeps them when the claim is deleted. Cluster-scoped, so the name carries the namespace.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ .Release.Namespace }}-{{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  capacity:
+    storage: {{ .Values.files.persistence.size }}
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: {{ .Release.Namespace }}-{{ $name }}
+  volumeMode: Filesystem
+  local:
+    path: {{ $local.path }}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [{{ required "files.persistence.local.node is required with a path" $local.node | quote }}]
+---
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+  annotations:
+    # Uploaded files exist nowhere else: survive `helm uninstall`.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- if $local.path }}
+  storageClassName: {{ .Release.Namespace }}-{{ $name }}
+  volumeName: {{ .Release.Namespace }}-{{ $name }}
+  {{- else if .Values.files.persistence.storageClass }}
+  storageClassName: {{ .Values.files.persistence.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.files.persistence.size }}

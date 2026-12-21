@@ -542,11 +542,25 @@ member prices with the same ones.
 - **FR-124**: Replacing a supply photo must remove the previous file, so
   a `.png` replaced by a `.webp` does not linger.
 - **FR-125**: Deleting a supply must delete its photo.
-- **FR-126**: A catalog's inventory and cost settings must be importable
-  from the `filaments:`, `supplies:` and `cost:` sections of a
-  `catalog.yaml` when the catalog is created, and exportable back to the
-  same format at any time. After that the database is authoritative:
-  a sync never overwrites inventory edited in the web UI.
+- **FR-126**: A catalog's inventory and cost settings must be imported
+  from the `filaments:`, `supplies:` and `cost:` sections of its
+  `catalog.yaml` by the first sync that finds them while the catalog's
+  inventory is still empty — or, for a hosted catalog, by uploading a
+  `catalog.yaml`. After that the database is authoritative: members add
+  and edit supplies, filaments and rates in the web UI without touching
+  the repository, and a sync never overwrites them.
+- **FR-291**: Every later sync must compare those sections of
+  `catalog.yaml` with the database, item by item on the normalized keys
+  (FR-127), and show the differences on the Sync tab without applying
+  them: items only in the file, items only in the database, and changed
+  fields with both values. Each difference must offer **take from the
+  file** and **keep the web's value**; a kept difference stays listed
+  until the two agree. A malformed section is reported, never imported.
+- **FR-292**: A member must be able to download a `catalog.yaml` with the
+  inventory sections replaced by the database's values and every other
+  key and comment of the repository's file preserved, so committing it
+  brings the repository back in line and clears the differences
+  (FR-291) on the next sync.
 - **FR-127**: Inventory identifiers must be normalized to lower-kebab
   form on write.
 - **FR-128**: A project's supply and packaging lines must reference

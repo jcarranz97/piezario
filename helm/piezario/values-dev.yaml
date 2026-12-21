@@ -5,6 +5,10 @@
 #     --set image.tag=<git sha>
 #
 # Rebuilt from any branch; its data is disposable.
+#
+# Settings tied to one cluster — which node and folder hold the file
+# store — go in values-dev.local.yaml next to this file. It is
+# gitignored, and scripts/deploy.sh adds it when it exists.
 
 backend:
   debug: true

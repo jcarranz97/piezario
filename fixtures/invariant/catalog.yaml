@@ -1,0 +1,12 @@
+# The shared invariant corpus (see README.md next to this file).
+models_dir: models
+exclude:
+  - node_modules
+  - venv
+  - build
+  - "*.bak"
+  - scratch/junk
+output_dirs:
+  - out
+  - output
+  - special/refs

@@ -5,7 +5,6 @@ import uuid
 
 from sqlalchemy import (
     BigInteger,
-    Enum,
     ForeignKey,
     Index,
     Integer,
@@ -16,14 +15,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models import BaseModel
+from app.models import BaseModel, pg_enum
 
 DEFAULT_EXCLUDE = ["node_modules", "__pycache__", "venv", "build", "dist"]
 DEFAULT_OUTPUT_DIRS = ["out", "output"]
-
-
-def _enum(cls: type[enum.Enum], name: str) -> Enum:
-    return Enum(cls, name=name, values_callable=lambda e: [m.value for m in e])
 
 
 class SourceType(enum.StrEnum):
@@ -58,7 +53,7 @@ class Catalog(BaseModel):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     source_type: Mapped[SourceType] = mapped_column(
-        _enum(SourceType, "catalog_source_type"), nullable=False
+        pg_enum(SourceType, "catalog_source_type"), nullable=False
     )
     exclude: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=lambda: list(DEFAULT_EXCLUDE)
@@ -97,7 +92,7 @@ class CatalogMember(BaseModel):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
     role: Mapped[MemberRole] = mapped_column(
-        _enum(MemberRole, "member_role"), nullable=False
+        pg_enum(MemberRole, "member_role"), nullable=False
     )
     added_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id")

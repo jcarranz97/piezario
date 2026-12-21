@@ -37,7 +37,7 @@ export async function createCatalogAction(
   } catch (error) {
     return failure(error, dict);
   }
-  revalidatePath("/");
+  revalidatePath("/catalogs");
   redirect(`/${catalog.slug}`);
 }
 
@@ -75,8 +75,8 @@ export async function deleteCatalogAction(catalogId: string): Promise<ActionStat
   } catch (error) {
     return failure(error, dict);
   }
-  revalidatePath("/");
-  redirect("/");
+  revalidatePath("/catalogs");
+  redirect("/catalogs");
 }
 
 export async function addMemberAction(
@@ -152,8 +152,8 @@ export async function removeMemberAction(
     return failure(error, dict);
   }
   if (isSelf) {
-    revalidatePath("/");
-    redirect("/");
+    revalidatePath("/catalogs");
+    redirect("/catalogs");
   }
   revalidatePath(`/${slug}`, "layout");
   return { ok: true, error: null, stamp: Date.now() };

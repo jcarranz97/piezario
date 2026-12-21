@@ -71,3 +71,145 @@ export type AuditEntry = {
   details: Record<string, unknown>;
   created_at: string;
 };
+
+// --- Sources and syncs -------------------------------------------------------
+
+export type SyncStatus = "never_run" | "running" | "ok" | "failed";
+export type SyncChangeKind =
+  | "created"
+  | "updated"
+  | "moved"
+  | "suspected_move"
+  | "removed";
+
+export type Source = {
+  catalog_id: string;
+  repo_url: string;
+  repo_full_name: string;
+  branch: string;
+  subdirectory: string | null;
+  has_token: boolean;
+  token_expires_at: string | null;
+  sync_interval_minutes: number | null;
+  last_commit_sha: string | null;
+  last_synced_at: string | null;
+  last_status: SyncStatus;
+  last_error: string | null;
+};
+
+export type SyncWarning = {
+  code: string;
+  message: string;
+  details: Record<string, unknown>;
+};
+
+export type SyncRun = {
+  id: string;
+  status: SyncStatus;
+  trigger: "manual" | "schedule";
+  commit_sha: string | null;
+  started_at: string;
+  finished_at: string | null;
+  stats: Record<string, number>;
+  warnings: SyncWarning[];
+  error: string | null;
+  error_code: string | null;
+};
+
+export type SyncChange = {
+  id: string;
+  kind: SyncChangeKind;
+  project_id: string | null;
+  candidate_project_id: string | null;
+  previous_path: string | null;
+  new_path: string | null;
+  match_confidence: string | null;
+  resolved_at: string | null;
+};
+
+export type SyncReview = {
+  sync: SyncRun | null;
+  awaiting_review: SyncChange[];
+  changes: SyncChange[];
+};
+
+// --- Projects and files ------------------------------------------------------
+
+export type FileKind =
+  | "print"
+  | "mesh"
+  | "cad"
+  | "script"
+  | "electronics"
+  | "firmware"
+  | "image"
+  | "doc"
+  | "other";
+
+export type Capability =
+  | "printable"
+  | "parametric"
+  | "editable"
+  | "electronics"
+  | "firmware"
+  | "kit";
+
+export type ProjectCard = {
+  id: string;
+  path: string;
+  title: string;
+  description: string | null;
+  categories: string[];
+  tags: string[];
+  capabilities: Capability[];
+  cover_file_id: string | null;
+  has_readme: boolean;
+  has_printable_files: boolean;
+  declared_date: string | null;
+  content_updated_at: string;
+};
+
+export type Facet = { value: string; count: number };
+
+export type ProjectPage = {
+  items: ProjectCard[];
+  total: number;
+  limit: number;
+  offset: number;
+  facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[] };
+};
+
+export type ProjectFile = {
+  id: string;
+  rel_path: string;
+  name: string;
+  kind: FileKind;
+  is_output: boolean;
+  size_bytes: number;
+  origin: "upload" | "github" | "generated";
+};
+
+export type ProjectDetail = ProjectCard & {
+  body: string;
+  status: string | null;
+  materials: string[];
+  printers: string[];
+  profiles: string[];
+  source_url: string | null;
+  license: string | null;
+  failure_risk: string | null;
+  labor_minutes: string | null;
+  labor_basis: "part" | "plate";
+  shipping_cost: string | null;
+  markup_percent: string | null;
+  discount_percent: string | null;
+  yield_units: number;
+  preferred_filament_key: string | null;
+  import_warnings: string[];
+  files: ProjectFile[];
+};
+
+export type ProjectLookup = {
+  project: ProjectDetail | null;
+  redirect_to: string | null;
+};

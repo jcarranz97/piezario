@@ -1,0 +1,182 @@
+"""Projects, their files and their superseded paths."""
+
+import datetime as dt
+import enum
+import uuid
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+from app.imports.kinds import FileKind
+from app.models import BaseModel, pg_enum, utcnow
+
+
+class FileOrigin(enum.StrEnum):
+    """Where a stored file came from."""
+
+    UPLOAD = "upload"
+    GITHUB = "github"
+    GENERATED = "generated"
+
+
+class Project(BaseModel):
+    """One folder the invariant calls a project. Identity is the id."""
+
+    __tablename__ = "projects"
+    __table_args__ = (
+        Index(
+            "project_catalog_path_active",
+            "catalog_id",
+            "path",
+            unique=True,
+            postgresql_where=text("active"),
+        ),
+        Index("idx_projects_catalog", "catalog_id", postgresql_where=text("active")),
+        Index("idx_projects_tags", "tags", postgresql_using="gin"),
+        Index("idx_projects_capabilities", "capabilities", postgresql_using="gin"),
+        CheckConstraint("yield_units >= 1", name="project_yield_positive"),
+        CheckConstraint(
+            "(markup_percent IS NULL OR markup_percent >= 0) AND "
+            "(discount_percent IS NULL OR discount_percent >= 0)",
+            name="project_percentages_non_negative",
+        ),
+    )
+
+    catalog_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("catalogs.id"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(String(500), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    has_readme: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    capabilities: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list
+    )
+    status: Mapped[str | None] = mapped_column(String(60))
+    declared_date: Mapped[dt.date | None] = mapped_column(Date)
+    materials: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list
+    )
+    printers: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list
+    )
+    profiles: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list
+    )
+    source_url: Mapped[str | None] = mapped_column(String(500))
+    license: Mapped[str | None] = mapped_column(String(120))
+    cover_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("project_files.id", use_alter=True, name="projects_cover_file_fk"),
+    )
+
+    failure_risk: Mapped[str | None] = mapped_column(String(10))
+    labor_minutes: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    labor_basis: Mapped[str] = mapped_column(String(10), nullable=False, default="part")
+    shipping_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    markup_percent: Mapped[Decimal | None] = mapped_column(Numeric(9, 4))
+    discount_percent: Mapped[Decimal | None] = mapped_column(Numeric(9, 4))
+    yield_units: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    preferred_filament_key: Mapped[str | None] = mapped_column(String(120))
+    customize: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    extra_frontmatter: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
+    # sha256 over the README and every imported file's path and hash: a
+    # sync compares it to tell "updated" from "unchanged".
+    tree_hash: Mapped[str | None] = mapped_column(String(64))
+    import_warnings: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list
+    )
+    content_updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+    @property
+    def categories(self) -> list[str]:
+        """Ancestor folder names (FR-063)."""
+        return self.path.split("/")[:-1]
+
+
+class ProjectFile(BaseModel):
+    """One stored file of a project, by content hash (FR-084)."""
+
+    __tablename__ = "project_files"
+    __table_args__ = (
+        Index(
+            "project_file_path_active",
+            "project_id",
+            "rel_path",
+            unique=True,
+            postgresql_where=text("active AND origin <> 'generated'"),
+        ),
+        Index(
+            "idx_project_files_project", "project_id", postgresql_where=text("active")
+        ),
+        Index("idx_project_files_hash", "content_hash"),
+        CheckConstraint("size_bytes >= 0", name="project_file_size_non_negative"),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False
+    )
+    rel_path: Mapped[str] = mapped_column(String(700), nullable=False)
+    kind: Mapped[FileKind] = mapped_column(
+        pg_enum(FileKind, "file_kind"), nullable=False
+    )
+    is_output: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_derived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    origin: Mapped[FileOrigin] = mapped_column(
+        pg_enum(FileOrigin, "file_origin"), nullable=False
+    )
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id")
+    )
+
+    @property
+    def name(self) -> str:
+        """The last path segment."""
+        return self.rel_path.rsplit("/", 1)[-1]
+
+
+class ProjectPathHistory(Base):
+    """A path a project used to have, so old URLs redirect (FR-062)."""
+
+    __tablename__ = "project_path_history"
+    __table_args__ = (Index("idx_project_path_history_lookup", "catalog_id", "path"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False
+    )
+    catalog_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("catalogs.id"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )

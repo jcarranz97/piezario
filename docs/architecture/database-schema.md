@@ -277,10 +277,14 @@ CREATE TABLE sync_runs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     catalog_id UUID NOT NULL REFERENCES catalogs(id),
     trigger VARCHAR(16) NOT NULL,       -- 'schedule' | 'manual'
+    requested_by_user_id UUID REFERENCES users(id),  -- NULL when scheduled
     commit_sha VARCHAR(64),
     status sync_status NOT NULL DEFAULT 'running',
-    error TEXT,
+    error TEXT,                         -- English, for logs and the API
+    error_code VARCHAR(60),             -- what the UI translates
     warnings JSONB NOT NULL DEFAULT '[]'::jsonb,
+    -- {"projects_created": 41, "files_imported": 388, …}
+    stats JSONB NOT NULL DEFAULT '{}'::jsonb,
     started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     finished_at TIMESTAMP WITH TIME ZONE
 );
@@ -339,6 +343,10 @@ CREATE TABLE projects (
     source_url VARCHAR(500),
     license VARCHAR(120),
     cover_file_id UUID,                  -- FK added after project_files exists
+    has_readme BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Derived from the file kinds on every import (FR-076); filtered with
+    -- @> so several capabilities AND together.
+    capabilities TEXT[] NOT NULL DEFAULT '{}',
 
     -- Cost inputs that belong to the PROJECT. Rates and prices belong to
     -- the catalog and live in cost_settings (FR-129).
@@ -357,6 +365,10 @@ CREATE TABLE projects (
     customize_error TEXT,                -- last introspection failure
     customize_enabled BOOLEAN NOT NULL DEFAULT TRUE,   -- FR-280
     extra_frontmatter JSONB NOT NULL DEFAULT '{}'::jsonb,  -- FR-074
+    -- sha256 over the sorted (rel_path, content_hash) pairs: a sync
+    -- compares it to skip unchanged projects and to score moves.
+    tree_hash CHAR(64),
+    import_warnings TEXT[] NOT NULL DEFAULT '{}',  -- e.g. bad frontmatter
 
     content_updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -374,6 +386,7 @@ CREATE UNIQUE INDEX model_catalog_path_active
     ON projects(catalog_id, path) WHERE active;
 CREATE INDEX idx_models_catalog ON projects(catalog_id) WHERE active;
 CREATE INDEX idx_models_tags ON projects USING GIN (tags);
+CREATE INDEX idx_projects_capabilities ON projects USING GIN (capabilities);
 CREATE INDEX idx_models_materials ON projects USING GIN (materials);
 -- Default catalog ordering (FR-075).
 CREATE INDEX idx_models_ordering
@@ -414,10 +427,11 @@ CREATE TABLE project_files (
     is_derived BOOLEAN NOT NULL DEFAULT FALSE,  -- thumbnails etc (FR-091)
     size_bytes BIGINT NOT NULL,
     content_hash CHAR(64) NOT NULL,             -- sha256 hex
-    -- NULL for text that lives in the linked repository (README, scripts,
-    -- covers of a GitHub catalog). Always set for uploaded and generated
-    -- files: printable files are never read from git (FR-050).
-    storage_key VARCHAR(500),
+    -- Every file is stored, including those a sync read from the
+    -- repository, so pages never depend on a clone being around. The key
+    -- is content-addressed — catalogs/{catalog}/blobs/{sha[:2]}/{sha} —
+    -- so identical files share one object (FR-084).
+    storage_key VARCHAR(500) NOT NULL,
     origin file_origin NOT NULL,
     -- Set only for origin = 'generated': the run that produced it.
     customizer_run_id UUID,              -- FK added after customizer_runs
@@ -616,6 +630,29 @@ CREATE INDEX idx_supply_purchases_supply ON supply_purchases(supply_id) WHERE ac
 > so $20/100 plus $5/10 is 22.7¢, not the 35¢ an average of rates would
 > give. Storing it would create a second source of truth that drifts the
 > moment a purchase is edited.
+
+### Jobs
+
+The background queue (NFR-003). A worker claims a row with
+`FOR UPDATE SKIP LOCKED`, so several workers never take the same job;
+there is no broker.
+
+```sql
+CREATE TABLE jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    kind VARCHAR(60) NOT NULL,           -- 'sync_catalog_source', …
+    payload JSONB NOT NULL,
+    status run_status NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    run_after TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMP WITH TIME ZONE,
+    finished_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE INDEX idx_jobs_queued ON jobs(run_after) WHERE status = 'queued';
+```
 
 ### Customizer Runs
 

@@ -33,10 +33,15 @@ for image in backend frontend mcp; do
   docker push "$registry/piezario-$image:$sha"
 done
 
+# Cluster-specific settings (gitignored) layer over the tracked values.
+values=(-f "helm/piezario/values-$env.yaml")
+local_values="helm/piezario/values-$env.local.yaml"
+[[ -f "$local_values" ]] && values+=(-f "$local_values")
+
 helm upgrade --install piezario helm/piezario \
   --namespace "$namespace" \
-  -f "helm/piezario/values-$env.yaml" \
-  --set image.tag="$sha" \
+  "${values[@]}" \
+  --set-string image.tag="$sha" \
   --wait --timeout 5m
 
 echo "Deployed $sha to $namespace."

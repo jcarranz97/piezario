@@ -65,7 +65,8 @@ frontend/
 ├── app/
 │   ├── layout.tsx  providers.tsx  globals.css
 │   ├── login/  logout/route.ts
-│   ├── page.tsx                        # the user's catalogs
+│   ├── page.tsx                        # home: the only catalog, or the list
+│   ├── catalogs/                       # the user's catalogs, "New catalog"
 │   ├── settings/{account,tokens}/      # password, API tokens for the bot
 │   ├── admin/users/                    # create, reset, deactivate (admin only)
 │   ├── api/{download,upload}/          # route handlers that inject the token
@@ -84,6 +85,17 @@ frontend/
 │                           # inventory/ fonts/ icons/ layout/ forms/ markdown/
 └── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
 ```
+
+The top bar carries only the app's name — followed by `/ slug` inside a
+catalog, as GitHub shows a repository — and the account menu, which
+holds **Your catalogs**, the account, user administration for admins,
+and sign-out. Most members belong to one catalog, so `/` takes them
+straight into it.
+
+Inside a catalog, the everyday pages — projects, fonts, icons, and the
+inventory — are tabs. Administration (`sync/`, `members/`, `settings/`)
+sits behind a gear button beside the catalog's name, because most
+members never open it and a row of tabs they don't use is noise.
 
 Route ordering matters: `[catalog]` is a root-level catch-all, so every
 real application route (`settings`, `admin`, `login`, `api`) is a

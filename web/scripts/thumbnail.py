@@ -20,9 +20,9 @@ over SSH and in containers with no display attached.
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import sys
-from fnmatch import fnmatch
 from pathlib import Path
 
 try:
@@ -189,12 +189,18 @@ def load_config(root: Path) -> tuple[list[str], list[str]]:
     )
 
 
+def _pattern(pattern: str) -> re.Pattern[str]:
+    """`toRegExp` in lib/config.ts: case-insensitive, `*` within one segment."""
+    escaped = "".join("[^/]*" if ch == "*" else re.escape(ch) for ch in pattern)
+    return re.compile(f"^{escaped}$", re.IGNORECASE)
+
+
 def is_excluded(name: str, rel_path: str, patterns: list[str]) -> bool:
     """Mirror of `isExcluded` in lib/config.ts."""
     if name.startswith("."):
         return True
     return any(
-        fnmatch(rel_path, pattern) if "/" in pattern else fnmatch(name, pattern)
+        _pattern(pattern).match(rel_path if "/" in pattern else name)
         for pattern in patterns
     )
 
@@ -206,16 +212,22 @@ def is_model_dir(path: Path, patterns: list[str], outputs: list[str], root: Path
     part of its parent, so a generator folder holding only `out/` is still a
     model and still wants a thumbnail.
     """
+    has_content = False
     for child in path.iterdir():
-        if not child.is_dir():
-            continue
         rel = str(child.relative_to(root)).replace("\\", "/")
-        if is_excluded(child.name, rel, patterns) or is_excluded(
-            child.name, rel, outputs
-        ):
+        if is_excluded(child.name, rel, patterns):
+            continue
+        if not child.is_dir():
+            has_content = True
+            continue
+        # The output check runs without the dot rule: `is_excluded` would
+        # call any dot folder "output" here, and it was skipped above anyway.
+        if any(_pattern(p).match(rel if "/" in p else child.name) for p in outputs):
+            has_content = True
             continue
         return False
-    return True
+    # An empty folder is not a model, but one holding only output is.
+    return has_content
 
 
 def find_model_dirs(root: Path, patterns: list[str], outputs: list[str]) -> list[Path]:

@@ -10,6 +10,7 @@ from app.audit_log.models import ActionChannel
 from app.config import (
     INSECURE_ADMIN_PASSWORD,
     INSECURE_SECRET_KEY,
+    INSECURE_SOURCE_TOKEN_KEY,
     Settings,
 )
 from app.users.models import User, UserRole
@@ -29,6 +30,8 @@ def check_secrets(settings: Settings) -> None:
     insecure = []
     if settings.SECRET_KEY == INSECURE_SECRET_KEY:
         insecure.append("SECRET_KEY")
+    if settings.SOURCE_TOKEN_KEY == INSECURE_SOURCE_TOKEN_KEY:
+        insecure.append("SOURCE_TOKEN_KEY")
     if settings.DEFAULT_ADMIN_PASSWORD == INSECURE_ADMIN_PASSWORD:
         insecure.append("DEFAULT_ADMIN_PASSWORD")
     if insecure:

@@ -3,16 +3,24 @@
 import { Button, Dropdown, Label } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
-import { LuLogOut, LuUser } from "react-icons/lu";
+import { LuFolderTree, LuLogOut, LuUser, LuUsers } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
+
+const ROUTES: Record<string, string> = {
+  catalogs: "/catalogs",
+  account: "/settings/account",
+  users: "/admin/users",
+};
 
 export function UserMenu({
   username,
   displayName,
+  isAdmin,
 }: {
   username: string;
   displayName: string | null;
+  isAdmin: boolean;
 }) {
   const { dict } = useI18n();
   const router = useRouter();
@@ -26,17 +34,31 @@ export function UserMenu({
           <LuUser className="size-4" aria-hidden />
           {displayName || username}
         </Button>
-        <Dropdown.Popover className="min-w-[200px]">
+        <Dropdown.Popover className="min-w-[220px]">
+          <div className="border-b border-separator px-3 py-2">
+            <p className="text-sm font-medium">{username}</p>
+            {displayName && <p className="text-xs text-muted">{displayName}</p>}
+          </div>
           <Dropdown.Menu
             onAction={(key) => {
-              if (key === "account") router.push("/settings/account");
               if (key === "logout") logoutForm.current?.requestSubmit();
+              else router.push(ROUTES[String(key)]);
             }}
           >
+            <Dropdown.Item id="catalogs" textValue={dict.nav.myCatalogs}>
+              <LuFolderTree aria-hidden />
+              <Label>{dict.nav.myCatalogs}</Label>
+            </Dropdown.Item>
             <Dropdown.Item id="account" textValue={dict.nav.account}>
               <LuUser aria-hidden />
               <Label>{dict.nav.account}</Label>
             </Dropdown.Item>
+            {isAdmin ? (
+              <Dropdown.Item id="users" textValue={dict.nav.users}>
+                <LuUsers aria-hidden />
+                <Label>{dict.nav.users}</Label>
+              </Dropdown.Item>
+            ) : null}
             <Dropdown.Item id="logout" textValue={dict.nav.signOut}>
               <LuLogOut aria-hidden />
               <Label>{dict.nav.signOut}</Label>

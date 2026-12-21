@@ -73,7 +73,7 @@ flowchart TB
 | `piezario-worker` | Deployment | `piezario/piezario-backend` | `python -m app.jobs.worker`; the only pod with a service account that may create sandbox Jobs |
 | `piezario-mcp` | Deployment | `piezario/piezario-mcp` | Stateless |
 | `piezario-postgres` | Deployment + PVC | `postgres:17-alpine` | `local-path`, like colony; the PVC survives `helm uninstall` |
-| `piezario-files` | PVC | — | The file store (`STORAGE_BACKEND=local`), mounted by backend, worker and sandbox Jobs |
+| `piezario-files` | PV + PVC | — | The file store, mounted by backend, worker and sandbox Jobs. With `files.persistence.local` set, a `Retain` local volume pinned to a folder on one node, which pulls the backend and worker onto that node. The folder must exist, owned by uid 10001 |
 | `piezario-backup` | CronJob | `postgres:17-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
 | customizer runs | Job, per run | `piezario/piezario-runtime-cad-py312` | Created by the worker in `piezario-sandbox` |
 
@@ -93,10 +93,29 @@ every date is shown in.
 
 ### Storage
 
-Two `local-path` volumes: PostgreSQL's, and the file store. `local-path`
-pins both to one node, which is the same trade colony makes, and is why
+Two volumes: PostgreSQL's, and the file store. By default both are
+`local-path`, which pins each to one node, which is the same trade colony makes, and is why
 backups are part of Phase 2 rather than polish: the uploaded `.3mf`
 files exist nowhere else.
+
+The file store can also be pinned to a folder you choose
+(`files.persistence.local.node` and `.path`), as a local volume with
+`Retain`, so the files sit somewhere deliberate and outlive the claim.
+Kubernetes does not enforce the size of a local volume. To cap it, make
+the folder a loop-mounted image file of that size on the node:
+
+```bash
+sudo fallocate -l 25G /srv/piezario.img
+sudo mkfs.ext4 -m 0 /srv/piezario.img
+echo '/srv/piezario.img /srv/piezario ext4 loop,defaults,nofail 0 2' | sudo tee -a /etc/fstab
+sudo mkdir -p /srv/piezario && sudo mount /srv/piezario
+sudo install -d -o 10001 -g 10001 -m 2775 /srv/piezario/files
+```
+
+It grows in place later: `fallocate` a larger size, then `losetup -c`
+and `resize2fs` on its loop device. Keep the node and path in a
+gitignored `values-<env>.local.yaml`, which `scripts/deploy.sh` layers
+over the tracked values.
 
 The sandbox Jobs need the file store too, so they are scheduled to the
 same node with a `nodeAffinity` matching the volume's. If that becomes a
@@ -186,8 +205,21 @@ kubectl create namespace piezario-dev
 kubectl -n piezario-dev create secret generic piezario-secrets \
   --from-literal=postgres-password=$(openssl rand -hex 24) \
   --from-literal=secret-key=$(openssl rand -hex 32) \
-  --from-literal=admin-password=$(openssl rand -base64 18 | tr -d '/+=')
+  --from-literal=admin-password=$(openssl rand -base64 18 | tr -d '/+=') \
+  --from-literal=source-token-key=$(openssl rand -hex 32)
 ```
+
+A key added in a later phase goes into the existing Secret without
+touching the others:
+
+```bash
+kubectl -n piezario-dev patch secret piezario-secrets --type merge \
+  -p "{\"stringData\":{\"source-token-key\":\"$(openssl rand -hex 32)\"}}"
+```
+
+`source-token-key` encrypts the GitHub tokens owners save. Losing it is
+not fatal, but every saved token becomes unreadable and has to be
+pasted again; keep it with the backups.
 
 The postgres password must be URL-safe, hence hex. Read the admin
 password back with:
@@ -208,6 +240,46 @@ runs with `docker run --network none` through the host's Docker socket.
 That socket is a development convenience and is never mounted in the
 cluster.
 
+## Standing up a new environment
+
+Everything a fresh cluster needs, in order. The release script assumes
+all of it is already in place.
+
+1. **Cluster.** k3s with its bundled Traefik ingress and the
+   `local-path` provisioner, plus `kubectl` and `helm` on the machine
+   that deploys.
+2. **Registry.** A Harbor project named `piezario`, public (or list a
+   pull secret in `imagePullSecrets`). The deploying machine's Docker
+   must trust the registry; over plain HTTP that means an
+   `insecure-registries` entry in `/etc/docker/daemon.json`.
+3. **Names.** Three hostnames — frontend, `api.` and `mcp.` — resolving
+   to the ingress, and set under `ingress.hosts` in the environment's
+   values file.
+4. **Secret.** The namespace and `piezario-secrets`, as under
+   [Secrets](#secrets).
+5. **File store** (recommended). A folder on one node, owned by uid
+   10001 and ideally capped as a loop-mounted image, as under
+   [Storage](#storage).
+6. **Local values.** `helm/piezario/values-<env>.local.yaml`,
+   gitignored, for whatever names this particular cluster:
+
+    ```yaml
+    image:
+      registry: "registry.example.lan:30002"   # if not the chart default
+    files:
+      persistence:
+        size: 25Gi
+        local:
+          node: <node name from `kubectl get nodes`>
+          path: /srv/piezario/files
+    ```
+
+    Pass the same registry to the script with `PIEZARIO_REGISTRY`.
+7. **Deploy.** `scripts/deploy.sh dev`, then read the admin password
+   back (under [Secrets](#secrets)) and sign in. A first sync of a
+   GitHub catalog checks the rest: the worker, the file store, and
+   egress to GitHub.
+
 ## Releasing
 
 GitHub's runners cannot reach Harbor on the LAN, so CI only checks;
@@ -218,7 +290,8 @@ images are built and pushed from a machine on the network.
    tagged with the commit SHA, and pushes them to the `piezario`
    project in Harbor.
 2. Runs `helm upgrade --install piezario helm/piezario -n piezario-dev
-   -f helm/piezario/values-dev.yaml --set image.tag=<sha> --wait`. Each
+   -f helm/piezario/values-dev.yaml [-f values-dev.local.yaml]
+   --set-string image.tag=<sha> --wait`. Each
    new backend pod runs `alembic upgrade head` in an init container
    before it serves; a pre-install hook could not, because the database
    does not exist yet on the first install.

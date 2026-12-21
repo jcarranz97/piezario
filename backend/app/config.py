@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Placeholders that must never reach a non-debug deployment (NFR-013).
 INSECURE_SECRET_KEY = "insecure-development-secret-change-me-please"  # noqa: S105
 INSECURE_ADMIN_PASSWORD = "piezario-admin"  # noqa: S105
+INSECURE_SOURCE_TOKEN_KEY = "insecure-source-token-key-change-me"  # noqa: S105
 
 
 class Settings(BaseSettings):
@@ -26,6 +27,22 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 60 * 24 * 7
     # NFR-012: login attempts per client IP per minute.
     LOGIN_RATE_LIMIT_PER_MINUTE: int = 10
+
+    # The file store (STORAGE_BACKEND=local): content-addressed blobs.
+    MEDIA_ROOT: str = "./data/files"
+    # Where clones are checked out while a sync runs; removed afterwards.
+    WORK_DIR: str = "/tmp"  # noqa: S108
+    # Encrypts the GitHub read tokens at rest (FR-205). Any string; a key
+    # is derived from it. Rotating it makes every stored token unreadable.
+    SOURCE_TOKEN_KEY: str = INSECURE_SOURCE_TOKEN_KEY
+    # NFR-010: a clone is shallow, and capped in bytes and in time.
+    GIT_CLONE_MAX_BYTES: int = 2 * 1024**3
+    GIT_CLONE_TIMEOUT_SECONDS: int = 600
+    # A sync still "running" after this long died with its worker.
+    SYNC_STALE_AFTER_SECONDS: int = 3600
+    WORKER_POLL_SECONDS: float = 2.0
+    # How often the worker looks for scheduled syncs that are due.
+    SCHEDULER_TICK_SECONDS: int = 60
 
     DEFAULT_ADMIN_USERNAME: str = "admin"
     DEFAULT_ADMIN_EMAIL: str = "admin@piezario.local"

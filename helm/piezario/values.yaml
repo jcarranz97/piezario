@@ -17,6 +17,8 @@ imagePullSecrets: []
 #   postgres-password   — the database password (URL-safe, e.g. hex)
 #   secret-key          — signs session JWTs
 #   admin-password      — the first admin's password
+#   source-token-key    — encrypts stored GitHub read tokens (any long
+#                         random string; changing it voids saved tokens)
 existingSecret: piezario-secrets
 
 backend:
@@ -41,9 +43,35 @@ frontend:
   # Mark the session cookie Secure. Only with TLS: over plain HTTP the
   # browser would never send it back and nobody could stay signed in.
   cookieSecure: false
+  # Server rendering is CPU-bound: a project page with a long README
+  # costs a few hundred milliseconds of CPU on a small node. A half-core
+  # limit throttled every render into a one-to-two-second page, so the
+  # limit allows bursts of two cores.
   resources:
-    requests: { cpu: 50m, memory: 128Mi }
-    limits: { cpu: 500m, memory: 384Mi }
+    requests: { cpu: 250m, memory: 128Mi }
+    limits: { cpu: "2", memory: 384Mi }
+
+worker:
+  replicas: 1
+  # Scratch space for clones while a sync runs (an emptyDir).
+  workDirSize: 4Gi
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: "1", memory: 768Mi }
+
+# The file store: every imported and uploaded file, content-addressed.
+files:
+  persistence:
+    # Dynamic provisioning (local-path by default) unless `local.path` is
+    # set. Uploaded files exist nowhere else, so a real deployment pins
+    # them: the folder must exist on the node, owned by uid 10001. A
+    # local volume's size is not enforced; to cap it, make the folder a
+    # loop-mounted image file of that size (see deployment.md).
+    storageClass: ""
+    size: 20Gi
+    local:
+      node: ""
+      path: ""
 
 mcp:
   image:
