@@ -79,6 +79,17 @@ def test_each_material_is_priced_at_its_own_rate() -> None:
     assert cost is not None
     (g,) = cost.groups
     assert g.filament == D("0.91")  # 0.02x20x1.3 + 0.01x30x1.3
+    # PLA 0.52, then PETG 0.39: the costliest first.
+    assert [m.type for m in g.files[0].materials] == ["PLA", "petg"]
+    cheap_first = plate(
+        materials=(
+            engine.SliceMaterial("PLA", D(1)),
+            engine.SliceMaterial("PLA", D(9)),
+        )
+    )
+    by_cost = engine.compute(engine.Project(files=(cheap_first,)), RATES)
+    assert by_cost is not None
+    assert [m.grams for m in by_cost.groups[0].files[0].materials] == [D(9), D(1)]
     assert g.machine is None
     # A chosen filament's own price wins over the table (FR-115).
     chosen = engine.compute(engine.Project(files=(f,), filament_per_kg=D(10)), RATES)

@@ -261,6 +261,8 @@ def _file_cost(  # noqa: PLR0913, PLR0917 — the file and every rate it needs
         materials.append(MaterialCost(m.type, m.grams / units, rate, cost, m.color))
     if materials:
         filament = sum((m.cost for m in materials), ZERO)
+        # The costliest filament first: it is the one worth looking at.
+        materials.sort(key=lambda m: m.cost, reverse=True)
     else:
         rate = own if own is not None else rates.filament_per_kg
         if f.grams is not None and rate is not None:
