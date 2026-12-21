@@ -17,6 +17,7 @@ SYNC_CATALOG_SOURCE = "sync_catalog_source"
 INGEST_UPLOAD = "ingest_upload"
 SUMMARIZE_SLICES = "summarize_slices"
 INTROSPECT_CUSTOMIZERS = "introspect_customizers"
+RUN_CUSTOMIZER = "run_customizer"
 
 
 def enqueue(db: Session, kind: str, payload: dict[str, Any]) -> Job:

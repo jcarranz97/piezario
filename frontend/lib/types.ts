@@ -238,6 +238,8 @@ export type ProjectDetail = ProjectCard & {
   yield_units: number;
   preferred_filament_key: string | null;
   import_warnings: string[];
+  /** The README's customize: block; the form comes from /customizer. */
+  customize: Record<string, unknown> | null;
   files: ProjectFile[];
 };
 
@@ -532,4 +534,71 @@ export type PricingDifference = {
   field: "markup_percent" | "discount_percent";
   readme_value: string | null;
   web_value: string | null;
+};
+
+/** One option of a customizer select; `hex` for a filament colour. */
+export type CustomizerChoice = { label: string; value: string | number | boolean; hex?: string | null };
+
+export type CustomizerMultiPart = {
+  key: string;
+  label: string;
+  type: string;
+  source: string | null;
+  placeholder: string | null;
+  default: string | null;
+  width: string;
+};
+
+export type CustomizerParam = {
+  name: string;
+  opt: string;
+  secondary: string | null;
+  label: string;
+  help: string;
+  type: string;
+  choices: CustomizerChoice[] | null;
+  default: string | number | boolean | null;
+  default_hint: string | null;
+  required: boolean;
+  placeholder: string | null;
+  source: string | null;
+  depends_on: { name: string; map: Record<string, string | number | boolean> } | null;
+  multiple: {
+    add_label: string;
+    empty_label: string | null;
+    separator: string;
+    parts: CustomizerMultiPart[];
+  } | null;
+  entries: string[];
+};
+
+export type CustomizerForm = {
+  enabled: boolean;
+  available: boolean;
+  error: string | null;
+  script: string | null;
+  runtime: string;
+  help: string;
+  basic: CustomizerParam[];
+  advanced: { title: string; params: CustomizerParam[] }[];
+};
+
+export type CustomizerRun = {
+  id: string;
+  project_id: string;
+  status: "queued" | "running" | "done" | "failed";
+  cache_hit: boolean;
+  position: number | null;
+  params: Record<string, unknown>;
+  argv: string[];
+  runtime: string;
+  channel: string;
+  requested_by: string | null;
+  error: string | null;
+  log_tail: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  expired: boolean;
+  files: { id: string; rel_path: string; size_bytes: number }[];
 };

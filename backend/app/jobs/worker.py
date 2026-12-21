@@ -20,7 +20,7 @@ from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.customizer import introspect
+from app.customizer import introspect, runs as customizer_runs
 from app.database import SessionLocal, engine
 from app.jobs import service as jobs
 from app.jobs.models import Job
@@ -50,11 +50,16 @@ def _introspect(db: Session, _job: Job) -> None:
     introspect.run_batch(db)
 
 
+def _generate(db: Session, job: Job) -> None:
+    customizer_runs.execute(db, uuid.UUID(str(job.payload["run_id"])))
+
+
 HANDLERS: dict[str, Handler] = {
     jobs.SYNC_CATALOG_SOURCE: _sync,
     jobs.INGEST_UPLOAD: _ingest,
     jobs.SUMMARIZE_SLICES: _slices,
     jobs.INTROSPECT_CUSTOMIZERS: _introspect,
+    jobs.RUN_CUSTOMIZER: _generate,
 }
 
 
@@ -139,6 +144,7 @@ def main() -> None:
                 uploads.expire_abandoned(db)
                 slices.queue_if_pending(db)
                 introspect.queue_if_pending(db)
+                customizer_runs.expire(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:

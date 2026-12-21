@@ -1,13 +1,19 @@
 """Introspection and the sandbox runner (FR-272, FR-274, FR-275, NFR-011)."""
 
+import datetime as dt
+import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
+from app.catalogs.models import CatalogMember
 from app.config import settings
-from app.customizer import introspect, rundir
+from app.customizer import introspect, rundir, runs
 from app.customizer.runner import Command, KubernetesRunner
-from tests.conftest import write
+from app.users.models import User
+from tests.conftest import auth, write
+from tests.test_assets import TTF, put
 from tests.test_sync import do_sync, live
 
 GENERATOR = """\
@@ -122,3 +128,187 @@ def test_the_sandbox_job_is_locked_down(monkeypatch):
     assert container["args"] == ["python", "tag.py", "--name-text", "Sofia"]
     assert container["workingDir"] == "/run/models/names/tag"
     assert container["volumeMounts"][0]["subPath"] == "media/runs/abc"
+
+
+# --- runs -------------------------------------------------------------------
+
+MAKER = """\
+import pathlib
+import click
+
+@click.command()
+@click.option("--name-text", default="", help="Name on the part.")
+@click.option("--style", type=click.Choice(["part", "cut"]), default="part")
+@click.option("--depth", type=float, default=0.8)
+@click.option("--font-path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--word", multiple=True)
+@click.option("--step/--no-step", default=True)
+@click.option("--outdir", default="out")
+def main(name_text, style, depth, font_path, word, step, outdir):
+    out = pathlib.Path(outdir)
+    out.mkdir(exist_ok=True)
+    font = pathlib.Path(font_path).name if font_path else "none"
+    body = f"{name_text}|{style}|{depth}|{font}|{','.join(word)}|{step}"
+    (out / "tag.3mf").write_text(body)
+
+
+if __name__ == "__main__":
+    main()
+"""
+
+
+@pytest.fixture
+def maker(repo: Path) -> Path:
+    write(
+        repo,
+        "models/names/maker/README.md",
+        "---\ncustomize:\n  script: maker.py\n  defaults:\n    --depth: 1.5\n"
+        "  basic:\n    - opt: --name-text\n      label: Name\n"
+        "  from_catalog:\n    --font-path: fonts\n---\n",
+    )
+    write(repo, "models/names/maker/maker.py", MAKER)
+    write(repo, "models/names/maker/out/old.3mf", "committed output")
+    put(repo, "fonts/Lobster-Regular.ttf", TTF + b"lobster")
+    return repo
+
+
+def _ready(db, gh_catalog, maker):
+    do_sync(db, gh_catalog, maker)
+    introspect.run_batch(db)
+    return live(db, gh_catalog)["names/maker"]
+
+
+def _owner(db, catalog) -> dict[str, str]:
+    owner_id = db.scalar(
+        select(CatalogMember.user_id).where(CatalogMember.catalog_id == catalog.id)
+    )
+    return auth(db.get(User, owner_id))
+
+
+def test_a_run_generates_caches_and_downloads(client, db, gh_catalog, maker):
+    project = _ready(db, gh_catalog, maker)
+    headers = _owner(db, gh_catalog)
+
+    form = client.get(f"/api/v1/projects/{project.id}/customizer", headers=headers)
+    assert form.status_code == 200, form.text
+    body = form.json()
+    assert body["available"]
+    assert [p["label"] for p in body["basic"]] == ["Name"]
+    fields = {p["name"]: p for g in body["advanced"] for p in g["params"]}
+    assert "outdir" not in fields  # the runner's, never the form's
+    assert fields["depth"]["default"] == 1.5
+    font = fields["font_path"]["choices"][0]
+    assert font["label"] == "Lobster"
+
+    bad = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": {"style": "../../etc"}},
+    )
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "CUSTOMIZER_PARAM_INVALID"
+    path = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": {"font_path": "/etc/passwd"}},
+    )
+    assert path.status_code == 422
+
+    params = {
+        "name_text": "Sofia",
+        "font_path": font["value"],
+        "word": ["A", "", "B"],
+        "step": False,
+    }
+    started = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": params},
+    )
+    assert started.status_code == 202, started.text
+    run = started.json()
+    assert run["status"] == "queued"
+    assert run["argv"][:4] == ["--name-text", "Sofia", "--depth", "1.5"]
+    assert "--no-step" in run["argv"]
+    assert run["argv"].count("--word") == 2
+
+    runs.execute(db, uuid.UUID(run["id"]))
+    done = client.get(f"/api/v1/customizer-runs/{run['id']}", headers=headers).json()
+    assert done["status"] == "done", (done["error"], done["log_tail"])
+    # Only what the run wrote: not the committed out/old.3mf.
+    assert [f["rel_path"] for f in done["files"]] == ["out/tag.3mf"]
+
+    link = client.post(
+        f"/api/v1/customizer-files/{done['files'][0]['id']}/link", headers=headers
+    ).json()
+    got = client.get("/api/v1" + link["url"])
+    assert got.status_code == 200
+    assert got.text == "Sofia|part|1.5|Lobster-Regular.ttf|A,B|False"
+
+    again = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": params},
+    )
+    assert again.status_code == 200
+    assert again.json()["cache_hit"]
+    assert again.json()["id"] == run["id"]
+
+    history = client.get(
+        f"/api/v1/projects/{project.id}/customizer/runs", headers=headers
+    ).json()
+    assert [r["id"] for r in history] == [run["id"]]
+
+    # Thirty days without a download: the files go, the run stays.
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(days=31)
+    assert runs.expire(db, later) == 1
+    gone = client.get(f"/api/v1/customizer-runs/{run['id']}", headers=headers).json()
+    assert gone["expired"]
+    assert gone["files"] == []
+    assert client.get("/api/v1" + link["url"]).status_code != 200
+
+
+def test_a_failing_run_keeps_the_log_and_the_switch_works(
+    client, db, gh_catalog, maker
+):
+    write(
+        maker, "models/names/maker/maker.py", "raise SystemExit('bad wall')\n" + MAKER
+    )
+    project = _ready(db, gh_catalog, maker)
+    headers = _owner(db, gh_catalog)
+    # The form cannot be read when importing the script exits.
+    form = client.get(f"/api/v1/projects/{project.id}/customizer", headers=headers)
+    assert not form.json()["available"]
+    assert "bad wall" in form.json()["error"]
+
+    write(
+        maker,
+        "models/names/maker/maker.py",
+        MAKER.replace(
+            "    out = pathlib", "    raise SystemExit('bad wall')\n    out = pathlib"
+        ),
+    )
+    project = _ready(db, gh_catalog, maker)
+    run = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": {}},
+    ).json()
+    runs.execute(db, uuid.UUID(run["id"]))
+    failed = client.get(f"/api/v1/customizer-runs/{run['id']}", headers=headers).json()
+    assert failed["status"] == "failed"
+    assert failed["error"] == "bad wall"
+
+    off = client.patch(
+        f"/api/v1/projects/{project.id}/customizer",
+        headers=headers,
+        json={"enabled": False},
+    )
+    assert off.json()["enabled"] is False
+    refused = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": {"name_text": "x"}},
+    )
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "CUSTOMIZER_DISABLED"

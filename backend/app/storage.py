@@ -108,3 +108,8 @@ def iter_blob(key: str) -> Iterator[bytes]:
     with open_blob(key) as handle:
         while chunk := handle.read(CHUNK):
             yield chunk
+
+
+def delete(key: str) -> None:
+    """Remove a blob. The caller checks that nothing else refers to it."""
+    _path(key).unlink(missing_ok=True)

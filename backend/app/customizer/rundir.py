@@ -40,7 +40,11 @@ class Placed:
 
 
 def project_files(db: Session, project: Project) -> list[ProjectFile]:
-    """The project's own files, not anything a run generated."""
+    """The project's own files, without its committed outputs.
+
+    A run writes its own; copying the repository's ``out/`` in would
+    only cost time and blur which files the run produced.
+    """
     return list(
         db.scalars(
             select(ProjectFile)
@@ -48,6 +52,7 @@ def project_files(db: Session, project: Project) -> list[ProjectFile]:
                 ProjectFile.project_id == project.id,
                 ProjectFile.active,
                 ProjectFile.origin != FileOrigin.GENERATED,
+                ProjectFile.is_output.is_(False),
             )
             .order_by(ProjectFile.rel_path)
         )

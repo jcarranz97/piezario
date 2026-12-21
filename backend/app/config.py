@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     CUSTOMIZER_RUNTIMES: dict[str, str] = {}
     CUSTOMIZER_DEFAULT_RUNTIME: str = "cad-py312"
     CUSTOMIZER_TIMEOUT_SECONDS: int = 300
+    # What one run may write, in all (NFR-011).
+    CUSTOMIZER_MAX_OUTPUT_BYTES: int = 200 * 1024**2
+    # Generated files go 30 days after their last download (FR-279).
+    CUSTOMIZER_EXPIRE_DAYS: int = 30
     CUSTOMIZER_MEMORY: str = "2Gi"
     CUSTOMIZER_CPU: str = "1"
     # The Jobs run in the worker's namespace and mount the file store's

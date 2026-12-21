@@ -5,6 +5,7 @@ import { buttonVariants } from "@heroui/styles";
 import { LuArrowLeft, LuPencil } from "react-icons/lu";
 
 import { CostCard } from "@/components/costing/cost-card";
+import { Customizer } from "@/components/customizer/customizer";
 import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
@@ -14,6 +15,7 @@ import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
 import { formatDate } from "@/lib/format";
 import { getCostCard } from "@/lib/costing.api";
+import { getCustomizer, getCustomizerRuns } from "@/lib/customizer.api";
 import { lookupProject } from "@/lib/projects.api";
 import { fileUrl, projectUrl } from "@/lib/urls";
 
@@ -47,7 +49,11 @@ export default async function ProjectPage({
   if (lookup.redirect_to) redirect(projectUrl(catalog.slug, lookup.redirect_to));
   const project = lookup.project;
   if (!project) notFound();
-  const cost = await getCostCard(token, project.id, filament);
+  const [cost, customizer, runs] = await Promise.all([
+    getCostCard(token, project.id, filament),
+    project.customize ? getCustomizer(token, project.id) : null,
+    project.customize ? getCustomizerRuns(token, project.id) : [],
+  ]);
 
   const t = dict.project;
   const tp = dict.projects;
@@ -138,6 +144,7 @@ export default async function ProjectPage({
               ))}
             </div>
           )}
+          {customizer && <Customizer key={project.id} projectId={project.id} form={customizer} runs={runs} />}
           <Card>
             <Card.Header>
               <Card.Title>{t.readme}</Card.Title>
