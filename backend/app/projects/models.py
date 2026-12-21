@@ -193,3 +193,46 @@ class ProjectPathHistory(Base):
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+
+
+class ProjectComponent(Base):
+    """One ``components:`` line of a kit, bound to a project (FR-095, FR-098).
+
+    The README names a component by path; the binding is made when the
+    README is read and then kept, so renaming or moving the component
+    does not break the kit. A line whose path matches nothing keeps a
+    null ``component_project_id`` and renders as an explained
+    placeholder (FR-099). Rows are derived from the README and rebuilt
+    whenever it is read, so they are deleted rather than deactivated.
+    """
+
+    __tablename__ = "project_components"
+    __table_args__ = (
+        CheckConstraint("quantity >= 1", name="component_quantity_positive"),
+        CheckConstraint(
+            "parent_project_id <> component_project_id", name="component_not_self"
+        ),
+        Index(
+            "project_component_unique_reference",
+            "parent_project_id",
+            "reference",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    parent_project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, index=True
+    )
+    # The path (or id) exactly as the README wrote it, trimmed.
+    reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    component_project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), index=True
+    )
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Subset of supplies/labor/packaging/shipping. Empty means print-only
+    # and is never replaced by the default (FR-096).
+    include_parts: Mapped[list[str]] = mapped_column(ARRAY(String(20)), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

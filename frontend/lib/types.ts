@@ -471,12 +471,30 @@ export type CostLine = {
   line_total: string | null;
 };
 
+export type CostComponent = {
+  reference: string;
+  project_id: string | null;
+  path: string | null;
+  title: string | null;
+  cover_file_id: string | null;
+  quantity: number;
+  include: string[];
+  group: string | null;
+  file_count: number;
+  unit_cost: string;
+  unit_profit: string;
+  line_cost: string;
+  line_profit: string;
+  issue: string | null;
+};
+
 export type CostCard = {
   currency: string;
   filament_key: string | null;
   filament_options: { key: string; name: string; material: string | null; price_per_kg: string | null }[];
   groups: CostGroup[];
   lines: CostLine[];
+  components: CostComponent[];
   unresolved_supplies: string[];
   rates: {
     risk_level: string;

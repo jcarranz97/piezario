@@ -286,9 +286,15 @@ producing a distinct, human-readable note on the offending line
 | Cycle detected | "Skipped: this would make the kit contain itself." |
 | Nesting past the depth cap | "Skipped: nested more than 5 kits deep." |
 | More components than the count cap | "Skipped: more than 32 components on one page." |
-| Unresolvable reference | "No project with this id — it may have been removed." |
-| No sliced output | "No sliced file in an output folder, so the print costs nothing." |
-| Discount deeper than margin | "Its discount is deeper than its margin — sold below cost." |
+| Unresolvable reference | "No project at this path." |
+| No sliced output | "Not sliced yet: its print counts as $0." |
+| Nothing to price at all | "Nothing to price yet." |
+| Discount deeper than margin | "Sold below its own cost." |
+
+A component is priced at its Estimate when that holds a sliced file,
+else at the first batch that does, else at the Estimate. The card shows
+each line's include set and, under the profit row, the kit's own margin
+apart from the margins its components carry (FR-146).
 
 The cycle check must run **before** the memoization lookup, or a cycle
 memoizes itself into an infinite loop.

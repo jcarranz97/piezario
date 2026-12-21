@@ -1,15 +1,17 @@
 "use client";
 
 import { Button, Card, Chip, ListBox, Select } from "@heroui/react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useRef, useState, useTransition } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
-import { type PricingBody, setPricingAction } from "@/actions/costing.action";
+import { type PricingBody, type PricingConfirm, setPricingAction } from "@/actions/costing.action";
 import { money, quantity } from "@/components/inventory/format";
 import { FormAlert } from "@/components/ui/form-alert";
 import { useI18n } from "@/i18n/provider";
 import type { CostCard as Card_, CostGroup, CostLine } from "@/lib/types";
+import { fileUrl, projectUrl } from "@/lib/urls";
 
 const BY_TABLE = "__table__";
 
@@ -17,14 +19,17 @@ const BY_TABLE = "__table__";
 function usePricing(onCard: (card: Card_ | null) => void) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<PricingConfirm | null>(null);
   const run = (body: PricingBody, projectId: string) =>
     start(async () => {
       setError(null);
+      setConfirm(null);
       const state = await setPricingAction(projectId, body);
-      if (!state.ok) setError(state.error);
+      if (state.confirm) setConfirm(state.confirm);
+      else if (!state.ok) setError(state.error);
       else if (state.card !== undefined) onCard(state.card);
     });
-  return { pending, error, run };
+  return { pending, error, confirm, setConfirm, run };
 }
 
 function pct(value: string | null): string {
@@ -193,8 +198,10 @@ function PriceRow({
   const t = dict.costing;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
-  const { pending, error, run } = usePricing(onCard);
-  const adjustable = Number(group.own_landed) > 0;
+  const { pending, error, confirm, setConfirm, run } = usePricing(onCard);
+  // A kit's price moves its discount even when it adds no cost itself.
+  const isKit = group.rows.components !== null;
+  const adjustable = Number(isKit ? group.landed : group.own_landed) > 0;
 
   // Enter commits, and the input's blur as it unmounts must not commit
   // again: both run in the same render, so state cannot tell them apart.
@@ -254,8 +261,80 @@ function PriceRow({
           )}
         </span>
       </div>
+      {confirm && (
+        <div className="mt-1 flex flex-col gap-2 rounded-lg border border-warning p-2 text-xs">
+          <p>
+            {t.confirmAbove
+              .replace("{price}", money(currency, confirm.price))
+              .replace("{extra}", money(currency, confirm.extra_profit))
+              .replace("{markup}", pct(confirm.markup_percent))}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              isDisabled={pending}
+              onPress={() =>
+                run(
+                  { target_price: confirm.price, group: group.name, filament_key: filamentKey, confirm: true },
+                  projectId,
+                )
+              }
+            >
+              {t.confirm}
+            </Button>
+            <Button size="sm" variant="ghost" onPress={() => setConfirm(null)}>
+              {t.cancel}
+            </Button>
+          </div>
+        </div>
+      )}
       <FormAlert error={error} />
     </div>
+  );
+}
+
+/** A kit's component lines, each priced at its own settings (FR-095). */
+function ComponentLines({ card, slug }: { card: Card_; slug: string }) {
+  const { dict } = useI18n();
+  const t = dict.costing;
+  const c = card.currency;
+  return (
+    <>
+      {card.components.map((ln) => (
+        <div key={ln.reference} className="py-0.5">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            {ln.cover_file_id ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={fileUrl(ln.cover_file_id)} alt="" className="size-6 shrink-0 rounded object-cover" />
+            ) : (
+              <span className="size-6 shrink-0 rounded bg-default" aria-hidden />
+            )}
+            <span className="min-w-0 flex-1 truncate" title={ln.path ?? ln.reference}>
+              {ln.quantity} ×{" "}
+              {ln.project_id && ln.path ? (
+                <Link href={projectUrl(slug, ln.path)} className="hover:text-accent">
+                  {ln.title}
+                </Link>
+              ) : (
+                ln.reference
+              )}
+            </span>
+            {ln.issue === null && <span className="shrink-0 tabular-nums">@ {money(c, ln.unit_cost)}</span>}
+            <span className="w-16 shrink-0 text-right tabular-nums">{money(c, ln.line_cost)}</span>
+          </div>
+          <p className="truncate pl-8">
+            {ln.include.length
+              ? t.brings.replace("{parts}", ln.include.map((p) => t.parts[p as keyof typeof t.parts] ?? p).join(", "))
+              : t.printOnly}
+          </p>
+          {ln.issue && (
+            <p className="truncate pl-8 text-warning" title={t.issues[ln.issue as keyof typeof t.issues] ?? ln.issue}>
+              {t.issues[ln.issue as keyof typeof t.issues] ?? ln.issue}
+            </p>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -263,11 +342,13 @@ function GroupRows({
   card,
   group,
   projectId,
+  slug,
   onCard,
 }: {
   card: Card_;
   group: CostGroup;
   projectId: string;
+  slug: string;
   onCard: (card: Card_ | null) => void;
 }) {
   const { dict } = useI18n();
@@ -282,7 +363,11 @@ function GroupRows({
 
   return (
     <div className="flex flex-col text-sm">
-      {r.components !== null && <Row label={t.rows.components} value={money(c, r.components)} />}
+      {r.components !== null && (
+        <Row label={t.rows.components} value={money(c, r.components)}>
+          <ComponentLines card={card} slug={slug} />
+        </Row>
+      )}
       {r.filament !== null && (
         <Row label={t.rows.filament} value={money(c, r.filament)}>
           <Facts
@@ -385,7 +470,22 @@ function GroupRows({
             </>
           }
           value={money(c, group.profit)}
-        />
+        >
+          {r.components !== null ? (
+            <Facts
+              items={[
+                [
+                  t.ownProfit.replace("{pct}", pct(group.markup_percent)),
+                  money(c, Number(group.profit) + Number(group.discount) - Number(group.components_profit)),
+                ],
+                [t.componentsProfit, money(c, group.components_profit)],
+                ...(Number(group.discount) !== 0
+                  ? ([[t.discount, `−${money(c, group.discount)}`]] as [string, string][])
+                  : []),
+              ]}
+            />
+          ) : undefined}
+        </Row>
       )}
       {Number(group.discount) !== 0 && (
         <Row
@@ -466,7 +566,7 @@ function PricingNote({
 }
 
 /** The project's cost card (FR-132 to FR-144). */
-export function CostCard({ card: fromPage, projectId }: { card: Card_; projectId: string }) {
+export function CostCard({ card: fromPage, projectId, slug }: { card: Card_; projectId: string; slug: string }) {
   // The page's card, until a price set here answers with a newer one.
   const [card, setCard] = useState<Card_ | null>(fromPage);
   const [seen, setSeen] = useState(fromPage);
@@ -540,7 +640,7 @@ export function CostCard({ card: fromPage, projectId }: { card: Card_; projectId
             ))}
           </div>
         )}
-        {group && <GroupRows card={card} group={group} projectId={projectId} onCard={setCard} />}
+        {group && <GroupRows card={card} group={group} projectId={projectId} slug={slug} onCard={setCard} />}
         {card.notes.includes("NO_SLICED_OUTPUT") && <p className="text-xs text-muted">{t.noSliced}</p>}
         {card.notes.includes("BELOW_COST") && (
           <Chip size="sm" color="danger" variant="soft">

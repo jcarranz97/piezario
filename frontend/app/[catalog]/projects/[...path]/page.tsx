@@ -153,7 +153,7 @@ export default async function ProjectPage({
         </div>
 
         <div className="flex flex-col gap-6">
-          {cost && <CostCard card={cost} projectId={project.id} />}
+          {cost && <CostCard card={cost} projectId={project.id} slug={catalog.slug} />}
           {facts.length > 0 && (
             <Card>
               <Card.Header>

@@ -24,7 +24,7 @@ from app.imports.kinds import FileKind
 from app.imports.patterns import is_excluded, matches_pattern
 from app.models import utcnow
 from app.permissions import require_member
-from app.projects import readme as readme_text
+from app.projects import components, readme as readme_text
 from app.projects.derived import apply_readme, refresh_from_files
 from app.projects.exceptions import ProjectNotFoundError
 from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHistory
@@ -203,6 +203,7 @@ def rederive(db: Session, project: Project) -> None:
         if cover is not None:
             project.cover_file_id = cover
     db.flush()
+    components.bind(db, project)
     refresh_from_files(db, project)
 
 
