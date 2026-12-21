@@ -1299,18 +1299,26 @@ producing a distinct, human-readable note on the offending line
 </tr>
 <tr>
 <td>Unresolvable reference</td>
-<td>"No project with this id — it may have been removed."</td>
+<td>"No project at this path."</td>
 </tr>
 <tr>
 <td>No sliced output</td>
-<td>"No sliced file in an output folder, so the print costs nothing."</td>
+<td>"Not sliced yet: its print counts as $0."</td>
+</tr>
+<tr>
+<td>Nothing to price at all</td>
+<td>"Nothing to price yet."</td>
 </tr>
 <tr>
 <td>Discount deeper than margin</td>
-<td>"Its discount is deeper than its margin — sold below cost."</td>
+<td>"Sold below its own cost."</td>
 </tr>
 </tbody>
 </table>
+<p>A component is priced at its Estimate when that holds a sliced file,
+else at the first batch that does, else at the Estimate. The card shows
+each line's include set and, under the profit row, the kit's own margin
+apart from the margins its components carry (FR-146).</p>
 <p>The cycle check must run <strong>before</strong> the memoization lookup, or a cycle
 memoizes itself into an infinite loop.</p>
 <p>Components resolve by <strong>project ID</strong>, not by path (FR-098). In the desktop
