@@ -231,6 +231,7 @@ def test_a_run_generates_caches_and_downloads(client, db, gh_catalog, maker):
     assert fields["depth"]["default"] == 1.5
     font = fields["font_path"]["choices"][0]
     assert font["label"] == "Lobster"
+    assert font["font_format"] == "truetype"
 
     bad = client.post(
         f"/api/v1/projects/{project.id}/customizer/runs",

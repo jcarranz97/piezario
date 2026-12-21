@@ -691,6 +691,7 @@ const es: Dictionary = {
     elapsed: "{s} s",
     elapsedOf: "{s} s de unos {total} s",
     overdue: "{s} s — más de lo habitual",
+    fontPreview: "Así se ve el nombre con esta fuente",
     hue: "Tono",
     remove: "Quitar",
     unreachable: "No se pudo contactar al generador.",

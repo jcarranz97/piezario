@@ -687,6 +687,7 @@ const en = {
     elapsed: "{s} s",
     elapsedOf: "{s} s of about {total} s",
     overdue: "{s} s — longer than usual",
+    fontPreview: "How the name looks in this font",
     hue: "Hue",
     remove: "Remove",
     unreachable: "Could not reach the generator.",

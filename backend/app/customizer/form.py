@@ -81,7 +81,15 @@ def _font_choices(fonts: list[CatalogAsset]) -> list[ChoiceOut]:
     for a in fonts:
         family, style = derive.font_name(a.name)
         label = family if style == "Regular" else f"{family} {style}"
-        out.append(ChoiceOut(label=label, value=str(a.id)))
+        ext = a.name[a.name.rfind(".") :].lower()
+        out.append(
+            ChoiceOut(
+                label=label,
+                value=str(a.id),
+                font_format=derive.FONT_FORMATS.get(ext),
+                content_hash=a.content_hash,
+            )
+        )
     return sorted(out, key=lambda c: c.label.lower())
 
 

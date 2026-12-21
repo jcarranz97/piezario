@@ -11,18 +11,20 @@ import {
   ColorSwatch,
   ColorSwatchPicker,
   Label,
+  ListBox,
   ProgressBar,
+  Select,
   Switch,
   Tooltip,
 } from "@heroui/react";
 import type { KeyboardEvent } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { LuDownload, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
 
 import { setCustomizerEnabledAction } from "@/actions/customizer.action";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
-import { formatBytes } from "@/lib/urls";
+import { assetUrl, formatBytes } from "@/lib/urls";
 import type { CustomizerForm, CustomizerParam, CustomizerRun } from "@/lib/types";
 
 import { MeshPreview } from "./mesh-preview";
@@ -300,6 +302,128 @@ function ColourField({
   );
 }
 
+/** What the font picker previews: the name being ordered, if any. */
+const SampleText = createContext("");
+
+/** The CSS family a catalog font is loaded under on this page. */
+function fontFamily(id: string): string {
+  return `cz-${id}`;
+}
+
+/**
+ * @font-face rules for every catalog font the form offers. A browser
+ * fetches a face only when something is drawn in it, so the files load
+ * as the list is opened, not with the page.
+ */
+function FontFaces({ params }: { params: CustomizerParam[] }) {
+  const rules = new Map<string, string>();
+  for (const param of params) {
+    if (param.source !== "fonts") continue;
+    for (const choice of param.choices ?? []) {
+      const id = String(choice.value);
+      if (!choice.font_format || rules.has(id)) continue;
+      const url = assetUrl({ id, content_hash: choice.content_hash ?? "" });
+      rules.set(
+        id,
+        `@font-face{font-family:"${fontFamily(id)}";src:url("${url}") format("${choice.font_format}");font-display:swap}`,
+      );
+    }
+  }
+  if (rules.size === 0) return null;
+  return <style>{[...rules.values()].join("\n")}</style>;
+}
+
+/**
+ * A catalog font, chosen from a list drawn in the fonts themselves, with
+ * the name from the form set in the chosen one underneath.
+ */
+function FontField({
+  param,
+  value,
+  onChange,
+}: {
+  param: CustomizerParam;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const { dict } = useI18n();
+  const sample = useContext(SampleText);
+  const choices = param.choices ?? [];
+  const chosen = choices.find((c) => String(c.value) === value);
+  const face = (id: string) => ({ fontFamily: `"${fontFamily(id)}", sans-serif` });
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Select
+        aria-label={param.label}
+        selectedKey={chosen ? value : null}
+        placeholder={param.placeholder ?? param.default_hint ?? "—"}
+        onSelectionChange={(key) => onChange(key == null ? "" : String(key))}
+        className="flex flex-col gap-1.5"
+      >
+        <Label className="text-sm font-medium">{param.label}</Label>
+        <Select.Trigger>
+          <Select.Value>
+            {chosen ? <span style={face(value)}>{chosen.label}</span> : (param.placeholder ?? "—")}
+          </Select.Value>
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover className="max-h-96">
+          <ListBox>
+            {choices.map((choice) => {
+              const id = String(choice.value);
+              return (
+                <ListBox.Item key={id} id={id} textValue={choice.label}>
+                  <span className="flex w-full items-baseline justify-between gap-3">
+                    <span className="text-base" style={face(id)}>
+                      {choice.label}
+                    </span>
+                    {sample && (
+                      <span className="truncate text-sm text-muted" style={face(id)}>
+                        {sample}
+                      </span>
+                    )}
+                  </span>
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              );
+            })}
+          </ListBox>
+        </Select.Popover>
+      </Select>
+      {chosen && (
+        <div
+          className="truncate rounded-lg border border-separator px-3 py-2 text-3xl leading-tight"
+          style={face(value)}
+          title={dict.customizer.fontPreview}
+        >
+          {sample || chosen.label}
+        </div>
+      )}
+      {param.help && <span className="text-xs text-muted">{param.help}</span>}
+    </div>
+  );
+}
+
+/**
+ * The words being ordered, for the font preview: the first text field
+ * that has something in it, or the first row of a list of names.
+ */
+function sampleOf(params: CustomizerParam[], values: Values): string {
+  for (const param of params) {
+    if (param.source || param.type !== "text") continue;
+    const value = values[param.name];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  for (const param of params) {
+    const spec = param.multiple;
+    const rows = values[param.name];
+    if (!spec || !Array.isArray(rows) || spec.parts[0]?.type !== "text") continue;
+    const names = rows.map((row) => splitEntry(row, spec.parts.length, spec.separator)[0].trim()).filter(Boolean);
+    if (names.length) return names.join(" ");
+  }
+  return "";
+}
+
 function ParamField({
   param,
   value,
@@ -327,6 +451,7 @@ function ParamField({
     );
   }
   if (param.source === "filaments") return <ColourField param={param} value={value} onChange={onChange} />;
+  if (param.source === "fonts") return <FontField param={param} value={value} onChange={onChange} />;
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-sm font-medium">{param.label}</span>
@@ -532,6 +657,7 @@ export function Customizer({
   const [generatedFor, setGeneratedFor] = useState<string | null>(null);
 
   const payload = useMemo(() => payloadFor(allParams, values), [allParams, values]);
+  const sample = useMemo(() => sampleOf(allParams, values), [allParams, values]);
   const signature = useMemo(() => JSON.stringify(payload, Object.keys(payload).sort()), [payload]);
 
   const setValue = useCallback(
@@ -659,130 +785,133 @@ export function Customizer({
   }
 
   return (
-    <Card>
-      {header}
-      <Card.Content className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {basic.map((param) => (
-            <Field
-              key={param.name}
-              param={param}
-              value={values[param.name]}
-              onChange={(next) => setValue(param.name, next)}
-            />
-          ))}
-        </div>
-
-        <div className={showAdvanced ? "flex flex-col gap-5" : "hidden"}>
-          {advanced.map((group) => (
-            <fieldset key={group.title} className="flex flex-col gap-3">
-              <legend className="text-xs font-semibold uppercase tracking-wide text-muted">{group.title}</legend>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {group.params.map((param) => (
-                  <Field
-                    key={param.name}
-                    param={param}
-                    value={values[param.name]}
-                    onChange={(next) => setValue(param.name, next)}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button onPress={generate} isPending={busy}>
-            {busy ? t.generating : stale ? t.regenerate : t.generate}
-          </Button>
-          {stale ? (
-            <span className="text-sm font-medium text-accent">{t.stale}</span>
-          ) : (
-            run?.status === "done" &&
-            !loaded && (
-              <span className="text-sm text-muted">
-                {run.cache_hit ? t.cached : t.doneIn.replace("{s}", seconds(run))}
-              </span>
-            )
-          )}
-        </div>
-
-        {run && (run.status === "queued" || run.status === "running") && <RunProgress run={run} />}
-
-        {error && (
-          <Alert status="danger">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description>{error}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        )}
-
-        {run?.status === "failed" && run.error && (
-          <Alert status="danger">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>{t.refused}</Alert.Title>
-              {/* The scripts say exactly what is wrong; shown as written. */}
-              <Alert.Description className="whitespace-pre-wrap">{run.error}</Alert.Description>
-            </Alert.Content>
-          </Alert>
-        )}
-        {run?.status === "failed" && run.log_tail && (
-          <pre className="max-h-40 overflow-auto rounded-lg border border-separator p-3 text-xs">
-            {run.log_tail.split("\n").slice(-15).join("\n")}
-          </pre>
-        )}
-
-        {run?.status === "done" && !run.expired && (
-          <div className="flex flex-col gap-4">
-            {previews.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {previews.map((file, index) => {
-                  const stem = baseName(file.rel_path).replace(/\.3mf$/, "");
-                  const dash = stem.lastIndexOf("-");
-                  return (
-                    <Button
-                      key={file.id}
-                      size="sm"
-                      variant={index === shown ? "primary" : "ghost"}
-                      onPress={() => setShown(index)}
-                    >
-                      {dash > 0 ? stem.slice(dash + 1) : stem}
-                    </Button>
-                  );
-                })}
-              </div>
-            )}
-            {preview && (
-              <div className="relative">
-                <div className={stale ? "opacity-40 transition-opacity" : undefined}>
-                  <MeshPreview
-                    url={fileUrl(preview.id)}
-                    labels={{ loading: t.previewLoading, failed: t.previewFailed }}
-                  />
-                </div>
-                {stale && (
-                  <div className="absolute inset-0 grid place-items-center rounded-xl bg-background/60 backdrop-blur-[1px]">
-                    <div className="flex flex-col items-center gap-2 px-4 text-center">
-                      <p className="text-sm font-medium">{t.previous}</p>
-                      <p className="max-w-xs text-xs text-muted">{t.previousBody}</p>
-                      <Button size="sm" onPress={generate} isPending={busy}>
-                        <LuRefreshCw className="size-3.5" />
-                        {t.regenerate}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            {stale && <p className="text-xs text-muted">{t.filesPrevious}</p>}
-            <RunFiles run={run} />
+    <SampleText.Provider value={sample}>
+      <Card>
+        <FontFaces params={allParams} />
+        {header}
+        <Card.Content className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {basic.map((param) => (
+              <Field
+                key={param.name}
+                param={param}
+                value={values[param.name]}
+                onChange={(next) => setValue(param.name, next)}
+              />
+            ))}
           </div>
-        )}
 
-        <History runs={history} onLoad={load} />
-      </Card.Content>
-    </Card>
+          <div className={showAdvanced ? "flex flex-col gap-5" : "hidden"}>
+            {advanced.map((group) => (
+              <fieldset key={group.title} className="flex flex-col gap-3">
+                <legend className="text-xs font-semibold uppercase tracking-wide text-muted">{group.title}</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {group.params.map((param) => (
+                    <Field
+                      key={param.name}
+                      param={param}
+                      value={values[param.name]}
+                      onChange={(next) => setValue(param.name, next)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onPress={generate} isPending={busy}>
+              {busy ? t.generating : stale ? t.regenerate : t.generate}
+            </Button>
+            {stale ? (
+              <span className="text-sm font-medium text-accent">{t.stale}</span>
+            ) : (
+              run?.status === "done" &&
+              !loaded && (
+                <span className="text-sm text-muted">
+                  {run.cache_hit ? t.cached : t.doneIn.replace("{s}", seconds(run))}
+                </span>
+              )
+            )}
+          </div>
+
+          {run && (run.status === "queued" || run.status === "running") && <RunProgress run={run} />}
+
+          {error && (
+            <Alert status="danger">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>{error}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          )}
+
+          {run?.status === "failed" && run.error && (
+            <Alert status="danger">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>{t.refused}</Alert.Title>
+                {/* The scripts say exactly what is wrong; shown as written. */}
+                <Alert.Description className="whitespace-pre-wrap">{run.error}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          )}
+          {run?.status === "failed" && run.log_tail && (
+            <pre className="max-h-40 overflow-auto rounded-lg border border-separator p-3 text-xs">
+              {run.log_tail.split("\n").slice(-15).join("\n")}
+            </pre>
+          )}
+
+          {run?.status === "done" && !run.expired && (
+            <div className="flex flex-col gap-4">
+              {previews.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  {previews.map((file, index) => {
+                    const stem = baseName(file.rel_path).replace(/\.3mf$/, "");
+                    const dash = stem.lastIndexOf("-");
+                    return (
+                      <Button
+                        key={file.id}
+                        size="sm"
+                        variant={index === shown ? "primary" : "ghost"}
+                        onPress={() => setShown(index)}
+                      >
+                        {dash > 0 ? stem.slice(dash + 1) : stem}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
+              {preview && (
+                <div className="relative">
+                  <div className={stale ? "opacity-40 transition-opacity" : undefined}>
+                    <MeshPreview
+                      url={fileUrl(preview.id)}
+                      labels={{ loading: t.previewLoading, failed: t.previewFailed }}
+                    />
+                  </div>
+                  {stale && (
+                    <div className="absolute inset-0 grid place-items-center rounded-xl bg-background/60 backdrop-blur-[1px]">
+                      <div className="flex flex-col items-center gap-2 px-4 text-center">
+                        <p className="text-sm font-medium">{t.previous}</p>
+                        <p className="max-w-xs text-xs text-muted">{t.previousBody}</p>
+                        <Button size="sm" onPress={generate} isPending={busy}>
+                          <LuRefreshCw className="size-3.5" />
+                          {t.regenerate}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+              {stale && <p className="text-xs text-muted">{t.filesPrevious}</p>}
+              <RunFiles run={run} />
+            </div>
+          )}
+
+          <History runs={history} onLoad={load} />
+        </Card.Content>
+      </Card>
+    </SampleText.Provider>
   );
 }

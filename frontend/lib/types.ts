@@ -537,7 +537,14 @@ export type PricingDifference = {
 };
 
 /** One option of a customizer select; `hex` for a filament colour. */
-export type CustomizerChoice = { label: string; value: string | number | boolean; hex?: string | null };
+export type CustomizerChoice = {
+  label: string;
+  value: string | number | boolean;
+  hex?: string | null;
+  /** A catalog font's format and hash, to draw the option in the font. */
+  font_format?: string | null;
+  content_hash?: string | null;
+};
 
 export type CustomizerMultiPart = {
   key: string;

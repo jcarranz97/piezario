@@ -15,6 +15,10 @@ class ChoiceOut(BaseModel):
     label: str
     value: Scalar
     hex: str | None = None
+    # A catalog font: its format and hash, so the page can draw the
+    # option in the font itself.
+    font_format: str | None = None
+    content_hash: str | None = None
 
 
 class MultiPartOut(BaseModel):
