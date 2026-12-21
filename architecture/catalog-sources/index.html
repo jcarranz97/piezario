@@ -1285,6 +1285,28 @@ and the other keys untouched — and commits it, which clears the list
 (FR-292). Taking a
 catalog down because someone fat-fingered a colon
 is the wrong trade.</p>
+<p>The inventory sections are read the way the desktop app read them,
+legacy spellings included: a supply's flat <code>price:</code> (or
+<code>package_price:</code> and <code>package_qty:</code>) becomes one undated purchase
+(FR-121), a filament's <code>type:</code> is its <code>material:</code>, <code>use_for_price:
+false</code> marks a purchase that does not count, and a purchase link that is
+not <code>http(s)</code> is dropped with a warning (FR-120). Identifiers are
+normalized to lower-kebab (FR-127). Each supply's <code>image:</code> is read from
+<code>supply_images_dir</code>, sniffed and stored by content; a missing or
+non-image photo is a sync warning, not a failure. A section that is not
+a list (or, for <code>cost:</code>, a mapping) is reported and never imported.</p>
+<p>The comparison works on one canonical shape per item, so the file and
+the database differ exactly when a member would see a different value;
+purchases compare as a whole list, newest first. The exported file is
+the last one read, edited in place through a round-trip YAML parser:
+only the three sections change, entries keep their position and
+comments, removed items go, new ones are appended, and legacy keys are
+rewritten in the current spelling. A photo added on the web is exported
+as <code>image: &lt;key&gt;.&lt;ext&gt;</code>; its file is downloaded from the supply's page
+and committed beside the others.</p>
+<p>A <strong>hosted</strong> catalog has no repository, so it uploads a <code>catalog.yaml</code>
+instead: the first upload into an unseeded catalog imports it, later
+ones only compare.</p>
 <h3 id="frontmatter">Frontmatter</h3>
 <p>Twenty-four fields, plus legacy spellings, plus everything else. The
 full list is FR-067; the rules that are easy to get wrong:</p>
