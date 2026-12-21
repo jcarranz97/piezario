@@ -456,7 +456,7 @@
   <a href="#phase-0-design-scaffold" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 0: Design &amp; Scaffold 🚧
+        Phase 0: Design &amp; Scaffold ✅
       
     </span>
   </a>
@@ -467,12 +467,12 @@
   <a href="#phase-1-accounts-catalogs-deploy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 1: Accounts, Catalogs &amp; Deploy 📅
+        Phase 1: Accounts, Catalogs &amp; Deploy 🚧
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Phase 1: Accounts, Catalogs &amp; Deploy 📅">
+    <nav class="md-nav" aria-label="Phase 1: Accounts, Catalogs &amp; Deploy 🚧">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1048,9 +1048,11 @@ cited here as <code>FR-NNN</code>. The schema they imply is in
     P2 --&gt; P4 --&gt; P5
     P5 --&gt; P6
 
+    classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
     classDef core fill:#166534,stroke:#14532d,color:#fff
-    class P0 now
+    class P0 done
+    class P1 now
     class P2,P3,P4 core</div>
 <p>Phases 3 and 4 depend only on Phase 2 and can run in either order. The
 MCP server comes after both, because its useful tools are prices and
@@ -1070,7 +1072,7 @@ customizer runs.</p>
   from the local network. Remote use goes through the bot.</li>
 <li><strong>The desktop app keeps working throughout</strong>, unchanged and unconnected.</li>
 </ul>
-<h2 id="phase-0-design-scaffold">Phase 0: Design &amp; Scaffold 🚧</h2>
+<h2 id="phase-0-design-scaffold">Phase 0: Design &amp; Scaffold ✅</h2>
 <p>Goal: agree on the design before writing code.</p>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>docs/</code> scaffold — MkDocs Material, nav, theme, stylesheet</li>
@@ -1080,44 +1082,51 @@ customizer runs.</p>
       untouched (<a href="../architecture/repository-layout/"><code>architecture/repository-layout.md</code></a>)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Scope cut to an internal tool: no buyers, entitlements, public
       pages or social features (requirements §8)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Review and sign-off on the entity model, especially catalog
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Review and sign-off on the entity model, especially catalog
       membership and catalog-owned inventory</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>backend/</code>, <code>frontend/</code> and <code>mcp-server/</code> scaffolds, Dockerfiles,
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>backend/</code>, <code>frontend/</code> and <code>mcp-server/</code> scaffolds, Dockerfiles,
       compose file</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> CI: Ruff, Pyright, pytest, <code>tsc --noEmit</code>, frontend build — path
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> CI: Ruff, Pyright, pytest, <code>tsc --noEmit</code>, frontend build — path
       filtered so <code>web/</code> and <code>desktop/</code> jobs stay independent</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Alembic initialization + <code>0001_initial_users_audit_log</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Alembic initialization + <code>0001_initial_users_audit_log</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Helm chart and the development deployment at
+      <code>piezario-dev.dev.lan</code> (<code>scripts/deploy.sh dev</code>)</li>
 </ul>
-<h2 id="phase-1-accounts-catalogs-deploy">Phase 1: Accounts, Catalogs &amp; Deploy 📅</h2>
-<p>Goal: members can log in at <code>piezario.dev.lan</code>, create a catalog and
-see each other in it. Deploying this early means every later phase
+<h2 id="phase-1-accounts-catalogs-deploy">Phase 1: Accounts, Catalogs &amp; Deploy 🚧</h2>
+<p>Goal: members can log in at <code>piezario-dev.dev.lan</code>, create a catalog
+and see each other in it. Deploying this early means every later phase
 ships to the cluster as it lands.</p>
 <h3 id="backend">Backend</h3>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>POST /auth/login</code>, <code>GET /auth/me</code>, <code>PUT /auth/me/password</code> — JWT
       in an httpOnly cookie, Argon2ID (FR-002 – FR-006)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Default admin bootstrap from env (FR-009)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Default admin bootstrap from env (FR-009)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Admin: create users, reset passwords, deactivate, change roles;
       last-admin guard (FR-010, FR-013 – FR-015, FR-282, FR-283)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Catalog CRUD and membership — owner / editor (FR-021 – FR-028)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The single membership gate every read and write goes through
       (FR-016, FR-170)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Audit log (FR-186)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Audit log (FR-186) — table and writer exist since Phase 0; every
+      Phase 1 mutation records to it</li>
 </ul>
 <h3 id="frontend">Frontend</h3>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>/login</code>, <code>/logout</code>, <code>/settings/account</code></li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Catalog list and <code>/{catalog}</code> shell, empty state; members page</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Admin users page</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> ES/EN dictionaries wired from the start (FR-201, NFR-020)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> ES/EN dictionaries wired from the start (FR-201, NFR-020)</li>
 </ul>
 <h3 id="deploy">Deploy</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Helm chart in <code>helm/piezario</code>, modelled on colony's: backend,
-      worker, frontend, MCP, PostgreSQL, PVCs, Traefik ingress
-      (<a href="../architecture/deployment/"><code>architecture/deployment.md</code></a>)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Images built in CI and pushed to Harbor</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Secrets created out of band; refuse default secrets (NFR-013)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Helm chart in <code>helm/piezario</code>, modelled on colony's: backend,
+      frontend, MCP, PostgreSQL, Traefik ingress
+      (<a href="../architecture/deployment/"><code>architecture/deployment.md</code></a>); the
+      worker and file-store PVC join in Phase 2</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Images pushed to Harbor by <code>scripts/deploy.sh</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Secrets created out of band; refuse default secrets (NFR-013)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Production release: <code>values-prod.yaml</code>, namespace <code>piezario</code>,
+      <code>piezario.dev.lan</code> — once the migration from the desktop app is
+      done</li>
 </ul>
 <h2 id="phase-2-catalog-import">Phase 2: Catalog Import 📅</h2>
 <p>Goal: point the platform at the catalog repository, upload the printable

@@ -803,6 +803,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#environments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-runs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -951,9 +962,43 @@
 
 <h1 id="deployment">Deployment</h1>
 <p>Piezario is intended to run on a self-hosted k3s cluster on a local
-network, and is deployed the way <code>colony</code> is: images built in
-CI and pushed to Harbor, a Helm chart in <code>helm/piezario</code>, Traefik ingress
-on <code>.dev.lan</code> hostnames. Nothing is exposed to the internet (NFR-023).</p>
+network, and is deployed the way <code>colony</code> is: images pushed to Harbor,
+a Helm chart in <code>helm/piezario</code>, Traefik ingress on <code>.dev.lan</code>
+hostnames. Nothing is exposed to the internet (NFR-023).</p>
+<h2 id="environments">Environments</h2>
+<p>One chart, two releases, each in its own namespace with its own
+database:</p>
+<table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>Namespace</th>
+<th>Values file</th>
+<th>Hosts</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Development</td>
+<td><code>piezario-dev</code></td>
+<td><code>values-dev.yaml</code></td>
+<td><code>piezario-dev.dev.lan</code>, <code>api.…</code>, <code>mcp.…</code></td>
+<td>Live since Phase 0</td>
+</tr>
+<tr>
+<td>Production</td>
+<td><code>piezario</code></td>
+<td><code>values-prod.yaml</code></td>
+<td><code>piezario.dev.lan</code>, <code>api.…</code>, <code>mcp.…</code></td>
+<td>Once the migration is done</td>
+</tr>
+</tbody>
+</table>
+<p>Development is redeployed from any branch to try a change in the real
+cluster; its data is disposable. Production is deployed only from
+<code>main</code>. The diagram and tables below describe one release; the
+development one has the same shape.</p>
 <hr />
 <h2 id="what-runs">What runs</h2>
 <div class="mermaid">flowchart TB
@@ -1008,32 +1053,32 @@ on <code>.dev.lan</code> hostnames. Nothing is exposed to the internet (NFR-023)
 <tr>
 <td><code>piezario-frontend</code></td>
 <td>Deployment</td>
-<td><code>library/piezario-frontend</code></td>
+<td><code>piezario/piezario-frontend</code></td>
 <td>Talks to the backend Service in-cluster</td>
 </tr>
 <tr>
 <td><code>piezario-backend</code></td>
 <td>Deployment</td>
-<td><code>library/piezario-backend</code></td>
-<td><code>uvicorn app.main:app</code></td>
+<td><code>piezario/piezario-backend</code></td>
+<td><code>uvicorn app.main:app</code>; an init container runs <code>alembic upgrade head</code> first</td>
 </tr>
 <tr>
 <td><code>piezario-worker</code></td>
 <td>Deployment</td>
-<td><code>library/piezario-backend</code></td>
+<td><code>piezario/piezario-backend</code></td>
 <td><code>python -m app.jobs.worker</code>; the only pod with a service account that may create sandbox Jobs</td>
 </tr>
 <tr>
 <td><code>piezario-mcp</code></td>
 <td>Deployment</td>
-<td><code>library/piezario-mcp</code></td>
+<td><code>piezario/piezario-mcp</code></td>
 <td>Stateless</td>
 </tr>
 <tr>
 <td><code>piezario-postgres</code></td>
 <td>Deployment + PVC</td>
-<td><code>postgres:16-alpine</code></td>
-<td><code>local-path</code>, like colony</td>
+<td><code>postgres:17-alpine</code></td>
+<td><code>local-path</code>, like colony; the PVC survives <code>helm uninstall</code></td>
 </tr>
 <tr>
 <td><code>piezario-files</code></td>
@@ -1042,21 +1087,15 @@ on <code>.dev.lan</code> hostnames. Nothing is exposed to the internet (NFR-023)
 <td>The file store (<code>STORAGE_BACKEND=local</code>), mounted by backend, worker and sandbox Jobs</td>
 </tr>
 <tr>
-<td><code>piezario-migrate</code></td>
-<td>Job (Helm pre-upgrade hook)</td>
-<td><code>library/piezario-backend</code></td>
-<td><code>alembic upgrade head</code></td>
-</tr>
-<tr>
 <td><code>piezario-backup</code></td>
 <td>CronJob</td>
-<td><code>postgres:16-alpine</code> + <code>rclone</code></td>
+<td><code>postgres:17-alpine</code> + <code>rclone</code></td>
 <td>Nightly dump and file sync off the node (NFR-024)</td>
 </tr>
 <tr>
 <td>customizer runs</td>
 <td>Job, per run</td>
-<td><code>library/piezario-runtime-cad-py312</code></td>
+<td><code>piezario/piezario-runtime-cad-py312</code></td>
 <td>Created by the worker in <code>piezario-sandbox</code></td>
 </tr>
 </tbody>
@@ -1088,7 +1127,8 @@ on <code>.dev.lan</code> hostnames. Nothing is exposed to the internet (NFR-023)
 </tr>
 </tbody>
 </table>
-<p>Names resolve through the network's local DNS. TLS is optional on the
+<p>Names resolve through the network's local DNS, one record per host.
+TLS is optional on the
 LAN; when it is off, the session cookie is set without <code>Secure</code>, the
 same switch colony's chart exposes as <code>cookieSecure</code>.</p>
 <h3 id="storage">Storage</h3>
@@ -1124,7 +1164,7 @@ so isolation is declared in one place and enforced by the cluster
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">        </span><span class="nt">seccompProfile</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt"> type</span><span class="p">:</span><span class="w"> </span><span class="nv">RuntimeDefault</span><span class="w"> </span><span class="p p-Indicator">}</span>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">containers</span><span class="p">:</span>
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">run</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;harbor&gt;/library/piezario-runtime-cad-py312@sha256:…</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">          </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;harbor&gt;/piezario/piezario-runtime-cad-py312@sha256:…</span>
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">          </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"python"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"pencil_name.py"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--name-text"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"Sofia"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"…"</span><span class="p p-Indicator">]</span>
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">          </span><span class="nt">workingDir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/run/models/pencil-container/custom-name</span>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">          </span><span class="nt">resources</span><span class="p">:</span>
@@ -1155,56 +1195,84 @@ build123d, trimesh, manifold3d, numpy, click and rich at fixed versions.
 Changing a library is a new image and a new digest, which also changes
 every run's cache key, so old outputs are not mistaken for new ones.</p>
 <h2 id="secrets">Secrets</h2>
-<p>Created out of band, never in <code>values.yaml</code> (NFR-013):</p>
+<p>One Secret per namespace, <code>piezario-secrets</code>, created out of band and
+never in a values file (NFR-013). The chart reads it by name
+(<code>existingSecret</code>) and assembles <code>DATABASE_URL</code> inside each pod, so the
+database password lives only in the Secret.</p>
 <table>
 <thead>
 <tr>
-<th>Secret key</th>
+<th>Key</th>
 <th>Used by</th>
+<th>Since</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>SECRET_KEY</code></td>
+<td><code>postgres-password</code></td>
+<td>Postgres, backend, migrations</td>
+<td>Phase 0</td>
+</tr>
+<tr>
+<td><code>secret-key</code></td>
 <td>Backend: JWT signing</td>
+<td>Phase 0</td>
 </tr>
 <tr>
-<td><code>SIGNED_URL_SECRET</code></td>
-<td>Backend: download link signatures</td>
-</tr>
-<tr>
-<td><code>SOURCE_TOKEN_KEY</code></td>
-<td>Backend, worker: GitHub token encryption</td>
-</tr>
-<tr>
-<td><code>DATABASE_URL</code> / <code>POSTGRES_PASSWORD</code></td>
-<td>Backend, worker, migrate, postgres</td>
-</tr>
-<tr>
-<td><code>DEFAULT_ADMIN_PASSWORD</code></td>
+<td><code>admin-password</code></td>
 <td>Backend: first-start admin</td>
+<td>Phase 0</td>
 </tr>
 <tr>
-<td><code>BACKUP_REMOTE</code></td>
+<td><code>signed-url-secret</code></td>
+<td>Backend: download link signatures</td>
+<td>Phase 2</td>
+</tr>
+<tr>
+<td><code>source-token-key</code></td>
+<td>Backend, worker: GitHub token encryption</td>
+<td>Phase 2</td>
+</tr>
+<tr>
+<td><code>backup-remote</code></td>
 <td>Backup CronJob: rclone destination</td>
+<td>Phase 2</td>
 </tr>
 </tbody>
 </table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>kubectl<span class="w"> </span>create<span class="w"> </span>namespace<span class="w"> </span>piezario-dev
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>kubectl<span class="w"> </span>-n<span class="w"> </span>piezario-dev<span class="w"> </span>create<span class="w"> </span>secret<span class="w"> </span>generic<span class="w"> </span>piezario-secrets<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>--from-literal<span class="o">=</span>postgres-password<span class="o">=</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-hex<span class="w"> </span><span class="m">24</span><span class="k">)</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--from-literal<span class="o">=</span>secret-key<span class="o">=</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-hex<span class="w"> </span><span class="m">32</span><span class="k">)</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>--from-literal<span class="o">=</span>admin-password<span class="o">=</span><span class="k">$(</span>openssl<span class="w"> </span>rand<span class="w"> </span>-base64<span class="w"> </span><span class="m">18</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span>-d<span class="w"> </span><span class="s1">'/+='</span><span class="k">)</span>
+</code></pre></div>
+<p>The postgres password must be URL-safe, hence hex. Read the admin
+password back with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>kubectl<span class="w"> </span>-n<span class="w"> </span>piezario-dev<span class="w"> </span>get<span class="w"> </span>secret<span class="w"> </span>piezario-secrets<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.data.admin-password}'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span>-d
+</code></pre></div>
 <h2 id="local-development">Local development</h2>
-<p><code>docker compose up</code> runs the same pieces: <code>postgres</code>, <code>backend</code>,
-<code>worker</code>, <code>frontend</code>, <code>mcp-server</code> and <code>docs</code>, with the file store on a
+<p><code>docker compose up</code> runs the same pieces: <code>postgres</code>, a one-shot
+<code>migrate</code>, <code>backend</code>, <code>frontend</code> and <code>mcp-server</code>, with <code>docs</code> behind a
+profile (<code>docker compose up docs</code>). From Phase 2 it adds <code>worker</code>, with
+the file store on a
 named volume and <code>SANDBOX_BACKEND=docker</code> so the worker starts customizer
 runs with <code>docker run --network none</code> through the host's Docker socket.
 That socket is a development convenience and is never mounted in the
 cluster.</p>
 <h2 id="releasing">Releasing</h2>
+<p>GitHub's runners cannot reach Harbor on the LAN, so CI only checks;
+images are built and pushed from a machine on the network.
+<code>scripts/deploy.sh dev</code> does all of it from a clean checkout:</p>
 <ol>
-<li>CI builds <code>piezario-backend</code>, <code>piezario-frontend</code>, <code>piezario-mcp</code> and
-   any changed runtime image, tagged with the commit SHA, and pushes
-   them to Harbor.</li>
-<li><code>helm upgrade --install piezario ./helm/piezario -n piezario
-   -f values.local.yaml --set image.tag=&lt;sha&gt;</code> — the pre-upgrade hook
-   runs migrations before the new pods start.</li>
+<li>Builds <code>piezario-backend</code>, <code>piezario-frontend</code> and <code>piezario-mcp</code>,
+   tagged with the commit SHA, and pushes them to the <code>piezario</code>
+   project in Harbor.</li>
+<li>Runs <code>helm upgrade --install piezario helm/piezario -n piezario-dev
+   -f helm/piezario/values-dev.yaml --set image.tag=&lt;sha&gt; --wait</code>. Each
+   new backend pod runs <code>alembic upgrade head</code> in an init container
+   before it serves; a pre-install hook could not, because the database
+   does not exist yet on the first install.</li>
 <li>Open a project page and a cost card, then generate one customizer run.
    A green deploy with a broken detail page is the failure this catches.</li>
 </ol>
