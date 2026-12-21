@@ -25,9 +25,11 @@ flowchart LR
     P2 --> P4 --> P5
     P5 --> P6
 
+    classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
     classDef core fill:#166534,stroke:#14532d,color:#fff
-    class P0 now
+    class P0 done
+    class P1 now
     class P2,P3,P4 core
 ```
 
@@ -50,7 +52,7 @@ customizer runs.
   from the local network. Remote use goes through the bot.
 - **The desktop app keeps working throughout**, unchanged and unconnected.
 
-## Phase 0: Design & Scaffold 🚧
+## Phase 0: Design & Scaffold ✅
 
 Goal: agree on the design before writing code.
 
@@ -61,7 +63,7 @@ Goal: agree on the design before writing code.
       untouched ([`architecture/repository-layout.md`](architecture/repository-layout.md))
 - [x] Scope cut to an internal tool: no buyers, entitlements, public
       pages or social features (requirements §8)
-- [ ] Review and sign-off on the entity model, especially catalog
+- [x] Review and sign-off on the entity model, especially catalog
       membership and catalog-owned inventory
 - [x] `backend/`, `frontend/` and `mcp-server/` scaffolds, Dockerfiles,
       compose file
@@ -71,7 +73,7 @@ Goal: agree on the design before writing code.
 - [x] Helm chart and the development deployment at
       `piezario-dev.dev.lan` (`scripts/deploy.sh dev`)
 
-## Phase 1: Accounts, Catalogs & Deploy 📅
+## Phase 1: Accounts, Catalogs & Deploy 🚧
 
 Goal: members can log in at `piezario-dev.dev.lan`, create a catalog
 and see each other in it. Deploying this early means every later phase
