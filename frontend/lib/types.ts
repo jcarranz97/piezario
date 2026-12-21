@@ -339,3 +339,81 @@ export type IconSearch = {
   icons: OnlineIcon[];
   next_start: number | null;
 };
+
+// --- Inventory and rates (FR-113 to FR-131). Money arrives as strings. ---
+
+export type CostSettings = {
+  currency: string;
+  filament_per_kg: string | null;
+  filament_per_kg_by_type: Record<string, string>;
+  failure_risk_low: string;
+  failure_risk_medium: string;
+  failure_risk_high: string;
+  printer_price: string | null;
+  maintenance_cost: string | null;
+  lifespan_hours: string | null;
+  power_watts: string | null;
+  electricity_per_kwh: string | null;
+  labor_per_hour: string | null;
+  shipping_cost: string | null;
+  markup_percent: string | null;
+  tax_percent: string | null;
+  seeded: boolean;
+};
+
+export type FilamentColor = { name: string; hex: string | null };
+
+export type Filament = {
+  id: string;
+  key: string;
+  name: string;
+  material: string | null;
+  brand: string | null;
+  price_per_kg: string | null;
+  notes: string | null;
+  colors: FilamentColor[];
+};
+
+export type Purchase = {
+  id: string;
+  purchased_on: string | null;
+  url: string | null;
+  notes: string | null;
+  package_price: string | null;
+  package_quantity: string | null;
+  counts_toward_price: boolean;
+};
+
+export type Supply = {
+  id: string;
+  key: string;
+  name: string;
+  unit: string;
+  category: string | null;
+  description: string | null;
+  photo_hash: string | null;
+  photo_filename: string | null;
+  unit_price: string | null;
+  purchases: Purchase[];
+};
+
+export type InventorySection = "cost" | "filaments" | "supplies";
+
+export type InventoryDiff = {
+  id: string;
+  section: InventorySection;
+  item_key: string;
+  field: string;
+  kind: "only_in_file" | "only_in_web" | "changed";
+  file_value: unknown;
+  web_value: unknown;
+  kept: boolean;
+};
+
+export type InventoryReview = {
+  seeded: boolean;
+  compared: boolean;
+  differences: InventoryDiff[];
+};
+
+export type InventoryImported = { imported: boolean; differences: number; warnings: string[] };

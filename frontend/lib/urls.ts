@@ -32,3 +32,13 @@ export function assetUrl(asset: { id: string; content_hash: string }, download =
   const qs = query.toString();
   return qs ? `/api/assets/${asset.id}?${qs}` : `/api/assets/${asset.id}`;
 }
+
+/** A supply's photo; the hash makes a replaced photo a new URL. */
+export function supplyPhotoUrl(catalogId: string, supply: { key: string; photo_hash: string | null }): string {
+  const v = supply.photo_hash ? `?v=${supply.photo_hash.slice(0, 16)}` : "";
+  return `/api/catalogs/${catalogId}/supplies/${encodeURIComponent(supply.key)}/photo${v}`;
+}
+
+export function supplyUrl(slug: string, key: string): string {
+  return `/${slug}/supplies/${encodeURIComponent(key)}`;
+}

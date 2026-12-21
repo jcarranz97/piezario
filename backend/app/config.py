@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     # Fonts and icons added on the server (FR-296).
     MAX_FONT_BYTES: int = 20 * 1024**2
     MAX_ICON_FILE_BYTES: int = 2 * 1024**2
+    # A supply photo (FR-123); the browser downscales first, this is the cap.
+    MAX_SUPPLY_PHOTO_BYTES: int = 2 * 1024**2
     # svgapi.com's public demo key: shared and throttled. Set your own.
     SVGAPI_KEY: str = "Ty5WcDa63E"
     MAX_UPLOAD_CHUNK_BYTES: int = 32 * 1024**2

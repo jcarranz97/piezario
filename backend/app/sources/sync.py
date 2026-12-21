@@ -36,6 +36,7 @@ from app.imports.catalog_config import read_catalog_config
 from app.imports.derive import ImportedProject, derive
 from app.imports.kinds import FileKind
 from app.imports.walker import walk
+from app.inventory.sync import apply_inventory, stage_inventory
 from app.models import utcnow
 from app.projects.derived import apply_readme, refresh_from_files
 from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHistory
@@ -127,6 +128,8 @@ class Outcome:
                 "files_imported",
                 "assets_imported",
                 "assets_removed",
+                "inventory_imported",
+                "inventory_differences",
             ),
             0,
         )
@@ -586,9 +589,11 @@ def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> No
             )
         staged = stage(catalog, root, outcome)
         assets = _stage_assets(catalog, root, outcome)
+        inventory = stage_inventory(catalog.id, root, outcome)
         run.commit_sha = commit
         apply(db, catalog, run, staged, outcome)
         apply_assets(db, catalog.id, assets, outcome)
+        apply_inventory(db, catalog.id, inventory, outcome)
     except AppExceptionError as exc:
         db.rollback()
         _fail(db, run, source, exc.error_code, exc.message)

@@ -522,13 +522,59 @@ All of it belongs to the catalog and is shared by its members.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` / `PUT` | `/catalogs/{id}/cost-settings` | The whole cost configuration (FR-129). |
-| `GET` / `POST` | `/catalogs/{id}/filaments` | List / create (FR-113). |
-| `PATCH` / `DELETE` | `/catalogs/{id}/filaments/{key}` | |
-| `GET` / `POST` | `/catalogs/{id}/supplies` | List (with derived unit prices) / create (FR-116). |
-| `PATCH` / `DELETE` | `/catalogs/{id}/supplies/{key}` | |
-| `GET` / `POST` | `/catalogs/{id}/supplies/{key}/purchases` | Purchase history (FR-117). |
+| `GET` / `PUT` | `/catalogs/{id}/cost-settings` | The whole cost configuration (FR-129); the defaults, with `seeded: false`, until the first import or edit. |
+| `GET` / `POST` | `/catalogs/{id}/filaments` | List / create (FR-113). The key defaults to the name, normalized (FR-127). |
+| `PATCH` / `DELETE` | `/catalogs/{id}/filaments/{key}` | Only the fields sent change. |
+| `GET` / `POST` | `/catalogs/{id}/supplies` | List (with derived unit prices) / create, with any first purchases (FR-116). |
+| `GET` / `PATCH` / `DELETE` | `/catalogs/{id}/supplies/{key}` | One supply with its whole purchase history. Deleting takes its purchases and photo (FR-125). |
+| `POST` | `/catalogs/{id}/supplies/{key}/purchases` | Record a purchase (FR-117). |
 | `PATCH` / `DELETE` | `/purchases/{id}` | |
+| `GET` / `PUT` / `DELETE` | `/catalogs/{id}/supplies/{key}/photo` | The photo inline; `PUT` takes the image as the raw body, sniffed and capped at 2 MB (FR-123), and drops the previous one (FR-124). |
+| `GET` | `/catalogs/{id}/inventory/differences` | Where the last `catalog.yaml` read and the database disagree (FR-291). |
+| `POST` | `/inventory-diffs/{id}/take-file` | Apply the file's side of one difference. |
+| `POST` | `/inventory-diffs/{id}/keep-web` | Keep the web's value; it stays listed until the two agree. |
+| `POST` | `/catalogs/{id}/inventory/import` | A hosted catalog's `catalog.yaml` as the raw body: imported while unseeded, compared after (FR-126). |
+| `GET` | `/catalogs/{id}/inventory/catalog.yaml` | The repository's file with the three sections replaced by the web's values, every other key and comment kept (FR-292). |
+
+Every value is a member's to change; there is no owner-only setting
+here. Money travels as decimal strings (`"27.99"`), never floats.
+
+#### GET /catalogs/{id}/inventory/differences
+
+```json
+{
+  "seeded": true,
+  "compared": true,
+  "differences": [
+    {
+      "id": "dif1-…",
+      "section": "filaments",
+      "item_key": "pla-basic",
+      "field": "price_per_kg",
+      "kind": "changed",
+      "file_value": 14.5,
+      "web_value": 12.99,
+      "kept": false
+    },
+    {
+      "id": "dif2-…",
+      "section": "supplies",
+      "item_key": "glue-stick",
+      "field": "",
+      "kind": "only_in_web",
+      "file_value": null,
+      "web_value": { "name": "Glue stick", "unit": "piece", "…": "…" },
+      "kept": true
+    }
+  ]
+}
+```
+
+`kind` is `only_in_file`, `only_in_web` or `changed`; `field` is empty
+for a whole item. `take-file` on an `only_in_web` item removes it from
+the web. A difference keeps its id while it persists, through edits and
+syncs, and is recomputed after every write, so it disappears the moment
+the two agree. `compared` is false when no file has been read yet.
 
 #### GET /projects/{id}/cost
 
@@ -719,8 +765,14 @@ for anything else), `502 ICON_SOURCE_FAILED`.
 | `UPLOAD_CORRUPTED` | 422 | The bytes that arrived do not match the announced sha256 |
 | `DOWNLOAD_LINK_INVALID` | 410 | Expired, altered, or the file has changed since |
 | `ARCHIVE_TOO_LARGE` | 413 | Over the per-archive size or file-count ceiling |
-| `SUPPLY_NOT_FOUND` | 404 | |
-| `FILAMENT_NOT_FOUND` | 404 | |
+| `INVENTORY_ITEM_NOT_FOUND` | 404 | No such filament, supply, purchase or photo |
+| `INVENTORY_KEY_EXISTS` | 409 | Another live item has that identifier |
+| `INVENTORY_KEY_INVALID` | 422 | Nothing left of the identifier once normalized (FR-127) |
+| `PURCHASE_URL_INVALID` | 422 | Not an `http`/`https` link (FR-120) |
+| `SUPPLY_PHOTO_INVALID` | 415 | Not a PNG, JPEG, WebP or GIF by its bytes (FR-123) |
+| `INVENTORY_FILE_INVALID` | 422 | An uploaded `catalog.yaml` that cannot be read |
+| `NOT_A_HOSTED_CATALOG` | 409 | A GitHub catalog reads `catalog.yaml` by syncing |
+| `INVENTORY_DIFF_NOT_FOUND` | 404 | The difference is already settled |
 | `CUSTOMIZER_PARAM_INVALID` | 422 | (FR-273) |
 | `CUSTOMIZER_DISABLED` | 409 | (FR-280) |
 | `CUSTOMIZER_UNAVAILABLE` | 409 | Introspection failed; `details.error` says why |
