@@ -14,7 +14,7 @@ extracted into its own project later.
 ```bash
 npm run dev                  # http://localhost:3000
 npm run build                # production build; also runs TypeScript
-npx tsc --noEmit             # typecheck alone
+npx next typegen && npx tsc --noEmit   # typecheck alone
 ```
 
 ## Layout
