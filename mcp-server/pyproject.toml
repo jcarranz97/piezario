@@ -1,0 +1,49 @@
+[project]
+name = "piezario-mcp"
+version = "0.1.0"
+description = "Piezario MCP server: a chat bot's way into the catalog"
+requires-python = ">=3.13"
+dependencies = [
+    "fastmcp>=2.10",
+    "httpx>=0.28",
+    "pydantic-settings>=2.12",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.407",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "respx>=0.22",
+    "ruff>=0.12",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "N", "D", "S", "ANN", "C4", "PIE", "T20",
+    "PT", "RET", "SIM", "ARG", "PTH", "PL", "RUF",
+]
+ignore = ["D100", "D104", "D107", "D203", "D213", "COM812"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN", "D", "S101", "PLR2004"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["piezario_mcp"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyright]
+include = ["piezario_mcp", "tests"]
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
