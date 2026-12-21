@@ -210,7 +210,7 @@ def sliced(db, project: Project) -> None:
             plates=1,
             grams=D(50),
             seconds=1800,
-            filaments=[{"slot": 1, "type": "PLA", "grams": 50}],
+            filaments=[{"slot": 1, "type": "PLA", "grams": 50, "color": "#F5C542"}],
         )
     )
     db.flush()
@@ -225,6 +225,7 @@ def test_the_cost_card_and_a_target_price(client, db, gh_catalog, priced):
 
     card = client.get(f"{url}/cost", headers=headers).json()
     assert card["filament_key"] == "pla-basic"  # matches the project's PLA
+    assert card["groups"][0]["files"][0]["materials"][0]["color"] == "#F5C542"
     (g,) = card["groups"]
     # 0.05 kg x 12.99 x 1.3; no machine rate configured.
     assert D(g["rows"]["filament"]) == D("0.84435")

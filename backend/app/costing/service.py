@@ -6,6 +6,7 @@ packaging lines, the catalog's rates, filaments and supplies, and where
 a price set on the web is kept (FR-142).
 """
 
+import re
 import uuid
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
@@ -65,6 +66,13 @@ def _dec(value: object) -> Decimal | None:
     except InvalidOperation:
         return None
     return out if out.is_finite() else None
+
+
+def _color(value: object) -> str | None:
+    """A slot's color if it is a plain hex value; anything else is dropped."""
+    if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}", value):
+        return value
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -130,6 +138,7 @@ def _print_files(db: Session, project: Project) -> list[engine.PrintFile]:
                 engine.SliceMaterial(
                     type=str(m["type"]) if m.get("type") else None,
                     grams=_dec(m.get("grams")),
+                    color=_color(m.get("color")),
                 )
                 for m in s.filaments
                 if isinstance(m, dict)  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -294,7 +303,13 @@ def _group_out(g: engine.Group) -> CostGroup:
                 machine=f.machine,
                 per_material=f.per_material,
                 materials=[
-                    MaterialRow(type=m.type, grams=m.grams, rate=m.rate, cost=m.cost)
+                    MaterialRow(
+                        type=m.type,
+                        grams=m.grams,
+                        rate=m.rate,
+                        cost=m.cost,
+                        color=m.color,
+                    )
                     for m in f.materials
                 ],
             )

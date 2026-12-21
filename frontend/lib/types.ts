@@ -438,7 +438,7 @@ export type CostFile = {
   filament: string | null;
   machine: string | null;
   per_material: boolean;
-  materials: { type: string | null; grams: string; rate: string; cost: string }[];
+  materials: { type: string | null; grams: string; rate: string; cost: string; color: string | null }[];
 };
 
 export type CostGroup = {

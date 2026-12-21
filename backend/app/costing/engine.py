@@ -64,6 +64,7 @@ class SliceMaterial:
 
     type: str | None
     grams: Decimal | None
+    color: str | None = None  # "#F5C542", as the slicer recorded it
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,7 @@ class MaterialCost:
     grams: Decimal
     rate: Decimal
     cost: Decimal  # per unit, risk applied
+    color: str | None = None
 
 
 @dataclass(frozen=True)
@@ -256,7 +258,7 @@ def _file_cost(  # noqa: PLR0913, PLR0917 — the file and every rate it needs
         if rate is None:
             continue
         cost = m.grams / 1000 * rate * risk / units
-        materials.append(MaterialCost(m.type, m.grams / units, rate, cost))
+        materials.append(MaterialCost(m.type, m.grams / units, rate, cost, m.color))
     if materials:
         filament = sum((m.cost for m in materials), ZERO)
     else:

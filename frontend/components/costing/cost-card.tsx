@@ -310,7 +310,16 @@ function GroupRows({
                   <Detail
                     key={i}
                     indent
-                    name={`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
+                    name={
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="inline-block size-3 shrink-0 rounded-full border border-separator"
+                          style={{ backgroundColor: m.color ?? "transparent" }}
+                          aria-hidden
+                        />
+                        {`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
+                      </span>
+                    }
                     meta={grams(m.grams)}
                     amount={money(c, m.cost)}
                   />

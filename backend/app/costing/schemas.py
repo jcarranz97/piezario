@@ -23,6 +23,7 @@ class MaterialRow(BaseModel):
     grams: Decimal
     rate: Decimal
     cost: Decimal
+    color: str | None
 
 
 class FileRow(BaseModel):
