@@ -43,9 +43,13 @@ frontend:
   # Mark the session cookie Secure. Only with TLS: over plain HTTP the
   # browser would never send it back and nobody could stay signed in.
   cookieSecure: false
+  # Server rendering is CPU-bound: a project page with a long README
+  # costs a few hundred milliseconds of CPU on a small node. A half-core
+  # limit throttled every render into a one-to-two-second page, so the
+  # limit allows bursts of two cores.
   resources:
-    requests: { cpu: 50m, memory: 128Mi }
-    limits: { cpu: 500m, memory: 384Mi }
+    requests: { cpu: 250m, memory: 128Mi }
+    limits: { cpu: "2", memory: 384Mi }
 
 worker:
   replicas: 1
