@@ -188,7 +188,7 @@ Serve them with `docker compose up docs` → <http://localhost:2013>.
 
 ```bash
 cd web
-npx tsc --noEmit
+npx next typegen && npx tsc --noEmit
 npm run build
 ```
 

@@ -438,7 +438,8 @@ Locale resolution: the user's `preferred_locale`, then an explicit
 
 ## Quality gates
 
-`npx tsc --noEmit` and `npm run build` in CI, plus prettier and
-markdownlint via pre-commit. There is no test runner on the frontend:
+`npx next typegen && npx tsc --noEmit` and `npm run build` in CI,
+plus prettier and markdownlint via pre-commit. `next-env.d.ts` is
+generated, not tracked, hence the `typegen` before `tsc`. There is no test runner on the frontend:
 the logic worth testing lives in the backend, and the frontend's job is
 to be a thin, typed projection of it.
