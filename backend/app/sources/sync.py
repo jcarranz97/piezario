@@ -35,6 +35,7 @@ from app.imports.derive import ImportedProject, derive
 from app.imports.kinds import FileKind
 from app.imports.walker import walk
 from app.models import utcnow
+from app.projects.derived import refresh_from_files
 from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHistory
 from app.sources import crypto, git
 from app.sources.exceptions import SourceError, SourceTokenInvalidError
@@ -282,6 +283,7 @@ def _sync_files(db: Session, row: Project, staged: Staged, outcome: Outcome) -> 
         if cover
         else None
     )
+    refresh_from_files(db, row)
 
 
 def _repo_hashes(db: Session, project_id: uuid.UUID) -> set[str]:

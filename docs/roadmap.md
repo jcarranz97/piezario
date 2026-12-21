@@ -139,13 +139,16 @@ files, and browse and download them.
 
 ### Uploads
 
-- [ ] Resumable multi-file upload, and `.zip` expansion (FR-052 –
-      FR-054)
-- [ ] Archive hardening: traversal, absolute paths, symlinks, bombs
+- [x] Resumable, chunked multi-file upload into a project, and `.zip`
+      expansion into it (FR-052, FR-054)
+- [ ] A `.zip` uploaded to a hosted catalog walked into new projects
+      (FR-053) — with hosted-catalog editing, which has no projects to
+      upload into before then
+- [x] Archive hardening: traversal, absolute paths, symlinks, bombs
       (NFR-009)
-- [ ] Extension allowlist and per-file cap (FR-060)
-- [ ] Attaching uploaded files to a project of a GitHub-backed catalog
-      (FR-050)
+- [x] Extension allowlist and per-file cap (FR-060)
+- [x] Attaching uploaded files to a project of a GitHub-backed catalog
+      (FR-050); capabilities and cover recomputed from every file
 
 ### GitHub sync
 
@@ -170,7 +173,7 @@ files, and browse and download them.
       search (FR-030, FR-031, FR-078)
 - [x] Project detail: README, facts, files grouped by kind, gallery
       (FR-083, FR-198)
-- [ ] Upload UI with progress; sync status panel with the last error in
+- [x] Upload UI with progress; sync status panel with the last error in
       plain language (NFR-015)
 - [ ] Fonts and icons tabs, including the online icon search (FR-103 –
       FR-112)

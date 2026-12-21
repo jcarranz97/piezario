@@ -17,6 +17,9 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the login page, sign-out, Next's assets and files.
-  matcher: ["/((?!login|logout|_next/|favicon\\.ico|.*\\.[a-z0-9]+$).*)"],
+  // Everything except the login page, sign-out, Next's assets and files,
+  // and the /api route handlers: those authenticate every call against
+  // the backend themselves, and the proxy would buffer (and cap) the
+  // upload chunks passing through them.
+  matcher: ["/((?!login|logout|api/|_next/|favicon\\.ico|.*\\.[a-z0-9]+$).*)"],
 };

@@ -5,6 +5,7 @@ import { LuArrowLeft } from "react-icons/lu";
 
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
+import { UploadPanel } from "@/components/projects/upload-panel";
 import { ScrollToTop } from "@/components/ui/scroll-to-top";
 import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
@@ -163,6 +164,14 @@ export default async function ProjectPage({
             </Card.Header>
             <Card.Content>
               <FileList files={project.files} dict={dict} />
+            </Card.Content>
+          </Card>
+          <Card>
+            <Card.Header>
+              <Card.Title>{t.upload.title}</Card.Title>
+            </Card.Header>
+            <Card.Content>
+              <UploadPanel projectId={project.id} github={catalog.source_type === "github"} />
             </Card.Content>
           </Card>
           {project.import_warnings.length > 0 && (

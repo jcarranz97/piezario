@@ -14,6 +14,7 @@ from app.jobs.models import Job, JobStatus
 from app.models import utcnow
 
 SYNC_CATALOG_SOURCE = "sync_catalog_source"
+INGEST_UPLOAD = "ingest_upload"
 
 
 def enqueue(db: Session, kind: str, payload: dict[str, Any]) -> Job:

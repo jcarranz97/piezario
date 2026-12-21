@@ -25,6 +25,7 @@ from app.jobs import service as jobs
 from app.jobs.models import Job
 from app.sources import scheduler
 from app.sources.sync import run_sync
+from app.uploads import service as uploads
 
 logger = logging.getLogger("piezario.worker")
 
@@ -35,7 +36,14 @@ def _sync(db: Session, job: Job) -> None:
     run_sync(db, uuid.UUID(str(job.payload["sync_run_id"])))
 
 
-HANDLERS: dict[str, Handler] = {jobs.SYNC_CATALOG_SOURCE: _sync}
+def _ingest(db: Session, job: Job) -> None:
+    uploads.ingest(db, uuid.UUID(str(job.payload["upload_id"])))
+
+
+HANDLERS: dict[str, Handler] = {
+    jobs.SYNC_CATALOG_SOURCE: _sync,
+    jobs.INGEST_UPLOAD: _ingest,
+}
 
 
 def run_one(db: Session) -> bool:
@@ -114,6 +122,7 @@ def main() -> None:
         with SessionLocal() as db:
             if time.monotonic() >= next_tick:
                 scheduler.enqueue_due(db)
+                uploads.expire_abandoned(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:

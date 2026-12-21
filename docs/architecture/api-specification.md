@@ -391,26 +391,61 @@ components, supply lines, files grouped by kind (each with `origin`:
 
 ### 7. Files, Uploads & Downloads
 
-#### POST /catalogs/{id}/uploads
+#### Uploading into a project
 
-Upload files. **Member.** `multipart/form-data` with one or more `files`
-parts and an optional `project_id` and `target_path`:
+A file travels in chunks so a dropped connection resumes instead of
+restarting (FR-054). Every route is **Member**; an upload belongs to the
+user who opened it, and anyone else gets `404`.
 
-- with `project_id`, the files attach to that project, under
-  `target_path` (default `out/`) — the normal way a GitHub-backed
-  catalog gets printable files (FR-050);
-- without it, in a hosted catalog, the files land at `target_path` in
-  the tree and a `.zip` is expanded and walked (FR-053).
-
-**Response:** `202 Accepted`
+| Method | Path | Description |
+|---|---|---|
+| `POST`   | `/projects/{id}/uploads` | Announce a file: `{ "filename", "size_bytes", "target_dir" }`. `target_dir` is a folder inside the project, `""` (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. `201`. |
+| `PUT`    | `/uploads/{id}/content` | Raw bytes, with an `Upload-Offset` header that must equal `received_bytes`. The last chunk moves the upload to `processing` and queues an `ingest_upload` job. |
+| `GET`    | `/uploads/{id}` | Where it stands; poll it until `done` or `failed`. |
+| `DELETE` | `/uploads/{id}` | Cancel an unfinished upload and drop its bytes. `204`. |
 
 ```json
-{ "upload_id": "upl1-…", "accepted_bytes": 48211934, "status": "processing" }
+{
+  "id": "upl1-…",
+  "project_id": "prj1-…",
+  "filename": "leaf-files.zip",
+  "target_dir": "",
+  "size_bytes": 48211934,
+  "received_bytes": 48211934,
+  "status": "done",
+  "error_code": null,
+  "error": null,
+  "result": {
+    "files": ["parts/leaf.stl", "out/plate.3mf"],
+    "replaced": [],
+    "skipped": ["notes.md"]
+  },
+  "chunk_bytes": 8388608
+}
 ```
 
+A `.zip` unpacks into the project, keeping its folders; entries whose
+type is not accepted are listed under `skipped` rather than failing the
+archive. An uploaded file at a path the repository also has replaces it
+until the upload is deleted, and the sync then warns
+`UPLOAD_SHADOWS_REPOSITORY_FILE`. Capabilities and the cover are
+recomputed from every file the project has, so a `.3mf` uploaded to a
+project whose repository has none makes it *printable*.
+
 **Errors:** `413 FILE_TOO_LARGE`, `415 EXTENSION_NOT_ALLOWED`,
-`422 ARCHIVE_UNSAFE` (NFR-009), `409 CATALOG_IS_READ_ONLY` for text
-files uploaded into a GitHub-backed catalog.
+`409 CATALOG_IS_READ_ONLY` for READMEs and scripts into a GitHub-backed
+catalog, `422 INVALID_UPLOAD_PATH`, `409 UPLOAD_OFFSET_MISMATCH` with
+`details.received_bytes` to resume from, `409 UPLOAD_NOT_RECEIVING`.
+An archive that fails the hardening checks (NFR-009) fails the upload
+with `error_code: "ARCHIVE_UNSAFE"`.
+
+Uploading a tree into a hosted catalog so that it creates projects
+(FR-053) arrives with hosted-catalog editing.
+
+#### DELETE /files/{id}
+
+Remove an uploaded file. **Member.** A repository file answers
+`409 FILE_NOT_DELETABLE`: it goes away when git drops it.
 
 #### GET /files/{id}/content
 
@@ -433,7 +468,6 @@ signed URL bound to that one key and filename (FR-168, FR-169).
 | `GET`    | `/files/{id}/inline` | Inline-served images, fonts, text (FR-086). **Member.** |
 | `GET`    | `/files/signed/{token}` | Serves a local-disk file for a valid signature. No other auth. |
 | `GET`    | `/projects/{id}/archive` | Zip of the project's files (FR-171). **Member.** |
-| `DELETE` | `/files/{id}` | Uploaded or generated files only. **Member.** |
 
 ### 8. Inventory & Cost
 
@@ -600,6 +634,10 @@ carries `error` and `log_tail`.
 | `FILE_TOO_LARGE` | 413 | Over the per-file cap |
 | `EXTENSION_NOT_ALLOWED` | 415 | |
 | `ARCHIVE_UNSAFE` | 422 | Traversal, symlink or decompression bomb |
+| `INVALID_UPLOAD_PATH` | 422 | A file or folder name that is not a plain relative path |
+| `UPLOAD_OFFSET_MISMATCH` | 409 | The chunk does not continue the upload; `details.received_bytes` |
+| `UPLOAD_NOT_RECEIVING` | 409 | The upload is complete, processing or cancelled |
+| `FILE_NOT_DELETABLE` | 409 | A repository file; remove it in git |
 | `SUPPLY_NOT_FOUND` | 404 | |
 | `FILAMENT_NOT_FOUND` | 404 | |
 | `CUSTOMIZER_PARAM_INVALID` | 422 | (FR-273) |
@@ -691,4 +729,4 @@ POST /api/v1/catalogs/cat1-…/sync
 ```
 
 Then upload each project's printable files with
-`POST /catalogs/{id}/uploads` and a `project_id`.
+`POST /projects/{id}/uploads`.
