@@ -102,6 +102,27 @@ postgresql:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { cpu: 500m, memory: 512Mi }
 
+# Nightly backup off the node (NFR-024): pg_dump, then the file store,
+# to any rclone remote. The remote is defined in the main Secret's
+# `backup-remote` key — the contents of an rclone.conf — and `remote`
+# below names the path inside it. Wrap a cloud remote in rclone's
+# `crypt` so the provider never sees the dump: it holds password hashes
+# and the encrypted repository tokens. See deployment.md.
+backup:
+  enabled: false
+  schedule: "30 3 * * *"   # cluster time
+  remote: ""                # e.g. "piezario-crypt:dev"
+  keepDays: 30              # dumps older than this are deleted
+  rclone:
+    image: rclone/rclone:1.76
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  # Set only by scripts/backup.sh when it renders a restore Job.
+  restore:
+    render: false
+    dump: latest
+
 ingress:
   enabled: true
   className: traefik

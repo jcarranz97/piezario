@@ -1,0 +1,37 @@
+{{- if or .Values.backup.enabled .Values.backup.restore.render }}
+{{- $name := printf "%s-backup" (include "piezario.fullname" .) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-script
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+data:
+  backup.sh: |
+    {{- .Files.Get "files/backup.sh" | nindent 4 }}
+{{- end }}
+{{- if .Values.backup.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "piezario.fullname" . }}-backup
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 21600
+      template:
+        metadata:
+          labels:
+            {{- include "piezario.selector" (dict "root" . "component" "backup") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- include "piezario.backupPod" (dict "root" . "phases" (list "dump" "upload") "filesReadOnly" true) | nindent 10 }}
+{{- end }}

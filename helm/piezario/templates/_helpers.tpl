@@ -95,3 +95,111 @@ The API's browser-facing address, for download links (FR-168).
 {{- printf "http://%s/api/v1" .Values.ingress.hosts.backend -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+The backup and restore pods: two phases of files/backup.sh, the first as
+an init container, each in the image that has its tool — pg_dump and
+pg_restore in postgres, rclone in rclone. Args: root, phases (two
+names), filesReadOnly.
+*/}}
+{{- define "piezario.backupPod" -}}
+{{- $root := .root -}}
+{{- $pg := printf "%s:%s" $root.Values.postgresql.image.repository $root.Values.postgresql.image.tag -}}
+{{- $first := index .phases 0 -}}
+{{- $second := index .phases 1 -}}
+{{- with $root.Values.imagePullSecrets }}
+imagePullSecrets:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+initContainers:
+  - name: {{ $first }}
+    image: {{ if eq $first "dump" }}{{ $pg }}{{ else }}{{ $root.Values.backup.rclone.image }}{{ end }}
+    command: ["sh", "/scripts/backup.sh", {{ $first | quote }}]
+    env:
+      {{- include "piezario.backupEnv" $root | nindent 6 }}
+    volumeMounts:
+      {{- include "piezario.backupMounts" (dict "root" $root "filesReadOnly" .filesReadOnly) | nindent 6 }}
+    resources:
+      {{- toYaml $root.Values.backup.resources | nindent 6 }}
+    securityContext:
+      {{- include "piezario.containerSecurity" $root | nindent 6 }}
+containers:
+  - name: {{ $second }}
+    image: {{ if eq $second "restore" }}{{ $pg }}{{ else }}{{ $root.Values.backup.rclone.image }}{{ end }}
+    command: ["sh", "/scripts/backup.sh", {{ $second | quote }}]
+    env:
+      {{- include "piezario.backupEnv" $root | nindent 6 }}
+    volumeMounts:
+      {{- include "piezario.backupMounts" (dict "root" $root "filesReadOnly" .filesReadOnly) | nindent 6 }}
+    resources:
+      {{- toYaml $root.Values.backup.resources | nindent 6 }}
+    securityContext:
+      {{- include "piezario.containerSecurity" $root | nindent 6 }}
+volumes:
+  {{- include "piezario.filesVolume" $root | nindent 2 }}
+  - name: work
+    emptyDir: {}
+  - name: tmp
+    emptyDir: {}
+  - name: script
+    configMap:
+      name: {{ include "piezario.fullname" $root }}-backup-script
+  - name: rclone
+    secret:
+      secretName: {{ $root.Values.existingSecret }}
+      items:
+        - key: backup-remote
+          path: rclone.conf
+{{- end }}
+
+{{- define "piezario.backupEnv" -}}
+- name: PGHOST
+  value: {{ include "piezario.postgresHost" . | quote }}
+- name: PGPORT
+  value: {{ .Values.postgresql.port | quote }}
+- name: PGUSER
+  value: {{ .Values.postgresql.username | quote }}
+- name: PGDATABASE
+  value: {{ .Values.postgresql.database | quote }}
+- name: PGPASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.existingSecret }}
+      key: postgres-password
+- name: REMOTE
+  value: {{ required "backup.remote is required when backups are on" .Values.backup.remote | quote }}
+- name: KEEP_DAYS
+  value: {{ .Values.backup.keepDays | quote }}
+- name: DUMP
+  value: {{ .Values.backup.restore.dump | quote }}
+- name: WORK
+  value: /work
+- name: FILES
+  value: /data/files
+- name: RCLONE_CONF
+  value: /rclone/rclone.conf
+- name: HOME
+  value: /tmp
+{{- end }}
+
+{{- define "piezario.backupMounts" -}}
+- name: files
+  mountPath: /data/files
+  readOnly: {{ .filesReadOnly }}
+- name: work
+  mountPath: /work
+- name: tmp
+  mountPath: /tmp
+- name: script
+  mountPath: /scripts
+- name: rclone
+  mountPath: /rclone
+  readOnly: true
+{{- end }}
