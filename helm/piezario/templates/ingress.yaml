@@ -1,0 +1,31 @@
+{{- if .Values.ingress.enabled }}
+{{- $root := . -}}
+{{- $routes := list
+      (dict "component" "frontend" "host" (required "ingress.hosts.frontend is required" .Values.ingress.hosts.frontend) "port" .Values.frontend.port)
+      (dict "component" "backend" "host" (required "ingress.hosts.backend is required" .Values.ingress.hosts.backend) "port" .Values.backend.port)
+      (dict "component" "mcp" "host" .Values.ingress.hosts.mcp "port" .Values.mcp.port) -}}
+{{- range $routes }}
+{{- if .host }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "piezario.fullname" $root }}-{{ .component }}
+  labels:
+    {{- include "piezario.labels" $root | nindent 4 }}
+spec:
+  ingressClassName: {{ $root.Values.ingress.className }}
+  rules:
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "piezario.fullname" $root }}-{{ .component }}
+                port:
+                  number: {{ .port }}
+{{- end }}
+{{- end }}
+{{- end }}

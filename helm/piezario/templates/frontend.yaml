@@ -1,0 +1,61 @@
+{{- $name := printf "%s-frontend" (include "piezario.fullname" .) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "piezario.selector" (dict "root" . "component" "frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "piezario.selector" (dict "root" . "component" "frontend") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "piezario.podSecurity" . | nindent 8 }}
+      containers:
+        - name: frontend
+          image: {{ include "piezario.image" (dict "root" . "repository" .Values.frontend.image.repository) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.frontend.port }}
+          env:
+            # Server-side only; the browser never calls the API directly.
+            - name: API_URL_INTERNAL
+              value: {{ printf "http://%s-backend:%v/api/v1" (include "piezario.fullname" .) .Values.backend.port | quote }}
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: {{ .Values.frontend.port }}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: {{ .Values.frontend.port }}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          securityContext:
+            {{- include "piezario.containerSecurity" . | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "piezario.selector" (dict "root" . "component" "frontend") | nindent 4 }}
+  ports:
+    - port: {{ .Values.frontend.port }}
+      targetPort: {{ .Values.frontend.port }}

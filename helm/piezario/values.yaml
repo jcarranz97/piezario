@@ -1,0 +1,73 @@
+# Piezario chart — defaults shared by every environment.
+#
+# One file per environment sits beside this one (values-dev.yaml, later
+# values-prod.yaml) and holds only what differs: hostnames and tags.
+# Secrets are never in a values file (NFR-013); see `existingSecret`.
+
+image:
+  # Harbor, reached by the nodes over plain HTTP (registries.yaml).
+  registry: "192.168.1.206:30002"
+  pullPolicy: IfNotPresent
+  # Overridden per deploy with --set image.tag=<git sha>.
+  tag: ""
+
+imagePullSecrets: []
+
+# A Secret created out of band, with these keys:
+#   postgres-password   — the database password (URL-safe, e.g. hex)
+#   secret-key          — signs session JWTs
+#   admin-password      — the first admin's password
+existingSecret: piezario-secrets
+
+backend:
+  image:
+    repository: piezario/piezario-backend
+  replicas: 1
+  port: 8000
+  debug: false
+  adminUsername: admin
+  adminEmail: admin@piezario.local
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+frontend:
+  image:
+    repository: piezario/piezario-frontend
+  replicas: 1
+  port: 3000
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 384Mi }
+
+mcp:
+  image:
+    repository: piezario/piezario-mcp
+  replicas: 1
+  port: 8002
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+
+postgresql:
+  image:
+    repository: postgres
+    tag: "17-alpine"
+  port: 5432
+  database: piezario
+  username: piezario
+  persistence:
+    # local-path, the cluster default, like colony.
+    storageClass: ""
+    size: 5Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+ingress:
+  enabled: true
+  className: traefik
+  hosts:
+    frontend: ""   # e.g. piezario.dev.lan
+    backend: ""    # e.g. api.piezario.dev.lan
+    mcp: ""        # e.g. mcp.piezario.dev.lan — omit to skip

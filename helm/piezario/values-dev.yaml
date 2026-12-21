@@ -1,0 +1,16 @@
+# The development deployment: namespace piezario-dev, release piezario.
+#
+#   helm upgrade --install piezario helm/piezario \
+#     -n piezario-dev -f helm/piezario/values-dev.yaml \
+#     --set image.tag=<git sha>
+#
+# Rebuilt from any branch; its data is disposable.
+
+backend:
+  debug: true
+
+ingress:
+  hosts:
+    frontend: piezario-dev.dev.lan
+    backend: api.piezario-dev.dev.lan
+    mcp: mcp.piezario-dev.dev.lan
