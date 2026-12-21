@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import storage
@@ -42,6 +42,8 @@ TRAITS = {
 SCAN_BYTES = 2 * 1024 * 1024
 # Script hashes -> traits; scripts are read again only when one changes.
 _traits: dict[tuple[str, ...], frozenset[str]] = {}
+# (script hashes, candidate names) -> the names the scripts quote.
+_quoted: dict[tuple[tuple[str, ...], tuple[str, ...]], frozenset[str]] = {}
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,24 @@ def script_traits(db: Session, project: Project) -> frozenset[str]:
     return _traits[key]
 
 
+def quoted_names(db: Session, project: Project, names: set[str]) -> frozenset[str]:
+    """Which of ``names`` the project's scripts write as a quoted string."""
+    scripts = [f for f in project_files(db, project) if f.rel_path.endswith(".py")]
+    key = (tuple(sorted(f.content_hash for f in scripts)), tuple(sorted(names)))
+    if key not in _quoted:
+        found: set[str] = set()
+        for f in scripts:
+            with storage.open_blob(f.storage_key) as handle:
+                text = handle.read(SCAN_BYTES)
+            found |= {
+                n
+                for n in names
+                if re.search(rb"""["']""" + re.escape(n.encode()) + rb"""["'/]""", text)
+            }
+        _quoted[key] = frozenset(found)
+    return _quoted[key]
+
+
 def catalog_trees(db: Session, project: Project) -> list[Placed]:
     """The whole fonts or icons tree, for scripts that reach it by path.
 
@@ -125,12 +145,14 @@ def catalog_trees(db: Session, project: Project) -> list[Placed]:
 
 
 def sibling_scripts(db: Session, project: Project) -> list[Placed]:
-    """The Python files of the projects beside this one.
+    """Files of the projects beside this one.
 
     Generators reach next door by path (``../mx-keycap``) for shared
     modules, as they could when run in place on the desktop; giving a
     run its siblings' scripts keeps those working without an ``inputs:``
-    line for each. Scripts only: models and outputs stay out.
+    line for each. A sibling the scripts name as a string
+    (``HERE.parent / "multi-color" / "Pencil.3mf"``) comes whole, since
+    what they read from it may be a model, not a script.
     """
     parent = posixpath.dirname(project.path)
     siblings = {
@@ -146,14 +168,18 @@ def sibling_scripts(db: Session, project: Project) -> list[Placed]:
     }
     if not siblings:
         return []
+    names = {posixpath.basename(p.path): p.id for p in siblings.values()}
+    whole = [names[n] for n in quoted_names(db, project, set(names))]
     files = db.scalars(
         select(ProjectFile)
         .where(
             ProjectFile.project_id.in_(siblings),
             ProjectFile.active,
             ProjectFile.origin != FileOrigin.GENERATED,
-            ProjectFile.is_output.is_(False),
-            ProjectFile.rel_path.ilike("%.py"),
+            or_(
+                ProjectFile.project_id.in_(whole),
+                ProjectFile.is_output.is_(False) & ProjectFile.rel_path.ilike("%.py"),
+            ),
         )
         .order_by(ProjectFile.rel_path)
     )

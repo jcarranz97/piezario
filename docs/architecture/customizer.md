@@ -139,7 +139,9 @@ reach next door for shared modules (`../mx-keycap/mx_keycap.py`), as they
 could when run in place on the desktop. A project whose scripts name
 the `fonts` or `icons` folder by path (a default font of
 `../../fonts/Overpass/…`) also gets that whole tree, laid out as in the
-catalog. Files in a category folder
+catalog. A sibling project whose folder name the scripts write as a
+string (`HERE.parent / "multi-color" / "Pencil.3mf"`) comes whole, not
+just its scripts. Files in a category folder
 itself are not imported, so a module kept there has to move into a
 project and be named in `inputs`.
 

@@ -374,3 +374,23 @@ def test_scripts_that_name_the_fonts_folder_get_it(db, gh_catalog, maker):
     assert "fonts/Lobster-Regular.ttf" in {p.rel for p in swatch}
     plain, _missing = rundir.resolve_inputs(db, projects["names/maker"])
     assert not any(p.rel.startswith("fonts/") for p in plain)
+
+
+def test_a_sibling_named_in_the_scripts_comes_whole(db, gh_catalog, maker):
+    write(
+        maker,
+        "models/names/engraved/README.md",
+        "---\ncustomize:\n  script: e.py\n---\n",
+    )
+    write(
+        maker,
+        "models/names/engraved/e.py",
+        'SOURCE = HERE.parent / "blank" / "Blank.3mf"\n',
+    )
+    write(maker, "models/names/blank/Blank.3mf", "solid")
+    do_sync(db, gh_catalog, maker)
+    projects = live(db, gh_catalog)
+    placed, _missing = rundir.resolve_inputs(db, projects["names/engraved"])
+    assert "models/names/blank/Blank.3mf" in {p.rel for p in placed}
+    other, _missing = rundir.resolve_inputs(db, projects["names/maker"])
+    assert "models/names/blank/Blank.3mf" not in {p.rel for p in other}
