@@ -445,8 +445,6 @@ CREATE TABLE project_files (
     -- so identical files share one object (FR-084).
     storage_key VARCHAR(500) NOT NULL,
     origin file_origin NOT NULL,
-    -- Set only for origin = 'generated': the run that produced it.
-    customizer_run_id UUID,              -- FK added after customizer_runs
     uploaded_by_user_id UUID REFERENCES users(id),
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
@@ -805,21 +803,32 @@ CREATE TABLE customizer_runs (
     started_at TIMESTAMP WITH TIME ZONE,
     finished_at TIMESTAMP WITH TIME ZONE,
     last_downloaded_at TIMESTAMP WITH TIME ZONE,  -- drives expiry (FR-279)
+    expired_at TIMESTAMP WITH TIME ZONE,          -- files removed; params kept
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE UNIQUE INDEX customizer_run_cache_done
-    ON customizer_runs(cache_key) WHERE status = 'done';
+    ON customizer_runs(cache_key) WHERE status = 'done' AND expired_at IS NULL;
 CREATE INDEX idx_customizer_runs_project_time
     ON customizer_runs(project_id, created_at DESC);
 
-ALTER TABLE project_files ADD CONSTRAINT project_files_run_fk
-    FOREIGN KEY (customizer_run_id) REFERENCES customizer_runs(id);
+CREATE TABLE customizer_run_files (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id UUID NOT NULL REFERENCES customizer_runs(id),
+    rel_path VARCHAR(700) NOT NULL,      -- relative to the project: 'out/x.3mf'
+    size_bytes BIGINT NOT NULL,
+    content_hash VARCHAR(64) NOT NULL,
+    storage_key VARCHAR(500) NOT NULL
+);
 ```
 
-> When a run's files expire (FR-279) the `project_files` rows go inactive
-> and the stored objects are deleted, but the run row stays: its
-> `params` are what regenerates it.
+> Generated files live in `customizer_run_files`, not `project_files`:
+> they are not catalog content, and a table of their own means no file
+> listing, sync, archive or cost card can pick one up by accident. When
+> a run's files expire (FR-279) `expired_at` is set and each stored
+> object nothing else refers to is deleted, but the run row stays: its
+> `params` are what regenerates it. The unique cache index covers only
+> unexpired `done` runs.
 
 ### Audit Log
 
@@ -878,13 +887,13 @@ has necessarily recorded that supply, and the line must then price as
 unresolved rather than fail the import (FR-128). It resolves against
 `supplies(catalog_id, key)` when the card is computed.
 
-### 4. Generated files are project files with a run
+### 4. Generated files belong to their run
 
-A customizer's output is stored and served exactly like an upload — same
-storage keys, same signed URLs, same dedupe — and differs only in
-`origin = 'generated'` and its `customizer_run_id`. That keeps one
-download path, and the partial unique index keeps generated files out
-of the project's own tree (FR-278).
+A customizer's output is stored like an upload — same content-addressed
+storage keys, same dedupe, signed links of the same kind — but in
+`customizer_run_files`, under its run, never in `project_files` (FR-278).
+Every query over a project's files therefore excludes generated output
+without having to remember to.
 
 ### 5. Denormalized counters on `catalogs`
 
@@ -962,11 +971,10 @@ ORDER BY (batch = 'Estimate') DESC, batch;
 ### Customizer files due to expire (FR-279)
 
 ```sql
-SELECT f.id, f.storage_key
-FROM project_files f
-JOIN customizer_runs r ON r.id = f.customizer_run_id
-WHERE f.origin = 'generated'
-  AND f.active
+SELECT r.id
+FROM customizer_runs r
+WHERE r.status = 'done'
+  AND r.expired_at IS NULL
   AND COALESCE(r.last_downloaded_at, r.finished_at) < NOW() - INTERVAL '30 days';
 ```
 

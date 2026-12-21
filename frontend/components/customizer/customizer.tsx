@@ -20,6 +20,7 @@ import { LuDownload, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/l
 
 import { setCustomizerEnabledAction } from "@/actions/customizer.action";
 import { useI18n } from "@/i18n/provider";
+import { formatDateTime } from "@/lib/format";
 import { formatBytes } from "@/lib/urls";
 import type { CustomizerForm, CustomizerParam, CustomizerRun } from "@/lib/types";
 
@@ -397,7 +398,7 @@ function RunFiles({ run }: { run: CustomizerRun }) {
 }
 
 function History({ runs, onLoad }: { runs: CustomizerRun[]; onLoad: (run: CustomizerRun) => void }) {
-  const { dict } = useI18n();
+  const { dict, locale, timeZone } = useI18n();
   const t = dict.customizer;
   return (
     <details className="text-sm">
@@ -415,7 +416,7 @@ function History({ runs, onLoad }: { runs: CustomizerRun[]; onLoad: (run: Custom
                   {run.expired ? t.expired : (t.status[run.status] ?? run.status)}
                 </Chip>
                 <span className="text-xs text-muted">
-                  {new Date(run.created_at).toLocaleString()}
+                  {formatDateTime(run.created_at, { locale, timeZone })}
                   {run.requested_by ? ` · ${t.by.replace("{who}", run.requested_by)}` : ""}
                 </span>
                 <Button size="sm" variant="ghost" className="ml-auto" onPress={() => onLoad(run)}>

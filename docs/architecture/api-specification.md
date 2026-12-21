@@ -712,6 +712,8 @@ says the same. `reset` clears it. Those projects are listed by
 | `POST`  | `/projects/{id}/customizer/runs` | Start a run. **Member.** |
 | `GET`   | `/projects/{id}/customizer/runs` | Recent runs with parameters, requester, channel and status. **Member.** |
 | `GET`   | `/customizer-runs/{id}` | Poll one run; its files once `done`. **Member.** |
+| `POST`  | `/customizer-files/{id}/link` | A short-lived signed link to one generated file. **Member.** |
+| `GET`   | `/customizer-files/signed/{token}` | Follow it; counts as a download for expiry (FR-279). No session. |
 
 #### POST /projects/{id}/customizer/runs
 
@@ -736,8 +738,16 @@ finished run when the same parameters were already generated (FR-276).
 introspection failed, `422 CUSTOMIZER_INPUT_MISSING` when a declared
 input has no file (FR-274).
 
-A finished run lists its files with `download_url`s. A `failed` run
-carries `error` and `log_tail`.
+Values are keyed by field `name`. Fields the README gives a `defaults:`
+entry are filled in when not sent, so a caller without the form gets
+what the form starts from; unknown names are ignored. A font or icon is
+sent as the id the form lists, never as a path. Argv follows the form's
+field order, so the same values in any order are the same run.
+
+A finished run lists its files (`id`, `rel_path`, `size_bytes`); a
+download link comes from `/customizer-files/{id}/link`. A `failed` run
+carries `error` (the script's last line) and `log_tail`. An `expired`
+run keeps its `params` and lists no files.
 
 ### 10. Fonts & Icons
 

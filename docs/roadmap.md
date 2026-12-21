@@ -247,12 +247,12 @@ generated on the server. Design:
       (FR-272)
 - [x] `customize.inputs` resolution, including another project's
       uploaded file; missing inputs reported at sync (FR-274)
-- [ ] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
-- [ ] Run queue, polling, cache by key (FR-276, FR-277)
-- [ ] Generated files under their run, expiry (FR-278, FR-279)
-- [ ] Customizer form on the project page, ported from
+- [x] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
+- [x] Run queue, polling, cache by key (FR-276, FR-277)
+- [x] Generated files under their run, expiry (FR-278, FR-279)
+- [x] Customizer form on the project page, ported from
       `web/components/model/customizer.tsx`, with the 3MF preview
-- [ ] Disable switch and run history (FR-280)
+- [x] Disable switch and run history (FR-280)
 - [ ] Estimated cost card on generated output (FR-281)
 
 ## Phase 5: MCP Server 📅
