@@ -46,6 +46,11 @@ export function ProjectCard({
                 {t.capabilityLabels[c] ?? c}
               </Chip>
             ))}
+            {project.server_only && (
+              <Chip size="sm" variant="tertiary" color="accent">
+                {t.serverOnly}
+              </Chip>
+            )}
             {!project.has_readme && (
               <Chip size="sm" variant="tertiary" color="warning">
                 {t.noReadme}

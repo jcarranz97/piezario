@@ -356,7 +356,8 @@ the whole catalog — for the filter controls.
       "has_readme": true,
       "has_printable_files": true,
       "declared_date": "2026-11-14",
-      "content_updated_at": "2026-11-14T11:02:00Z"
+      "content_updated_at": "2026-11-14T11:02:00Z",
+      "server_only": false
     }
   ],
   "total": 41,
@@ -377,17 +378,37 @@ a path no project ever had.
 Full project detail. **Member.** Returns the README body, facts,
 components, supply lines, files grouped by kind (each with `origin`:
 `github`, `upload` or `generated`), and, for a parametric project, the
-`customize_schema` and `customize_enabled` flag.
+`customize_schema` and `customize_enabled` flag. `editable` says whether
+the server owns its text: true for a server-only project and for every
+project of a hosted catalog.
+
+#### Projects the server owns
+
+A member can create a project in any catalog (FR-055, FR-293). In a
+GitHub-backed catalog it is **server-only** (`server_only: true`) until a
+sync finds its folder in the repository and adopts it (FR-295). Its
+README is a stored `README.md` like any other file, re-read with the
+importer's own parser after every write.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST`   | `/catalogs/{id}/projects` | Create a project. Hosted catalogs only (FR-043). **Member.** |
-| `PATCH`  | `/projects/{id}` | Edit metadata. Hosted catalogs only, except cost fields (`markup_percent`, `discount_percent`), which are editable in both. **Member.** |
-| `DELETE` | `/projects/{id}` | Soft delete. Blocked while a kit references it (FR-080). **Member.** |
-| `POST`   | `/projects/{id}/move` | `{ "path": "keychains/new-name" }`. Hosted catalogs only; leaves a redirect (FR-062). **Member.** |
+| `POST`   | `/catalogs/{id}/projects` | `{ "path": "keychains/clip", "title": "Clip" }` → `201` with the project detail. Writes a README with the title. **Member.** |
+| `GET`    | `/projects/{id}/readme` | The README in three parts: `fields` (title, description, status, source, license, date, tags, materials, printers, profiles), `other_yaml` (every other frontmatter key, verbatim) and `body`. **Member; editable projects.** |
+| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** |
+| `PATCH`  | `/projects/{id}` | `{ "path": "tools/big-clip" }`: rename or move, leaving a redirect (FR-062). **Member; editable projects.** |
+| `DELETE` | `/projects/{id}` | Soft delete; its files stay stored. **Member; editable projects.** |
 
-**Errors:** `409 PROJECT_REFERENCED_BY_KIT` with `details.referencing`,
-`409 CATALOG_IS_READ_ONLY` for text edits in a GitHub-backed catalog.
+`POST /projects/{id}/archive/link` on a server-only project produces the
+folder to commit: every entry under the project's full path, so
+unpacking it in `models/` puts it in place (FR-294).
+
+**Errors:** `409 PROJECT_IS_READ_ONLY` for a project whose text comes
+from the repository (FR-043); `422 INVALID_PROJECT_PATH` for a segment
+the walker would not produce, or one the catalog excludes or treats as
+output; `409 PROJECT_PATH_TAKEN` with `details.conflicts_with` when the
+path is a project, inside one, or contains one (the core invariant);
+`422 INVALID_FRONTMATTER` when `other_yaml` is not a mapping or repeats
+a form field.
 
 ### 7. Files, Uploads & Downloads
 
@@ -445,9 +466,6 @@ catalog, `422 INVALID_UPLOAD_PATH`, `409 UPLOAD_OFFSET_MISMATCH` with
 `details.received_bytes` to resume from, `409 UPLOAD_NOT_RECEIVING`.
 An archive that fails the hardening checks (NFR-009) fails the upload
 with `error_code: "ARCHIVE_UNSAFE"`.
-
-Uploading a tree into a hosted catalog so that it creates projects
-(FR-053) arrives with hosted-catalog editing.
 
 #### DELETE /files/{id}
 
@@ -658,6 +676,10 @@ carries `error` and `log_tail`.
 | `SYNC_CHANGE_NOT_FOUND` | 404 | Already resolved, or not in the caller's catalogs |
 | `PROJECT_NOT_FOUND` | 404 | |
 | `PROJECT_REFERENCED_BY_KIT` | 409 | Delete blocked (FR-080) |
+| `PROJECT_IS_READ_ONLY` | 409 | Its text comes from the repository (FR-043) |
+| `INVALID_PROJECT_PATH` | 422 | Not a folder path the walker would produce |
+| `PROJECT_PATH_TAKEN` | 409 | `details.conflicts_with`: the project it collides with |
+| `INVALID_FRONTMATTER` | 422 | The README's other fields are not a YAML mapping |
 | `PRICE_ABOVE_PARTS_NEEDS_CONFIRM` | 409 | Kit target above its components (FR-142) |
 | `FILE_NOT_FOUND` | 404 | |
 | `FILE_TOO_LARGE` | 413 | Over the per-file cap |

@@ -40,6 +40,7 @@ class SyncChangeKind(enum.StrEnum):
     UPDATED = "updated"
     MOVED = "moved"
     SUSPECTED_MOVE = "suspected_move"
+    ADOPTED = "adopted"  # a server-only project's folder reached the repository
     REMOVED = "removed"
 
 

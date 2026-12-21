@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LuBox, LuGithub } from "react-icons/lu";
 
 import { ActivityFeed } from "@/components/catalogs/activity-feed";
+import { NewProjectButton } from "@/components/projects/new-project-button";
 import { ProjectCard } from "@/components/projects/project-card";
 import { ProjectFilters } from "@/components/projects/project-filters";
 import { fill } from "@/i18n/format";
@@ -77,14 +78,22 @@ export default async function CatalogPage({
             )}
             <p className="font-medium">{title}</p>
             <p className="max-w-md text-sm text-muted">{body}</p>
-            {toSync && (
-              <Link
-                href={`/${catalog.slug}/sync`}
-                className={buttonVariants({ variant: "secondary" })}
-              >
-                {t.goToSync}
-              </Link>
-            )}
+            <div className="flex flex-wrap justify-center gap-2">
+              {toSync && (
+                <Link
+                  href={`/${catalog.slug}/sync`}
+                  className={buttonVariants({ variant: "secondary" })}
+                >
+                  {t.goToSync}
+                </Link>
+              )}
+              <NewProjectButton
+                catalogId={catalog.id}
+                slug={catalog.slug}
+                github={catalog.source_type === "github"}
+                categories={[]}
+              />
+            </div>
           </Card.Content>
         </Card>
         <Card>
@@ -111,6 +120,15 @@ export default async function CatalogPage({
     return qs ? `/${catalog.slug}?${qs}` : `/${catalog.slug}`;
   };
 
+  const newProject = (
+    <NewProjectButton
+      catalogId={catalog.id}
+      slug={catalog.slug}
+      github={catalog.source_type === "github"}
+      categories={result.facets.categories.map((c) => c.value)}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-5">
       <ProjectFilters
@@ -118,9 +136,12 @@ export default async function CatalogPage({
         tags={result.facets.tags}
         capabilities={result.facets.capabilities}
       />
-      <p className="text-sm text-muted">
-        {result.total === 1 ? t.countOne : fill(t.count, { count: String(result.total) })}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted">
+          {result.total === 1 ? t.countOne : fill(t.count, { count: String(result.total) })}
+        </p>
+        {newProject}
+      </div>
       {result.items.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted">{t.noMatches}</p>
       ) : (

@@ -431,7 +431,7 @@ by a worker that died, so a catalog never sticks at "Syncing…".
 | Job | Trigger | What it does |
 |---|---|---|
 | `sync_catalog_source` | manual + schedule | Clone at ref, walk, diff, upsert (FR-040 – FR-045) |
-| `ingest_upload` | after an upload commits | Expand zip, walk, parse, upsert (FR-053) |
+| `ingest_upload` | after an upload commits | Expand a zip into the project, attach, re-derive (FR-052) |
 | `extract_slice_summary` | new `.3mf` | Parse the archive's slice config into rows (FR-087) |
 | `generate_thumbnail` | project with no image | Offscreen mesh render (FR-090) |
 | `introspect_customizer` | sync or upload touching a generator | Read the click parameters in the sandbox (FR-272) |

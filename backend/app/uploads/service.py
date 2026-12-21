@@ -35,8 +35,10 @@ from app.jobs import service as jobs
 from app.models import utcnow
 from app.permissions import require_member
 from app.projects.derived import refresh_from_files
+from app.projects.editing import README, rederive
 from app.projects.exceptions import ProjectFileNotFoundError, ProjectNotFoundError
 from app.projects.models import FileOrigin, Project, ProjectFile
+from app.projects.service import is_editable
 from app.sources.sync import refresh_counters
 from app.uploads.archive import unpack
 from app.uploads.exceptions import (
@@ -152,7 +154,11 @@ def create_upload(
     target_dir = clean_dir(body.target_dir)
     if not allowed_extension(filename):
         raise ExtensionNotAllowedError(filename)
-    if catalog.source_type is SourceType.GITHUB and belongs_in_repository(filename):
+    if (
+        catalog.source_type is SourceType.GITHUB
+        and not project.server_only
+        and belongs_in_repository(filename)
+    ):
         raise CatalogIsReadOnlyError(filename)
     limit = (
         settings.MAX_ARCHIVE_BYTES
@@ -397,13 +403,13 @@ def _attach(
 
 
 def _gather(
-    upload: Upload, catalog: Catalog, staging: Path, work: Path
+    upload: Upload, project: Project, catalog: Catalog, staging: Path, work: Path
 ) -> tuple[list[tuple[str, Path]], list[str]]:
     """The files an upload holds, as (project-relative path, local file)."""
     prefix = f"{upload.target_dir}/" if upload.target_dir else ""
     if _extension(upload.filename) != ARCHIVE:
         return [(prefix + upload.filename, staging)], []
-    github = catalog.source_type is SourceType.GITHUB
+    github = catalog.source_type is SourceType.GITHUB and not project.server_only
 
     def allowed(name: str) -> bool:
         return (
@@ -435,11 +441,13 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
             raise ProjectNotFoundError
         if upload.sha256 and storage.sha256_file(staging) != upload.sha256:
             raise UploadCorruptedError
-        files, skipped = _gather(upload, catalog, staging, work)
+        files, skipped = _gather(upload, project, catalog, staging, work)
         result: dict[str, Any] = {
             **_attach(db, upload, project, catalog, files),
             "skipped": skipped,
         }
+        if is_editable(db, project) and README in result["files"]:
+            rederive(db, project)  # the uploaded README is now the project's text
         refresh_from_files(db, project)
         project.content_updated_at = utcnow()
         refresh_counters(db, catalog)
@@ -523,6 +531,8 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
     if project.cover_file_id == f.id:
         project.cover_file_id = None
     db.flush()
+    if f.rel_path == README and is_editable(db, project):
+        rederive(db, project)
     refresh_from_files(db, project)
     refresh_counters(db, catalog)
     audit_log.record(

@@ -7,6 +7,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.catalogs.exceptions import CatalogNotFoundError
+from app.catalogs.models import Catalog, SourceType
 from app.dependencies import CallerInfo
 from app.imports.kinds import KIND_ORDER, FileKind
 from app.permissions import require_member
@@ -63,7 +64,16 @@ def _card(p: Project, printable: set[uuid.UUID]) -> ProjectCard:
         has_printable_files=p.id in printable,
         declared_date=p.declared_date,
         content_updated_at=p.content_updated_at,
+        server_only=p.server_only,
     )
+
+
+def is_editable(db: Session, project: Project) -> bool:
+    """Server-only, or in a hosted catalog: the server owns its text."""
+    if project.server_only:
+        return True
+    catalog = db.get(Catalog, project.catalog_id)
+    return catalog is not None and catalog.source_type is SourceType.HOSTED
 
 
 def _facets(db: Session, catalog_id: uuid.UUID) -> ProjectFacets:
@@ -204,6 +214,7 @@ def _detail(db: Session, p: Project) -> ProjectDetail:
     printable = {p.id} if any(f.kind in PRINTABLE for f in files) else set()
     return ProjectDetail(
         **_card(p, printable).model_dump(),
+        editable=is_editable(db, p),
         body=p.body,
         status=p.status,
         materials=p.materials,

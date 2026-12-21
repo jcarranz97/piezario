@@ -284,7 +284,7 @@ sequenceDiagram
     end
 ```
 
-The diff produces five outcomes per project:
+The diff produces six outcomes per project:
 
 - **created** — a path that matches nothing existing.
 - **updated** — same project, changed text or frontmatter.
@@ -294,8 +294,39 @@ The diff produces five outcomes per project:
   confirm; both rows survive meanwhile (FR-221).
 - **removed** — the folder is genuinely gone. The row is marked
   removed, **not deleted** (FR-045).
+- **adopted** — the folder of a server-only project arrived (see below).
 
-The sync review lists all five for the last sync (FR-223).
+The sync review lists all six for the last sync (FR-223).
+
+### Server-only projects
+
+Sometimes a project starts as nothing but a `.3mf` or a `.zip` from
+somewhere else, and nobody wants to open the repository just to give it
+a README. So a member can create a project in a GitHub-backed catalog
+that exists **only on the server** (FR-293): it gets a path, a README
+written from a form, images and print files, and it shows on the grid
+with an *Only on the server* badge.
+
+It is the one exception to git owning a project's text. Its README is
+stored as an uploaded `README.md` and re-read with the importer's own
+parser after every edit, so it derives exactly as it would from the
+repository. Its path obeys the same invariant as any folder: no project
+at it, inside it or around it, and no segment the catalog excludes or
+treats as output.
+
+A sync never treats it as gone or as a move candidate: it is not in the
+repository by definition (FR-045). Its **Download folder** button
+produces a zip whose entries sit under the full project path, so
+unpacking it into `models/` and committing puts it exactly where the
+project already is (FR-294).
+
+When a sync finds that folder in the repository, it **adopts** the
+project instead of creating a new one (FR-295): same id, same URL, same
+uploads and kit references, and from then on git owns its text. The
+README written on the server steps aside for the repository's; if the
+two differ the sync warns `ADOPTED_README_DIFFERS`, because the server's
+may hold edits nobody committed, and if the folder arrived without one
+it warns `ADOPTED_WITHOUT_README`.
 
 ### Staying up to date
 

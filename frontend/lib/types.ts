@@ -80,7 +80,8 @@ export type SyncChangeKind =
   | "updated"
   | "moved"
   | "suspected_move"
-  | "removed";
+  | "removed"
+  | "adopted";
 
 export type Source = {
   catalog_id: string;
@@ -167,6 +168,8 @@ export type ProjectCard = {
   has_printable_files: boolean;
   declared_date: string | null;
   content_updated_at: string;
+  /** Created on the server; not in the catalog's repository (FR-293). */
+  server_only: boolean;
 };
 
 export type Facet = { value: string; count: number };
@@ -217,6 +220,8 @@ export type DownloadLink = {
 };
 
 export type ProjectDetail = ProjectCard & {
+  /** Members may edit its README, path and files here. */
+  editable: boolean;
   body: string;
   status: string | null;
   materials: string[];
@@ -269,3 +274,18 @@ export type UploadCheck = {
   existing_size_bytes: number | null;
   existing_updated_at: string | null;
 };
+
+export type ReadmeFields = {
+  title: string | null;
+  description: string | null;
+  status: string | null;
+  source: string | null;
+  license: string | null;
+  date: string | null;
+  tags: string[];
+  materials: string[];
+  printers: string[];
+  profiles: string[];
+};
+
+export type Readme = { fields: ReadmeFields; other_yaml: string; body: string };

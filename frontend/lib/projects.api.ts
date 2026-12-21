@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ApiError, apiGet } from "./api";
-import type { ProjectLookup, ProjectPage } from "./types";
+import type { ProjectDetail, ProjectLookup, ProjectPage, Readme } from "./types";
 
 export type ProjectFilters = {
   search?: string;
@@ -42,4 +42,19 @@ export async function lookupProject(
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+/** One project by id, or null when it is gone or not the caller's. */
+export async function getProject(token: string, id: string): Promise<ProjectDetail | null> {
+  try {
+    return await apiGet<ProjectDetail>(`/projects/${encodeURIComponent(id)}`, token);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** The README in the editor's three parts. */
+export function getReadme(token: string, id: string): Promise<Readme> {
+  return apiGet<Readme>(`/projects/${encodeURIComponent(id)}/readme`, token);
 }

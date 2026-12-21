@@ -100,7 +100,8 @@ CREATE TYPE supply_line_kind AS ENUM ('supply', 'packaging');
 -- ======================================================================
 CREATE TYPE sync_status AS ENUM ('never_run', 'running', 'ok', 'failed');-- FR-041
 CREATE TYPE sync_change_kind AS ENUM (
-    'created', 'updated', 'moved', 'suspected_move', 'removed');         -- FR-220
+    'created', 'updated', 'moved', 'suspected_move', 'removed',
+    'adopted');                                    -- FR-220, FR-295
 CREATE TYPE run_status AS ENUM ('queued', 'running', 'done', 'failed');  -- FR-276
 CREATE TYPE action_channel AS ENUM ('web', 'mcp', 'sync', 'system');     -- FR-186
 ```
@@ -117,7 +118,7 @@ CREATE TYPE action_channel AS ENUM ('web', 'mcp', 'sync', 'system');     -- FR-1
 | `failure_risk` | `low`, `medium`, `high` | FR-070 |
 | `labor_basis` | `part`, `plate` | FR-071 |
 | `sync_status` | `never_run`, `running`, `ok`, `failed` | FR-041 |
-| `sync_change_kind` | `created`, `updated`, `moved`, `suspected_move`, `removed` | FR-220 |
+| `sync_change_kind` | `created`, `updated`, `moved`, `suspected_move`, `removed`, `adopted` | FR-220, FR-295 |
 | `run_status` | `queued`, `running`, `done`, `failed` | FR-276 |
 | `action_channel` | `web`, `mcp`, `sync`, `system` | FR-186 |
 
@@ -343,6 +344,10 @@ CREATE TABLE projects (
     source_url VARCHAR(500),
     license VARCHAR(120),
     cover_file_id UUID,                  -- FK added after project_files exists
+    -- Created on the server in a GitHub-backed catalog and not (yet) in
+    -- the repository (FR-293). A sync never removes it and adopts it
+    -- when its folder appears (FR-295).
+    server_only BOOLEAN NOT NULL DEFAULT false,
     has_readme BOOLEAN NOT NULL DEFAULT FALSE,
     -- Derived from the file kinds on every import (FR-076); filtered with
     -- @> so several capabilities AND together.

@@ -75,6 +75,24 @@ def save_file(source: Path, key: str) -> None:
         raise
 
 
+def save_bytes(data: bytes, catalog_id: uuid.UUID) -> tuple[str, str]:
+    """Store bytes as a blob: ``(sha256, key)``."""
+    sha = hashlib.sha256(data).hexdigest()
+    key = blob_key(catalog_id, sha)
+    target = _path(key)
+    if not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".incoming-")
+        try:
+            with os.fdopen(fd, "wb") as out:
+                out.write(data)
+            Path(tmp).replace(target)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+    return sha, key
+
+
 def open_blob(key: str) -> BinaryIO:
     """Open a stored blob for reading."""
     return _path(key).open("rb")

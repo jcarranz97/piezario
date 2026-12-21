@@ -5,14 +5,21 @@ import uuid
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from app import storage
 from app.dependencies import Caller, DbSession
 from app.imports.kinds import FileKind
-from app.projects import service
-from app.projects.schemas import ProjectDetail, ProjectLookup, ProjectPage
+from app.projects import editing, service
+from app.projects.schemas import (
+    ProjectCreate,
+    ProjectDetail,
+    ProjectLookup,
+    ProjectMove,
+    ProjectPage,
+    Readme,
+)
 
 router = APIRouter(tags=["projects"])
 
@@ -96,3 +103,50 @@ def file_content(
             "ETag": f'"{f.content_hash}"',
         },
     )
+
+
+# --- Projects the server owns (FR-293, FR-055) ------------------------------
+
+
+@router.post(
+    "/catalogs/{catalog_id}/projects",
+    response_model=ProjectDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_project(
+    db: DbSession, caller: Caller, catalog_id: uuid.UUID, body: ProjectCreate
+) -> ProjectDetail:
+    """A new project; in a GitHub-backed catalog it is server-only. Member."""
+    project = editing.create_project(db, caller, catalog_id, body)
+    return service.get_project(db, caller, project.id)
+
+
+@router.get("/projects/{project_id}/readme", response_model=Readme)
+def get_readme(db: DbSession, caller: Caller, project_id: uuid.UUID) -> Readme:
+    """The README in the editor's parts. Member; editable projects."""
+    return editing.get_readme(db, caller, project_id)
+
+
+@router.put("/projects/{project_id}/readme", response_model=ProjectDetail)
+def save_readme(
+    db: DbSession, caller: Caller, project_id: uuid.UUID, body: Readme
+) -> ProjectDetail:
+    """Write the README. Member; editable projects."""
+    editing.save_readme(db, caller, project_id, body)
+    return service.get_project(db, caller, project_id)
+
+
+@router.patch("/projects/{project_id}", response_model=ProjectDetail)
+def move_project(
+    db: DbSession, caller: Caller, project_id: uuid.UUID, body: ProjectMove
+) -> ProjectDetail:
+    """Rename or move; the old path redirects. Member; editable projects."""
+    editing.move_project(db, caller, project_id, body)
+    return service.get_project(db, caller, project_id)
+
+
+@router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(db: DbSession, caller: Caller, project_id: uuid.UUID) -> Response:
+    """Remove a project the server owns. Member."""
+    editing.delete_project(db, caller, project_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
