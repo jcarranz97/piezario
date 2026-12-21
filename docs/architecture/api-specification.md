@@ -185,8 +185,10 @@ name), `422 HANDLE_RESERVED`
 
 #### PUT /catalogs/{id}/source
 
-Link or update the GitHub repository. **Member.** Only valid when
-`source_type = "github"`.
+Link or update the GitHub repository. **Owner.** Only valid when
+`source_type = "github"`. Editors read the link through
+`GET /catalogs/{id}/source` (**Member**, `null` until linked) but never
+change it: the token belongs to an owner, who creates it on GitHub.
 
 **Request Body:**
 
@@ -201,8 +203,8 @@ Link or update the GitHub repository. **Member.** Only valid when
 ```
 
 `token` is optional for a public repository and write-only: it is
-encrypted on save and never returned (FR-205). Sending the field again
-replaces it.
+encrypted on save and never returned (FR-205). Omitting it keeps the
+stored token, a new value replaces it, and `""` removes it.
 
 **Response:** `200 OK`
 
@@ -210,6 +212,7 @@ replaces it.
 {
   "catalog_id": "cat1-…",
   "repo_url": "https://github.com/owner/3d-catalog",
+  "repo_full_name": "owner/3d-catalog",
   "branch": "main",
   "subdirectory": null,
   "has_token": true,
@@ -222,8 +225,9 @@ replaces it.
 }
 ```
 
-**Errors:** `422 REPO_URL_INVALID`, `404 REPO_UNREACHABLE`,
-`403 SOURCE_TOKEN_REQUIRED`, `403 SOURCE_TOKEN_INVALID` — the backend
+**Errors:** `403 NOT_CATALOG_OWNER`, `422 REPO_URL_INVALID`,
+`404 REPO_UNREACHABLE`, `403 SOURCE_TOKEN_REQUIRED`,
+`403 SOURCE_TOKEN_INVALID`, `422 BRANCH_NOT_FOUND` — the backend
 performs an `ls-remote` before saving, so a bad token fails here rather
 than at the first sync.
 
@@ -238,11 +242,12 @@ Trigger a sync. **Member.** Returns immediately; the sync runs as a job
 { "sync_id": "syn1-…", "status": "running" }
 ```
 
-**Errors:** `409 SYNC_ALREADY_RUNNING`, `409 NOT_A_GITHUB_CATALOG`
+**Errors:** `409 SYNC_ALREADY_RUNNING`, `409 NOT_A_GITHUB_CATALOG`,
+`409 SOURCE_NOT_LINKED`
 
 #### GET /catalogs/{id}/syncs/{sync_id}
 
-Poll a sync. **Member.**
+Poll a sync. **Member.** `GET /catalogs/{id}/syncs` lists recent ones.
 
 **Response:** `200 OK`
 
@@ -254,12 +259,15 @@ Poll a sync. **Member.**
   "commit_sha": "b40d5f1…",
   "started_at": "2026-12-20T00:00:00Z",
   "finished_at": "2026-12-20T00:00:41Z",
-  "projects_created": 41,
-  "projects_updated": 0,
-  "projects_moved": 0,
-  "projects_suspected_moved": 0,
-  "projects_removed": 0,
-  "files_imported": 388,
+  "stats": {
+    "projects_created": 41,
+    "projects_updated": 0,
+    "projects_moved": 0,
+    "projects_suspected_moved": 0,
+    "projects_removed": 0,
+    "projects_unchanged": 0,
+    "files_imported": 388
+  },
   "warnings": [
     {
       "code": "PROJECTS_WITHOUT_PRINTABLE_FILES",
@@ -267,9 +275,15 @@ Poll a sync. **Member.**
       "details": { "count": 34 }
     }
   ],
-  "error": null
+  "error": null,
+  "error_code": null
 }
 ```
+
+A failed run carries `error_code` — one of the source errors below, or
+`CLONE_TOO_LARGE`, `CLONE_TIMEOUT`, `SUBDIRECTORY_MISSING`,
+`SYNC_INTERRUPTED`, `SYNC_FAILED` — so the UI can explain it in the
+user's language; `error` is the English text.
 
 On a first sync of a repository that gitignores its geometry, the
 warning is expected: it is the list of uploads still to do (FR-046).
@@ -281,8 +295,8 @@ What the last sync changed, and which suspected moves await a decision.
 
 ```json
 {
-  "sync_run_id": "syn1-…",
-  "awaiting_review": 1,
+  "sync": { "id": "syn1-…", "status": "ok", "…": "…" },
+  "awaiting_review": [ { "id": "chg3-…", "kind": "suspected_move", "…": "…" } ],
   "changes": [
     { "kind": "created", "project_id": "prj9-…", "new_path": "keychains/halloween-bat" },
     {
@@ -310,6 +324,9 @@ What the last sync changed, and which suspected moves await a decision.
 | `POST` | `/sync-changes/{id}/confirm-move` | Merge the new path into the candidate, carrying uploads and kit references (FR-220). **Member.** |
 | `POST` | `/sync-changes/{id}/reject-move` | Treat it as a genuine removal plus a new project. **Member.** |
 
+Both answer `404 SYNC_CHANGE_NOT_FOUND` for a change that is already
+resolved.
+
 ### 6. Projects
 
 #### GET /catalogs/{id}/projects
@@ -317,7 +334,10 @@ What the last sync changed, and which suspected moves await a decision.
 List a catalog's projects. **Member.**
 
 **Query:** `category` (path prefix), `tag`, `capability` (repeatable,
-ANDed), `search`, `limit`, `offset`
+ANDed), `search`, `limit`, `offset`. Order: declared `date`
+descending (undated last), then `content_updated_at`, then title. The
+response carries `facets` — category, tag and capability counts across
+the whole catalog — for the filter controls.
 
 ```json
 {
@@ -330,10 +350,9 @@ ANDed), `search`, `limit`, `offset`
       "categories": ["pencil-container"],
       "tags": ["container", "parametric", "personalised"],
       "capabilities": ["parametric", "printable"],
-      "cover_url": "/api/v1/files/fil9-…/inline",
+      "cover_file_id": "fil9-…",
       "has_readme": true,
       "has_printable_files": true,
-      "has_customizer": true,
       "declared_date": "2026-11-14",
       "content_updated_at": "2026-11-14T11:02:00Z"
     }
@@ -343,6 +362,13 @@ ANDed), `search`, `limit`, `offset`
   "offset": 0
 }
 ```
+
+#### GET /catalogs/{id}/projects/by-path
+
+`?path=keychains/ysisi` → `{ "project": {…}, "redirect_to": null }`, or
+`{ "project": null, "redirect_to": "keychains/ysisi-v2" }` for a path a
+project has since left (FR-062). **Member.** `404 PROJECT_NOT_FOUND` for
+a path no project ever had.
 
 #### GET /projects/{id}
 
@@ -383,6 +409,15 @@ parts and an optional `project_id` and `target_path`:
 **Errors:** `413 FILE_TOO_LARGE`, `415 EXTENSION_NOT_ALLOWED`,
 `422 ARCHIVE_UNSAFE` (NFR-009), `409 CATALOG_IS_READ_ONLY` for text
 files uploaded into a GitHub-backed catalog.
+
+#### GET /files/{id}/content
+
+Serve one file straight from the store. **Member.** Images and text are
+inline unless `?download=true`; everything else is an attachment. Every
+response carries `Content-Security-Policy: sandbox` and `nosniff`, so a
+hostile SVG or HTML file renders inert. The frontend proxies it at
+`/api/files/{id}` with the session's token. This is the Phase 2 route;
+the signed-URL flow below replaces it for large downloads.
 
 #### GET /files/{id}/download
 
@@ -550,7 +585,12 @@ carries `error` and `log_tail`.
 | `REPO_UNREACHABLE` | 404 | Clone failed at the network level |
 | `SOURCE_TOKEN_REQUIRED` | 403 | Private repository and no token (FR-204) |
 | `SOURCE_TOKEN_INVALID` | 403 | Token expired, revoked or lacks access (FR-208) |
+| `BRANCH_NOT_FOUND` | 422 | The repository has no such branch |
+| `CLONE_TOO_LARGE` | 422 | The clone passed the size cap (NFR-010) |
+| `CLONE_TIMEOUT` | 422 | The clone passed the time cap (NFR-010) |
+| `SOURCE_NOT_LINKED` | 409 | Sync requested before a repository is linked |
 | `SYNC_ALREADY_RUNNING` | 409 | |
+| `SYNC_CHANGE_NOT_FOUND` | 404 | Already resolved, or not in the caller's catalogs |
 | `PROJECT_NOT_FOUND` | 404 | |
 | `PROJECT_REFERENCED_BY_KIT` | 409 | Delete blocked (FR-080) |
 | `PRICE_ABOVE_PARTS_NEEDS_CONFIRM` | 409 | Kit target above its components (FR-142) |

@@ -41,7 +41,7 @@ export default async function CatalogLayout({
           <p className="mt-1 max-w-3xl text-sm">{catalog.description}</p>
         )}
       </div>
-      <CatalogTabs slug={catalog.slug} />
+      <CatalogTabs slug={catalog.slug} synced={catalog.source_type === "github"} />
       {children}
     </div>
   );

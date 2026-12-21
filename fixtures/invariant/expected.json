@@ -1,0 +1,93 @@
+{
+  "projects": [
+    {
+      "path": "a/b/c/deep-leaf",
+      "files": [
+        "gen.py"
+      ]
+    },
+    {
+      "path": "category-with-strays/real",
+      "files": [
+        "part.stl"
+      ]
+    },
+    {
+      "path": "generator",
+      "files": [
+        "README.md",
+        "generator.py",
+        "out/preview.png",
+        "out/v1/plate.3mf"
+      ]
+    },
+    {
+      "path": "keychains/pets/chispi",
+      "files": [
+        "chispi.3mf"
+      ]
+    },
+    {
+      "path": "keychains/ysisi-nametag",
+      "files": [
+        "README.md",
+        "nametag.stl"
+      ]
+    },
+    {
+      "path": "kit",
+      "files": [
+        "README.md"
+      ]
+    },
+    {
+      "path": "only-output",
+      "files": [
+        "output/part.stl"
+      ]
+    },
+    {
+      "path": "scratch/keep",
+      "files": [
+        "part.stl"
+      ]
+    },
+    {
+      "path": "spaced name+plus",
+      "files": [
+        "file with space.stl"
+      ]
+    },
+    {
+      "path": "special",
+      "files": [
+        "README.md",
+        "refs/photo.png"
+      ]
+    },
+    {
+      "path": "top-level",
+      "files": [
+        "notes.txt"
+      ]
+    },
+    {
+      "path": "with-dot-folder",
+      "files": [
+        "part.stl"
+      ]
+    },
+    {
+      "path": "with-upper-build",
+      "files": [
+        "part.stl"
+      ]
+    },
+    {
+      "path": "with-venv",
+      "files": [
+        "part.stl"
+      ]
+    }
+  ]
+}

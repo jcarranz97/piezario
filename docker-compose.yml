@@ -35,6 +35,7 @@ services:
     environment: &backend-env
       DATABASE_URL: postgresql+psycopg://piezario:piezario@postgres:5432/piezario
       DEBUG: "true"
+      MEDIA_ROOT: /data/files
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
@@ -46,6 +47,20 @@ services:
     environment: *backend-env
     ports:
       - "8100:8000"
+    volumes:
+      - files:/data/files
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Drains the job queue (syncs) and starts scheduled syncs.
+  worker:
+    image: piezario-backend
+    container_name: piezario-worker
+    environment: *backend-env
+    command: ["python", "-m", "app.jobs.worker"]
+    volumes:
+      - files:/data/files
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -84,3 +99,4 @@ services:
 
 volumes:
   postgres-data:
+  files:

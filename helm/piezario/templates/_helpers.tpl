@@ -44,8 +44,37 @@ password lives only in the Secret. Must follow a POSTGRES_PASSWORD entry.
   value: {{ printf "postgresql+psycopg://%s:$(POSTGRES_PASSWORD)@%s:%v/%s" .Values.postgresql.username (include "piezario.postgresHost" .) .Values.postgresql.port .Values.postgresql.database | quote }}
 {{- end }}
 
+{{/*
+Environment shared by the API and the worker. Includes databaseEnv.
+*/}}
+{{- define "piezario.appEnv" -}}
+{{ include "piezario.databaseEnv" . }}
+- name: DEBUG
+  value: {{ .Values.backend.debug | quote }}
+- name: SECRET_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.existingSecret }}
+      key: secret-key
+- name: SOURCE_TOKEN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.existingSecret }}
+      key: source-token-key
+- name: MEDIA_ROOT
+  value: /data/files
+{{- end }}
+
+{{/* The file store, mounted by the API and the worker. */}}
+{{- define "piezario.filesVolume" -}}
+- name: files
+  persistentVolumeClaim:
+    claimName: {{ include "piezario.fullname" . }}-files
+{{- end }}
+
 {{- define "piezario.podSecurity" -}}
 runAsNonRoot: true
+fsGroup: 10001
 seccompProfile:
   type: RuntimeDefault
 {{- end }}

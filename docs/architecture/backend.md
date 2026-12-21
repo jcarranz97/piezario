@@ -53,19 +53,24 @@ backend/
 │   ├── exceptions.py           # AppExceptionError + global handlers
 │   ├── dependencies.py         # CurrentUser / AdminUser / Caller (web or token)
 │   ├── permissions.py          # require_member, require_owner
-│   ├── storage.py              # Storage Protocol + LocalDisk + S3 implementations
-│   ├── crypto.py               # source-token encryption (SOURCE_TOKEN_KEY)
+│   ├── storage.py              # content-addressed blobs under MEDIA_ROOT (S3 later)
 │   ├── bootstrap.py            # default admin, dev seed — run in lifespan
 │   ├── auth/                   # JWT issuance, login, password change
 │   ├── users/                  # admin: create, reset, deactivate, roles
 │   ├── tokens/                 # personal API tokens for MCP
 │   ├── catalogs/               # catalog CRUD, members
 │   ├── sources/                # GitHub link, token, sync orchestration
+│   │   ├── git.py              # ls-remote + capped clone; the token stays out of argv
+│   │   ├── crypto.py           # source-token encryption (SOURCE_TOKEN_KEY)
+│   │   ├── sync.py             # stage → diff → apply in one transaction
+│   │   └── scheduler.py        # enqueue due syncs, fail stale runs
 │   ├── imports/                # the walker, frontmatter parser, derivation rules
 │   │   ├── walker.py           # THE core invariant — one implementation
 │   │   ├── frontmatter.py      # every field + legacy aliases + unknown-key capture
 │   │   ├── derive.py           # title / description / cover / kinds / capabilities
-│   │   ├── catalog_yaml.py     # import controls + one-time inventory import
+│   │   ├── catalog_config.py   # import controls from catalog.yaml
+│   │   ├── patterns.py         # exclude / output_dirs matching
+│   │   ├── kinds.py            # extension → file kind → capability
 │   │   └── threemf.py          # slice-summary extraction
 │   ├── projects/               # Project, ProjectFile, components, path history
 │   ├── uploads/                # multipart + zip ingest
@@ -419,7 +424,9 @@ that one key → redirect (FR-167 – FR-169).
 Every expensive operation is a job, never a request (NFR-003). The
 queue is a PostgreSQL table drained by the worker with
 `SELECT … FOR UPDATE SKIP LOCKED`, so no broker is needed and a second
-worker replica is safe.
+worker replica is safe. The same process ticks the scheduler every
+minute, enqueueing due syncs; on start it fails any run left `running`
+by a worker that died, so a catalog never sticks at "Syncing…".
 
 | Job | Trigger | What it does |
 |---|---|---|

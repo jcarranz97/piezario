@@ -23,11 +23,17 @@ cannot change afterwards without being re-imported (FR-023).
 | Text edits in the UI | Rejected — `CATALOG_IS_READ_ONLY` | Allowed |
 | Typical use | The catalog already lives in a repository | A catalog of downloaded STLs with no scripts |
 
-**Printable files never come from git**, whichever the source. A
+**Printable files come mostly from uploads**, whichever the source. A
 repository carries the recipe — READMEs, generator scripts,
 `catalog.yaml`, cover images — and the platform stores the `.3mf`,
 `.stl` and `.gcode` files that members upload against each project
-(FR-050).
+(FR-050). A repository that does commit an `.stl` gets it imported like
+any other file; an uploaded file at the same path wins, and the sync
+says so (`UPLOAD_SHADOWS_REPOSITORY_FILE`).
+
+Every imported file is copied into the content-addressed file store, so
+a page never depends on a clone existing: the clone lives in a scratch
+directory for the length of one sync and is deleted after it.
 
 **What must be identical:** the projects, the categories, the derived
 titles and covers, the capability badges, the cost cards. If a feature
@@ -164,8 +170,10 @@ A public repository needs nothing — an anonymous `git clone` over
 HTTPS (FR-213).
 
 A **private** repository is read with a **fine-grained personal access
-token** that a member creates on GitHub and pastes when linking the
-source (FR-204):
+token** that an **owner** of the catalog creates on GitHub and pastes
+when linking the source (FR-204). Linking the repository and replacing
+its token are owner-only; editors see the source and its status and can
+press **Sync now**, but never handle the token:
 
 - scoped to **that one repository**;
 - permissions **Contents: read-only** and **Metadata: read-only**, and
@@ -302,10 +310,13 @@ row would arrive with no uploaded files and no price, and every kit line
 would still point at the removed one.
 
 So a sync matches disappeared folders against newly appeared ones by
-their **file content hashes**, using path similarity only to break ties.
-A confident match is a move and carries everything forward (FR-220). An
-ambiguous one is held as a *suspected move* until a member says which
-it is (FR-221).
+their **file content hashes**: the score is the Jaccard similarity of
+the two sets of `(rel_path, content_hash)` pairs. A score of at least
+0.8 that is each side's unique best match is a move, and carries
+everything forward (FR-220). A score of at least 0.3 — a folder renamed
+while half its files changed — is held as a *suspected move*: the old
+project stays alive until a member confirms the rename or rejects it on
+the Sync tab (FR-221). Anything lower is a removal plus a creation.
 
 ### Safety
 
@@ -314,9 +325,12 @@ A clone is HTTPS only, shallow at one ref, capped in bytes
 tree is input to the importer, never executed by it (NFR-010). Scripts
 run only in the customizer's sandbox, and only when asked.
 
-The token is passed to that one command through a credential helper,
-never embedded in the remote URL, so the `git` command echoed on a
-failure cannot leak it (FR-205).
+The token is passed to that one command as an `http.extraHeader` in
+`GIT_CONFIG_*` environment variables — never in the remote URL or the
+argument list — so neither a process listing nor the `git` command
+echoed on a failure can leak it (FR-205). Host git config, credential
+helpers and prompts are disabled, and Git LFS pointers are left as
+pointers.
 
 ---
 
@@ -370,12 +384,12 @@ stored once (FR-084).
 
 | I want to… | Go to | Look for |
 |---|---|---|
-| Link the catalog repository | New catalog → **GitHub** | Repo URL, branch, and a token if it is private |
-| Replace an expired token | Catalog → **Source** | **Replace token** |
+| Link the catalog repository (owners) | Catalog → **Sync** | Repo URL, branch, and a token if it is private |
+| Replace an expired token (owners) | Catalog → **Sync** | Paste a new token, **Save and check** |
 | Add printable files to a project | Project → **Files** | **Upload**; keep sliced files under `out/` |
 | Start a catalog without git | New catalog → **Hosted** | **Upload files** or drop a `.zip` |
-| See which projects still lack files | Catalog → **Sync status** | The count of projects with no printable files |
-| Pull a commit in now | Catalog → **Sync status** | **Sync now** |
+| See which projects still lack files | Catalog → **Sync** | The count of projects with no printable files |
+| Pull a commit in now | Catalog → **Sync** | **Sync now** |
 | Rename a project without breaking kits | Rename the folder in git | The sync detects the move (FR-220) |
 
 ### Everyday problems

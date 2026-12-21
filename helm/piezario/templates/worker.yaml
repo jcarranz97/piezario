@@ -1,0 +1,53 @@
+{{- $name := printf "%s-worker" (include "piezario.fullname" .) -}}
+{{- $image := include "piezario.image" (dict "root" . "repository" .Values.backend.image.repository) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  # The file store is ReadWriteOnce: never two generations at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "piezario.selector" (dict "root" . "component" "worker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "piezario.selector" (dict "root" . "component" "worker") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "piezario.podSecurity" . | nindent 8 }}
+      # SIGTERM finishes the current job's bookkeeping; a sync cut short
+      # is marked interrupted at the next start.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: worker
+          image: {{ $image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "app.jobs.worker"]
+          env:
+            {{- include "piezario.appEnv" . | nindent 12 }}
+            - name: WORK_DIR
+              value: /work
+          volumeMounts:
+            - name: files
+              mountPath: /data/files
+            - name: work
+              mountPath: /work
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          securityContext:
+            {{- include "piezario.containerSecurity" . | nindent 12 }}
+      volumes:
+        {{- include "piezario.filesVolume" . | nindent 8 }}
+        - name: work
+          emptyDir:
+            sizeLimit: {{ .Values.worker.workDirSize }}

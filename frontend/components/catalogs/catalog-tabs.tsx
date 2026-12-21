@@ -5,19 +5,23 @@ import { usePathname } from "next/navigation";
 
 import { useI18n } from "@/i18n/provider";
 
-export function CatalogTabs({ slug }: { slug: string }) {
+export function CatalogTabs({ slug, synced }: { slug: string; synced: boolean }) {
   const { dict } = useI18n();
   const pathname = usePathname();
   const base = `/${slug}`;
   const tabs = [
     { href: base, label: dict.catalog.tabs.projects },
+    ...(synced ? [{ href: `${base}/sync`, label: dict.catalog.tabs.sync }] : []),
     { href: `${base}/members`, label: dict.catalog.tabs.members },
     { href: `${base}/settings`, label: dict.catalog.tabs.settings },
   ];
   return (
     <nav className="flex gap-1 border-b border-separator">
       {tabs.map((tab) => {
-        const active = pathname === tab.href;
+        // Project pages live under the Projects tab.
+        const active =
+          pathname === tab.href ||
+          (tab.href === base && pathname.startsWith(`${base}/projects/`));
         return (
           <Link
             key={tab.href}

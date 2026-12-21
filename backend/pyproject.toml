@@ -5,11 +5,13 @@ description = "Piezario hosted platform — API and job worker"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.14",
+    "cryptography>=44",
     "fastapi[standard]>=0.124",
     "psycopg[binary]>=3.2",
     "pwdlib[argon2]>=0.3",
     "pydantic-settings>=2.12",
     "pyjwt>=2.10",
+    "pyyaml>=6.0.2",
     "sqlalchemy>=2.0.44",
 ]
 
@@ -19,6 +21,7 @@ dev = [
     "pyright>=1.1.407",
     "pytest>=8.3",
     "ruff>=0.12",
+    "types-pyyaml>=6.0.12.20261220",
 ]
 
 [tool.ruff]

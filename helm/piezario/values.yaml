@@ -17,6 +17,8 @@ imagePullSecrets: []
 #   postgres-password   — the database password (URL-safe, e.g. hex)
 #   secret-key          — signs session JWTs
 #   admin-password      — the first admin's password
+#   source-token-key    — encrypts stored GitHub read tokens (any long
+#                         random string; changing it voids saved tokens)
 existingSecret: piezario-secrets
 
 backend:
@@ -44,6 +46,20 @@ frontend:
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { cpu: 500m, memory: 384Mi }
+
+worker:
+  replicas: 1
+  # Scratch space for clones while a sync runs (an emptyDir).
+  workDirSize: 4Gi
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: "1", memory: 768Mi }
+
+# The file store: every imported and uploaded file, content-addressed.
+files:
+  persistence:
+    storageClass: ""
+    size: 20Gi
 
 mcp:
   image:

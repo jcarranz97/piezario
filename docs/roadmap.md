@@ -118,20 +118,20 @@ files, and browse and download them.
 
 ### The importer
 
-- [ ] The core invariant, implemented **once**: a folder with no
+- [x] The core invariant, implemented **once**: a folder with no
       non-output subfolders is a project (§3.4)
-- [ ] `exclude` / `output_dirs` pattern matching, including the
+- [x] `exclude` / `output_dirs` pattern matching, including the
       dot-prefix rule and the path-vs-name distinction (FR-032)
-- [ ] `catalog.yaml` parsing with fallback-to-defaults (FR-048)
-- [ ] Frontmatter parsing: every field, plus legacy singular spellings
+- [x] `catalog.yaml` parsing with fallback-to-defaults (FR-048)
+- [x] Frontmatter parsing: every field, plus legacy singular spellings
       and `packaging_cost` (FR-067, FR-069)
-- [ ] Unknown-key preservation (FR-074)
-- [ ] Derivation rules: title, description, cover, categories, kinds,
+- [x] Unknown-key preservation (FR-074)
+- [x] Derivation rules: title, description, cover, categories, kinds,
       capabilities (FR-063 – FR-066, FR-076, FR-081)
 - [ ] `.3mf` slice-summary extraction as a background job (FR-087,
       NFR-003)
-- [ ] Content-hash dedupe on stored files (FR-084)
-- [ ] **Shared invariant fixture corpus** — pathological trees plus the
+- [x] Content-hash dedupe on stored files (FR-084)
+- [x] **Shared invariant fixture corpus** — pathological trees plus the
       expected projects and categories, run in CI against the backend
       importer **and** `web/lib/catalog.ts` **and**
       `web/scripts/thumbnail.py`, so the three cannot drift apart
@@ -149,26 +149,26 @@ files, and browse and download them.
 
 ### GitHub sync
 
-- [ ] Link a repo, public or with a fine-grained read-only token stored
+- [x] Link a repo, public or with a fine-grained read-only token stored
       encrypted (FR-039, FR-204, FR-205, FR-213)
-- [ ] Clone at a ref with size and time caps (FR-040, NFR-010)
-- [ ] Sync records: commit SHA, outcome, per-project diff (FR-041)
-- [ ] Manual sync + scheduled sync (FR-042)
-- [ ] Move detection by content hash, ambiguous matches held as suspected
+- [x] Clone at a ref with size and time caps (FR-040, NFR-010)
+- [x] Sync records: commit SHA, outcome, per-project diff (FR-041)
+- [x] Manual sync + scheduled sync (FR-042)
+- [x] Move detection by content hash, ambiguous matches held as suspected
       moves (FR-220, FR-221)
-- [ ] Sync review surface (FR-223)
-- [ ] Failed sync leaves prior state intact; expired token reported
+- [x] Sync review surface (FR-223)
+- [x] Failed sync leaves prior state intact; expired token reported
       plainly (FR-044, FR-208, NFR-017)
-- [ ] Removed-project detection without deletion (FR-045)
-- [ ] Projects with no printable files counted on every sync (FR-046)
+- [x] Removed-project detection without deletion (FR-045)
+- [x] Projects with no printable files counted on every sync (FR-046)
 
 ### Downloads and pages
 
 - [ ] Signed, short-lived download URLs; project archive (FR-167 –
       FR-171, FR-175)
-- [ ] Catalog grid: cover, categories, capability filter, tag filter,
+- [x] Catalog grid: cover, categories, capability filter, tag filter,
       search (FR-030, FR-031, FR-078)
-- [ ] Project detail: README, facts, files grouped by kind, gallery
+- [x] Project detail: README, facts, files grouped by kind, gallery
       (FR-083, FR-198)
 - [ ] Upload UI with progress; sync status panel with the last error in
       plain language (NFR-015)

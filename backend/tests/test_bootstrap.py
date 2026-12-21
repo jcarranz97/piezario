@@ -4,7 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.audit_log.models import ActionChannel, AuditLog
 from app.bootstrap import InsecureConfigurationError, check_secrets, ensure_admin
-from app.config import INSECURE_ADMIN_PASSWORD, INSECURE_SECRET_KEY, Settings
+from app.config import (
+    INSECURE_ADMIN_PASSWORD,
+    INSECURE_SECRET_KEY,
+    INSECURE_SOURCE_TOKEN_KEY,
+    Settings,
+)
 from app.users.models import User, UserRole
 from app.users.security import verify_password
 
@@ -13,6 +18,7 @@ def make_settings(**overrides) -> Settings:
     values = {
         "DEBUG": False,
         "SECRET_KEY": "a-real-secret",
+        "SOURCE_TOKEN_KEY": "a-real-token-key",
         "DEFAULT_ADMIN_PASSWORD": "a-real-password",
         "DEFAULT_ADMIN_USERNAME": "admin",
         "DEFAULT_ADMIN_EMAIL": "admin@example.test",
@@ -29,6 +35,11 @@ def test_placeholder_secret_refused_outside_debug():
 def test_placeholder_admin_password_refused_outside_debug():
     with pytest.raises(InsecureConfigurationError, match="DEFAULT_ADMIN_PASSWORD"):
         check_secrets(make_settings(DEFAULT_ADMIN_PASSWORD=INSECURE_ADMIN_PASSWORD))
+
+
+def test_placeholder_source_token_key_refused_outside_debug():
+    with pytest.raises(InsecureConfigurationError, match="SOURCE_TOKEN_KEY"):
+        check_secrets(make_settings(SOURCE_TOKEN_KEY=INSECURE_SOURCE_TOKEN_KEY))
 
 
 def test_placeholders_allowed_in_debug():
