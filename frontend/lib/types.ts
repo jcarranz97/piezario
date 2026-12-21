@@ -589,6 +589,10 @@ export type CustomizerRun = {
   status: "queued" | "running" | "done" | "failed";
   cache_hit: boolean;
   position: number | null;
+  /** While it runs: preparing, starting, generating or saving. */
+  stage: string | null;
+  /** How long this project's runs usually take. */
+  expected_seconds: number | null;
   params: Record<string, unknown>;
   argv: string[];
   runtime: string;

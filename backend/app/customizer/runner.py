@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -58,10 +59,19 @@ class Outcome:
     timed_out: bool = False
 
 
+# Called while a run goes: its stage ("starting", "generating") and the
+# output so far. Lets the page show what the script is doing.
+Progress = Callable[[str, str], None]
+
+
+def _quiet(_stage: str, _log: str) -> None:
+    return None
+
+
 class Runner(Protocol):
     """Runs one command against an assembled run directory."""
 
-    def run(self, root: Path, command: Command) -> Outcome:
+    def run(self, root: Path, command: Command, progress: Progress = _quiet) -> Outcome:
         """Run and wait; ``root`` is ``MEDIA_ROOT/runs/<id>``."""
         ...
 
@@ -78,8 +88,14 @@ def _tail(text: str) -> str:
 class ProcessRunner:
     """A subprocess of the worker. No isolation: tests and compose only."""
 
-    def run(self, root: Path, command: Command) -> Outcome:
+    def run(
+        self,
+        root: Path,
+        command: Command,
+        progress: Progress = _quiet,
+    ) -> Outcome:
         """Run under the worker's Python with the run's time limit."""
+        progress("generating", "")
         argv = [sys.executable]
         argv += (
             [str(DESCRIBE_LOCAL), command.script]
@@ -211,22 +227,35 @@ class KubernetesRunner:
             },
         }
 
-    def _log(self, job: str) -> str:
+    def _pod(self, job: str) -> tuple[str | None, str]:
+        """The Job's pod name and phase, if it has one yet."""
         pods = self.client.get(
             f"/api/v1/namespaces/{self.namespace}/pods",
             params={"labelSelector": f"job-name={job}"},
         ).json()
         items = pods.get("items") or []
         if not items:
+            return None, "Pending"
+        return items[0]["metadata"]["name"], items[0].get("status", {}).get(
+            "phase", "Pending"
+        )
+
+    def _log(self, job: str, pod: str | None = None) -> str:
+        pod = pod or self._pod(job)[0]
+        if pod is None:
             return ""
-        pod = items[0]["metadata"]["name"]
         r = self.client.get(
             f"/api/v1/namespaces/{self.namespace}/pods/{pod}/log",
-            params={"limitBytes": LOG_TAIL},
+            params={"tailLines": 200},
         )
-        return r.text if r.status_code == httpx.codes.OK else ""
+        return r.text[-LOG_TAIL:] if r.status_code == httpx.codes.OK else ""
 
-    def run(self, root: Path, command: Command) -> Outcome:  # noqa: ARG002 — mounted by claim
+    def run(
+        self,
+        root: Path,  # noqa: ARG002 — mounted from the claim, not passed
+        command: Command,
+        progress: Progress = _quiet,
+    ) -> Outcome:
         """Create the Job, wait for it, read its log, delete it."""
         base = f"/apis/batch/v1/namespaces/{self.namespace}/jobs"
         created = self.client.post(base, json=self._job(command))
@@ -248,6 +277,11 @@ class KubernetesRunner:
                     return Outcome(1, self._log(name), timed_out=timed_out)
                 if time.monotonic() > deadline:
                     return Outcome(None, self._log(name), timed_out=True)
+                pod, phase = self._pod(name)
+                if phase == "Running":
+                    progress("generating", self._log(name, pod))
+                else:
+                    progress("starting", "")
                 time.sleep(self.POLL_SECONDS)
         finally:
             self.client.delete(

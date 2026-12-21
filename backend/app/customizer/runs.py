@@ -148,6 +148,29 @@ def _position(db: Session, run: CustomizerRun) -> int | None:
     )
 
 
+ACTIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
+RECENT = 10
+
+
+def _expected(db: Session, run: CustomizerRun) -> float | None:
+    """The median of the project's recent successful runs, in seconds."""
+    spans = db.execute(
+        select(CustomizerRun.started_at, CustomizerRun.finished_at)
+        .where(
+            CustomizerRun.project_id == run.project_id,
+            CustomizerRun.status == JobStatus.DONE,
+            CustomizerRun.started_at.is_not(None),
+            CustomizerRun.finished_at.is_not(None),
+        )
+        .order_by(CustomizerRun.finished_at.desc())
+        .limit(RECENT)
+    ).all()
+    seconds = sorted(
+        (end - start).total_seconds() for start, end in spans if start and end
+    )
+    return seconds[len(seconds) // 2] if seconds else None
+
+
 def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
     files = (
         []
@@ -165,6 +188,8 @@ def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
         status=run.status.value,
         cache_hit=cache_hit,
         position=_position(db, run),
+        stage=run.stage,
+        expected_seconds=_expected(db, run) if run.status in ACTIVE else None,
         params=run.params,
         argv=run.argv,
         runtime=run.runtime,
@@ -294,6 +319,7 @@ def _collect(
 
 def _fail(run: CustomizerRun, error: str, log: str | None = None) -> None:
     run.status = JobStatus.FAILED
+    run.stage = None
     run.error = error[:2000]
     run.log_tail = log
     run.finished_at = utcnow()
@@ -311,6 +337,7 @@ def execute(db: Session, run_id: uuid.UUID) -> None:
         return
     project = db.get(Project, run.project_id)
     run.status = JobStatus.RUNNING
+    run.stage = "preparing"
     run.started_at = utcnow()
     db.commit()
     if project is None or not project.active:
@@ -335,6 +362,14 @@ def execute(db: Session, run_id: uuid.UUID) -> None:
     ]
     placed += inputs + argv.placed
     root = rundir.assemble(run.id, placed)
+
+    def progress(stage: str, log: str) -> None:
+        # Written as it changes, so a poll sees the script's own output.
+        if stage != run.stage or (log and log != run.log_tail):
+            run.stage = stage
+            run.log_tail = log or run.log_tail
+            db.commit()
+
     try:
         outcome = get_runner().run(
             root,
@@ -345,7 +380,10 @@ def execute(db: Session, run_id: uuid.UUID) -> None:
                 script=introspect.script_of(project) or "",
                 args=run.argv,
             ),
+            progress,
         )
+        run.stage = "saving"
+        db.commit()
         if outcome.timed_out:
             limit = settings.CUSTOMIZER_TIMEOUT_SECONDS
             _fail(run, f"The generator ran longer than {limit} s.", outcome.log)
@@ -401,6 +439,7 @@ def _store(  # noqa: PLR0913 — the run's parts
             )
         )
     run.status = JobStatus.DONE
+    run.stage = None
     run.log_tail = log
     run.finished_at = utcnow()
 

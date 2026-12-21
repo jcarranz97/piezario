@@ -113,6 +113,10 @@ class RunOut(BaseModel):
     status: str
     cache_hit: bool = False
     position: int | None = None
+    # preparing → starting → generating → saving, while it runs.
+    stage: str | None = None
+    # How long this project's runs usually take, for a progress bar.
+    expected_seconds: float | None = None
     params: dict[str, Any]
     argv: list[str]
     runtime: str

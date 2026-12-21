@@ -254,14 +254,24 @@ def test_a_run_generates_caches_and_downloads(client, db, gh_catalog, maker):
     assert again.json()["cache_hit"]
     assert again.json()["id"] == run["id"]
 
+    # A new run is measured against this project's earlier ones.
+    other = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": {**params, "name_text": "Ana"}},
+    ).json()
+    assert other["stage"] is None
+    assert other["expected_seconds"] is not None
+    runs.execute(db, uuid.UUID(other["id"]))
+
     history = client.get(
         f"/api/v1/projects/{project.id}/customizer/runs", headers=headers
     ).json()
-    assert [r["id"] for r in history] == [run["id"]]
+    assert [r["id"] for r in history] == [other["id"], run["id"]]
 
     # Thirty days without a download: the files go, the run stays.
     later = dt.datetime.now(dt.UTC) + dt.timedelta(days=31)
-    assert runs.expire(db, later) == 1
+    assert runs.expire(db, later) == 2
     gone = client.get(f"/api/v1/customizer-runs/{run['id']}", headers=headers).json()
     assert gone["expired"]
     assert gone["files"] == []

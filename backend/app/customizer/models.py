@@ -61,6 +61,8 @@ class CustomizerRun(Base):
         pg_enum(JobStatus, "run_status"), nullable=False, default=JobStatus.QUEUED
     )
     error: Mapped[str | None] = mapped_column(Text)
+    # While running: preparing, starting, generating or saving.
+    stage: Mapped[str | None] = mapped_column(String(20))
     log_tail: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
