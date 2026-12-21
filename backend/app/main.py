@@ -6,11 +6,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.auth.router import router as auth_router
 from app.bootstrap import check_secrets, ensure_admin
+from app.catalogs.router import router as catalogs_router
 from app.config import settings
 from app.database import SessionLocal
 from app.exceptions import register_exception_handlers
 from app.system.router import router as system_router
+from app.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
 
@@ -36,6 +39,9 @@ def create_app(*, run_lifespan: bool = True) -> FastAPI:
     )
     register_exception_handlers(app)
     app.include_router(system_router, prefix=API_PREFIX)
+    app.include_router(auth_router, prefix=API_PREFIX)
+    app.include_router(users_router, prefix=API_PREFIX)
+    app.include_router(catalogs_router, prefix=API_PREFIX)
     return app
 
 

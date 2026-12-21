@@ -47,8 +47,9 @@ class AuditLog(Base):
         ),
         nullable=False,
     )
-    # Becomes a foreign key to catalogs once that table exists (Phase 1).
-    catalog_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    catalog_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("catalogs.id")
+    )
     action: Mapped[str] = mapped_column(String(80), nullable=False)
     target_type: Mapped[str] = mapped_column(String(60), nullable=False)
     target_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)

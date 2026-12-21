@@ -7,6 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 # Import every models module so autogenerate sees all tables.
 from app.audit_log import models as _audit_log_models  # noqa: F401
+from app.catalogs import models as _catalogs_models  # noqa: F401
 from app.config import settings
 from app.database import Base
 from app.users import models as _users_models  # noqa: F401
