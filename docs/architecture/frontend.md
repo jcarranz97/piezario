@@ -75,7 +75,8 @@ frontend/
 │       ├── fonts/  icons/
 │       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
 │       ├── sync/                       # source, sync status, sync review
-│       └── settings/                   # members, import controls
+│       ├── members/                    # owners manage, editors read
+│       └── settings/                   # name, import controls, delete
 ├── actions/                # auth, users, tokens, catalogs, sources, projects,
 │                           # uploads, inventory, cost, customizer
 ├── lib/                    # api.ts + one *.api.ts per domain + pure helpers

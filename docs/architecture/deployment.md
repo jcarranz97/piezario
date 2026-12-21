@@ -86,9 +86,10 @@ flowchart TB
 | `mcp.piezario.dev.lan` | MCP server | An MCP client on a laptop; the bot uses the in-cluster Service |
 
 Names resolve through the network's local DNS, one record per host.
-TLS is optional on the
-LAN; when it is off, the session cookie is set without `Secure`, the
-same switch colony's chart exposes as `cookieSecure`.
+TLS is optional on the LAN; while it is off, `frontend.cookieSecure`
+stays `false` so the session cookie is set without `Secure`, or no
+browser would send it back. `frontend.displayTimeZone` sets the zone
+every date is shown in.
 
 ### Storage
 

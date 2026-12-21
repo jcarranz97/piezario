@@ -81,22 +81,22 @@ ships to the cluster as it lands.
 
 ### Backend
 
-- [ ] `POST /auth/login`, `GET /auth/me`, `PUT /auth/me/password` — JWT
+- [x] `POST /auth/login`, `GET /auth/me`, `PUT /auth/me/password` — JWT
       in an httpOnly cookie, Argon2ID (FR-002 – FR-006)
 - [x] Default admin bootstrap from env (FR-009)
-- [ ] Admin: create users, reset passwords, deactivate, change roles;
+- [x] Admin: create users, reset passwords, deactivate, change roles;
       last-admin guard (FR-010, FR-013 – FR-015, FR-282, FR-283)
-- [ ] Catalog CRUD and membership — owner / editor (FR-021 – FR-028)
-- [ ] The single membership gate every read and write goes through
+- [x] Catalog CRUD and membership — owner / editor (FR-021 – FR-028)
+- [x] The single membership gate every read and write goes through
       (FR-016, FR-170)
-- [ ] Audit log (FR-186) — table and writer exist since Phase 0; every
-      Phase 1 mutation records to it
+- [x] Audit log (FR-186) — every Phase 1 mutation records to it, and
+      members see their catalog's recent activity
 
 ### Frontend
 
-- [ ] `/login`, `/logout`, `/settings/account`
-- [ ] Catalog list and `/{catalog}` shell, empty state; members page
-- [ ] Admin users page
+- [x] `/login`, `/logout`, `/settings/account`
+- [x] Catalog list and `/{catalog}` shell, empty state; members page
+- [x] Admin users page
 - [x] ES/EN dictionaries wired from the start (FR-201, NFR-020)
 
 ### Deploy
