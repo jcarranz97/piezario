@@ -252,12 +252,14 @@ neither.
 - **FR-043**: Imported text — README, frontmatter, scripts — must be
   read-only in the web UI for a GitHub-backed catalog. Editing it is done
   in the repository; the UI must say so rather than silently discarding
-  the edit on next sync.
+  the edit on next sync. The one exception is a **server-only project**
+  (FR-293), whose text has no repository to come from.
 - **FR-044**: A sync that fails must leave the previously imported state
   intact and show the error to the catalog's members.
 - **FR-045**: A sync must detect a project whose folder disappeared and
   mark it removed rather than deleting its row, so its uploaded files
-  and every kit reference survive.
+  and every kit reference survive. A server-only project (FR-293) was
+  never in the repository and must never be marked removed by a sync.
 - **FR-220**: A sync must **detect a moved or renamed project** rather
   than reporting it as a removal plus an unrelated creation. Matching is
   by the set of file content hashes, with path similarity as a
@@ -297,6 +299,28 @@ neither.
   catalog must remain intact.
 - **FR-213**: A public repository must remain usable with **no token at
   all** — an anonymous clone.
+
+#### Server-only projects in a GitHub-backed catalog
+
+A project sometimes arrives as nothing but a `.3mf` or a `.zip`, with no
+folder in the repository yet. Waiting for a commit before it can be
+shared is the wrong order of work.
+
+- **FR-293**: A member must be able to create a project in a
+  GitHub-backed catalog that exists only on the server, and edit its
+  README and every frontmatter field (§3.5), add images and files, and
+  rename, move or delete it, as in a hosted catalog (FR-055). Its page
+  must say plainly that it lives only on the server and is not in the
+  repository.
+- **FR-294**: A member must be able to download a server-only project as
+  a folder — its README with frontmatter, and its files at their paths —
+  ready to commit to the repository at the project's path.
+- **FR-295**: When a sync finds a repository folder at the path of a
+  server-only project, it must **adopt** that project rather than create
+  a second one: same row, same URL, uploads and kit references kept. From
+  then on the repository owns its text (FR-043), and the sync must report
+  the adoption, including whether the README the repository brought
+  differs from the one on the server.
 
 #### Hosted catalogs
 
