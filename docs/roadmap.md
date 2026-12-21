@@ -30,9 +30,9 @@ flowchart LR
     classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
     classDef core fill:#166534,stroke:#14532d,color:#fff
-    class P0 done
-    class P1 now
-    class P2,P3,P4 core
+    class P0,P1 done
+    class P2 now
+    class P3,P4 core
 ```
 
 Phases 3 and 4 depend only on Phase 2 and can run in either order. The
@@ -76,7 +76,7 @@ Goal: agree on the design before writing code.
 - [x] Helm chart and the development deployment at
       `piezario-dev.dev.lan` (`scripts/deploy.sh dev`)
 
-## Phase 1: Accounts, Catalogs & Deploy 🚧
+## Phase 1: Accounts, Catalogs & Deploy ✅
 
 Goal: members can log in at `piezario-dev.dev.lan`, create a catalog
 and see each other in it. Deploying this early means every later phase
@@ -111,7 +111,7 @@ ships to the cluster as it lands.
 - [x] Images pushed to Harbor by `scripts/deploy.sh`
 - [x] Secrets created out of band; refuse default secrets (NFR-013)
 
-## Phase 2: Catalog Import 📅
+## Phase 2: Catalog Import 🚧
 
 Goal: point the platform at the catalog repository, upload the printable
 files, and browse and download them.
