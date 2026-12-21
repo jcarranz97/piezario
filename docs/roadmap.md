@@ -186,15 +186,16 @@ files, and browse and download them.
 
 ### Server-only projects
 
-- [ ] Create a project in a GitHub-backed catalog that lives only on the
+- [x] Create a project in a GitHub-backed catalog that lives only on the
       server; edit its README and frontmatter, add images, rename, move,
       delete (FR-293, FR-055)
-- [ ] Download it as a folder to commit (FR-294)
-- [ ] A sync adopts it when its folder appears in the repository, keeping
+- [x] Download it as a folder to commit (FR-294)
+- [x] A sync adopts it when its folder appears in the repository, keeping
       its URL and uploads, and reports a README that differs (FR-295)
-- [ ] Never marked removed by a sync (FR-045)
-- [ ] The same editing for hosted catalogs, and a `.zip` uploaded to a
-      hosted catalog walked into new projects (FR-053, FR-055)
+- [x] Never marked removed by a sync (FR-045)
+- [x] The same editing for hosted catalogs (FR-055)
+- [ ] A `.zip` uploaded to a hosted catalog walked into new projects
+      (FR-053)
 
 ## Phase 3: Inventory & Cost Model 📅
 

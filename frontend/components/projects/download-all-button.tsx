@@ -8,7 +8,15 @@ import { useI18n } from "@/i18n/provider";
 import { formatBytes } from "@/lib/urls";
 
 /** Ask for a signed archive link, then let the browser follow it (FR-171). */
-export function DownloadAllButton({ projectId, totalBytes }: { projectId: string; totalBytes: number }) {
+export function DownloadAllButton({
+  projectId,
+  totalBytes,
+  label,
+}: {
+  projectId: string;
+  totalBytes: number;
+  label?: string;
+}) {
   const { dict } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +44,7 @@ export function DownloadAllButton({ projectId, totalBytes }: { projectId: string
     <div className="flex flex-col gap-1">
       <Button size="sm" variant="secondary" isPending={busy} onPress={download} className="self-start">
         <LuDownload className="size-4" aria-hidden />
-        {dict.project.downloadAll} · {formatBytes(totalBytes)}
+        {label ?? dict.project.downloadAll} · {formatBytes(totalBytes)}
       </Button>
       {error && <p className="text-xs text-danger">{error}</p>}
     </div>

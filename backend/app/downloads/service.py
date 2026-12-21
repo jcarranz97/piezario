@@ -99,7 +99,13 @@ def _archive(db: Session, project: Project) -> Archive:
         raise ArchiveTooLargeError(
             settings.MAX_ARCHIVE_DOWNLOAD_BYTES, settings.MAX_ARCHIVE_DOWNLOAD_FILES
         )
-    folder = _archive_name(project).removesuffix(".zip")
+    # A server-only project downloads as the folder to commit (FR-294):
+    # its whole path, so unpacking it in models/ puts it in place.
+    folder = (
+        project.path
+        if project.server_only
+        else _archive_name(project).removesuffix(".zip")
+    )
     return Archive(
         filename=_archive_name(project),
         entries=[

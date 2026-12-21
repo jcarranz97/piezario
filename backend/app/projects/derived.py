@@ -12,8 +12,49 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.imports.derive import pick_cover_path
+from app.imports.frontmatter import Frontmatter
 from app.imports.kinds import capabilities_for
+from app.models import utcnow
 from app.projects.models import FileOrigin, Project, ProjectFile
+
+
+def apply_readme(  # noqa: PLR0913 — every argument is a distinct derived fact
+    row: Project,
+    *,
+    title: str,
+    description: str | None,
+    body: str,
+    has_readme: bool,
+    meta: Frontmatter,
+    warnings: list[str],
+) -> None:
+    """Set every README-derived column. The sync and the editor both use it."""
+    row.title = title[:300]
+    row.description = description
+    row.body = body
+    row.has_readme = has_readme
+    row.tags = meta.tags
+    row.status = meta.status[:60] if meta.status else None
+    row.declared_date = meta.date
+    row.materials = meta.materials
+    row.printers = meta.printers
+    row.profiles = meta.profiles
+    row.source_url = meta.source[:500] if meta.source else None
+    row.license = meta.license[:120] if meta.license else None
+    row.failure_risk = meta.failure_risk
+    row.labor_minutes = meta.labor_minutes
+    row.labor_basis = meta.labor_basis
+    row.shipping_cost = meta.shipping_cost
+    row.markup_percent = meta.markup_percent
+    row.discount_percent = meta.discount_percent
+    row.yield_units = meta.yield_units
+    row.preferred_filament_key = (
+        meta.cost_filament[:120] if meta.cost_filament else None
+    )
+    row.customize = meta.customize
+    row.extra_frontmatter = meta.extra
+    row.import_warnings = warnings
+    row.content_updated_at = utcnow()
 
 
 def is_kit(project: Project) -> bool:

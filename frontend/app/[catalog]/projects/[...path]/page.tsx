@@ -1,7 +1,8 @@
 import { Alert, Card, Chip } from "@heroui/react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { LuArrowLeft } from "react-icons/lu";
+import { buttonVariants } from "@heroui/styles";
+import { LuArrowLeft, LuPencil } from "react-icons/lu";
 
 import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
@@ -78,7 +79,15 @@ export default async function ProjectPage({
             </span>
           ))}
         </nav>
-        <h2 className="text-xl font-semibold">{project.title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">{project.title}</h2>
+          {project.editable && (
+            <Link href={`/${catalog.slug}/edit/${project.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <LuPencil className="size-4" aria-hidden />
+              {t.edit}
+            </Link>
+          )}
+        </div>
         {project.description && <p className="max-w-3xl text-muted">{project.description}</p>}
         <div className="flex flex-wrap gap-1">
           {project.capabilities.map((c) => (
@@ -95,6 +104,16 @@ export default async function ProjectPage({
           ))}
         </div>
       </div>
+
+      {project.server_only && (
+        <Alert status="accent">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{t.serverOnlyTitle}</Alert.Title>
+            <Alert.Description>{t.serverOnlyBody.replace("{path}", project.path)}</Alert.Description>
+          </Alert.Content>
+        </Alert>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -165,8 +184,9 @@ export default async function ProjectPage({
             </Card.Header>
             <Card.Content>
               <div className="flex flex-col gap-4">
-                {project.files.length > 1 && (
+                {(project.files.length > 1 || project.server_only) && (
                   <DownloadAllButton
+                    label={project.server_only ? t.downloadFolder : undefined}
                     projectId={project.id}
                     totalBytes={project.files.reduce((sum, f) => sum + f.size_bytes, 0)}
                   />
@@ -180,7 +200,7 @@ export default async function ProjectPage({
               <Card.Title>{t.upload.title}</Card.Title>
             </Card.Header>
             <Card.Content>
-              <UploadPanel projectId={project.id} github={catalog.source_type === "github"} />
+              <UploadPanel projectId={project.id} github={catalog.source_type === "github" && !project.server_only} />
             </Card.Content>
           </Card>
           {project.import_warnings.length > 0 && (

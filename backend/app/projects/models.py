@@ -67,6 +67,12 @@ class Project(BaseModel):
     description: Mapped[str | None] = mapped_column(Text)
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
     has_readme: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Created on the server in a GitHub-backed catalog, with no folder in
+    # the repository yet (FR-293). A sync never removes it, and adopts it
+    # when that folder appears (FR-295).
+    server_only: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
     capabilities: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=list

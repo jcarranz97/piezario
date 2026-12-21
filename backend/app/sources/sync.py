@@ -35,7 +35,7 @@ from app.imports.derive import ImportedProject, derive
 from app.imports.kinds import FileKind
 from app.imports.walker import walk
 from app.models import utcnow
-from app.projects.derived import refresh_from_files
+from app.projects.derived import apply_readme, refresh_from_files
 from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHistory
 from app.sources import crypto, git
 from app.sources.exceptions import SourceError, SourceTokenInvalidError
@@ -61,6 +61,7 @@ STAT_FOR = {
     SyncChangeKind.MOVED: "projects_moved",
     SyncChangeKind.SUSPECTED_MOVE: "projects_suspected_moved",
     SyncChangeKind.REMOVED: "projects_removed",
+    SyncChangeKind.ADOPTED: "projects_adopted",
 }
 
 
@@ -119,6 +120,7 @@ class Outcome:
                 "projects_moved",
                 "projects_suspected_moved",
                 "projects_removed",
+                "projects_adopted",
                 "projects_unchanged",
                 "files_imported",
             ),
@@ -187,35 +189,18 @@ def stage(catalog: Catalog, root: Path, outcome: Outcome) -> list[Staged]:
 
 
 def _apply_fields(row: Project, staged: Staged) -> None:
-    p, meta = staged.project, staged.project.meta
-    row.title = p.title[:300]
-    row.description = p.description
-    row.body = p.body
-    row.has_readme = p.has_readme
-    row.tags = meta.tags
-    row.capabilities = p.capabilities
-    row.status = meta.status[:60] if meta.status else None
-    row.declared_date = meta.date
-    row.materials = meta.materials
-    row.printers = meta.printers
-    row.profiles = meta.profiles
-    row.source_url = meta.source[:500] if meta.source else None
-    row.license = meta.license[:120] if meta.license else None
-    row.failure_risk = meta.failure_risk
-    row.labor_minutes = meta.labor_minutes
-    row.labor_basis = meta.labor_basis
-    row.shipping_cost = meta.shipping_cost
-    row.markup_percent = meta.markup_percent
-    row.discount_percent = meta.discount_percent
-    row.yield_units = meta.yield_units
-    row.preferred_filament_key = (
-        meta.cost_filament[:120] if meta.cost_filament else None
+    p = staged.project
+    apply_readme(
+        row,
+        title=p.title,
+        description=p.description,
+        body=p.body,
+        has_readme=p.has_readme,
+        meta=p.meta,
+        warnings=p.warnings,
     )
-    row.customize = meta.customize
-    row.extra_frontmatter = meta.extra
-    row.import_warnings = p.warnings
+    row.capabilities = p.capabilities
     row.tree_hash = staged.tree_hash
-    row.content_updated_at = utcnow()
 
 
 def _sync_files(db: Session, row: Project, staged: Staged, outcome: Outcome) -> None:
@@ -284,6 +269,47 @@ def _sync_files(db: Session, row: Project, staged: Staged, outcome: Outcome) -> 
         else None
     )
     refresh_from_files(db, row)
+
+
+def _adopt(db: Session, row: Project, staged: Staged, outcome: Outcome) -> None:
+    """The repository now has a server-only project's folder (FR-295).
+
+    The project keeps its id, URL, uploads and kit references; from here
+    on git owns its text. The README written on the server steps aside
+    for the repository's — reported when the two differ, because the
+    server's may hold edits nobody committed.
+    """
+    server_readme = db.scalar(
+        select(ProjectFile).where(
+            ProjectFile.project_id == row.id,
+            ProjectFile.active,
+            ProjectFile.rel_path == "README.md",
+            ProjectFile.origin == FileOrigin.UPLOAD,
+        )
+    )
+    repo_readme = next(
+        (f for f in staged.files if f.rel_path == "README.md" and not f.is_output), None
+    )
+    if server_readme is not None and repo_readme is not None:
+        if server_readme.content_hash != repo_readme.sha256:
+            outcome.warn(
+                "ADOPTED_README_DIFFERS",
+                f"{row.path}: the repository's README replaced the one edited "
+                "on the server, and they differ.",
+                path=row.path,
+            )
+        server_readme.active = False
+        db.flush()
+    elif server_readme is not None:
+        outcome.warn(
+            "ADOPTED_WITHOUT_README",
+            f"{row.path} reached the repository without its README; commit "
+            "the README.md from the project's folder download.",
+            path=row.path,
+        )
+    row.server_only = False
+    _apply_fields(row, staged)
+    _sync_files(db, row, staged, outcome)
 
 
 def _repo_hashes(db: Session, project_id: uuid.UUID) -> set[str]:
@@ -372,8 +398,12 @@ def apply(  # noqa: C901, PLR0915
         )
         outcome.stats[STAT_FOR[kind]] += 1
 
+    # A server-only project is not in the repository by definition: never
+    # gone, never a move candidate (FR-045, FR-293).
     gone = {
-        p.id: p for path, p in live.items() if path not in by_path and p.id not in held
+        p.id: p
+        for path, p in live.items()
+        if path not in by_path and p.id not in held and not p.server_only
     }
     appeared = {path: s for path, s in by_path.items() if path not in live}
     confident, suspected = _match_moves(
@@ -394,6 +424,10 @@ def apply(  # noqa: C901, PLR0915
     db.flush()
 
     for path, s in sorted(by_path.items()):
+        if path in live and live[path].server_only:
+            _adopt(db, live[path], s, outcome)
+            record(SyncChangeKind.ADOPTED, project_id=live[path].id, new_path=path)
+            continue
         if path in live:
             row = live[path]
             changed = row.tree_hash != s.tree_hash
