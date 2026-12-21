@@ -73,6 +73,14 @@ class MemberOut(BaseModel):
     since: datetime
 
 
+class MemberCandidate(BaseModel):
+    """Someone an owner could add. No email: owners need only the name."""
+
+    user_id: uuid.UUID
+    username: str
+    display_name: str | None
+
+
 class MemberAdd(BaseModel):
     """FR-027: add an existing user by username."""
 

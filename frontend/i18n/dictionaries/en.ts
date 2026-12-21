@@ -87,6 +87,7 @@ const en = {
     subheading:
       "Everyone here sees the same projects, prices and inventory. Owners also manage members and can delete the catalog.",
     add: "Add member",
+    noMatches: "No one matches. Admins create accounts on the Users page.",
     username: "Username",
     role: "Role",
     since: "Member since",

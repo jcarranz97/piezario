@@ -173,6 +173,7 @@ name), `422 HANDLE_RESERVED`
 | `PATCH`  | `/catalogs/{id}` | Name, description, exclude/output dirs. **Member.** |
 | `DELETE` | `/catalogs/{id}` | Soft delete (FR-033). **Owner.** |
 | `GET`    | `/catalogs/{id}/members` | **Member.** |
+| `GET`    | `/catalogs/{id}/member-candidates?q=` | Up to 8 active non-members matching `q`: username by prefix, display name anywhere, case-insensitive. Returns `user_id`, `username`, `display_name` — no email. Feeds the add-member field. **Owner.** |
 | `POST`   | `/catalogs/{id}/members` | `{ "username", "role": "editor" }` (FR-027). **Owner.** `404 USER_NOT_FOUND` for an unknown or deactivated user, `409 ALREADY_MEMBER`. |
 | `PATCH`  | `/catalogs/{id}/members/{user_id}` | Change role. **Owner.** |
 | `DELETE` | `/catalogs/{id}/members/{user_id}` | Remove. **Owner.** Refused for the last owner (FR-028). |

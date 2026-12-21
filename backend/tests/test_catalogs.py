@@ -190,3 +190,42 @@ def test_audit_feed(client, make_user, owner, catalog):
     assert [e["action"] for e in entries] == ["MEMBER_ADDED", "CATALOG_CREATED"]
     assert entries[0]["actor"] == "ana"
     assert entries[0]["channel"] == "web"
+
+
+def test_member_candidates(client, make_user, owner, catalog, db):
+    make_user("bea")
+    make_user("beto")
+    make_user("bernal", active=False)
+    zoe = make_user("zoe")
+    zoe.display_name = "Zoe Beltrán"
+    make_user("b_x")
+    db.flush()
+    add(client, owner, catalog, "beto")
+    url = f"{URL}/{catalog['id']}/member-candidates"
+
+    names = [
+        c["username"]
+        for c in client.get(url, headers=auth(owner), params={"q": "BE"}).json()
+    ]
+    # Prefix matches first; zoe by display name; beto is a member; bernal is off.
+    assert names == ["bea", "zoe"]
+    assert (
+        "email"
+        not in client.get(url, headers=auth(owner), params={"q": "bea"}).json()[0]
+    )
+    # "_" is literal, not a LIKE wildcard.
+    assert [
+        c["username"]
+        for c in client.get(url, headers=auth(owner), params={"q": "b_"}).json()
+    ] == ["b_x"]
+    assert client.get(url, headers=auth(owner), params={"q": " "}).json() == []
+
+
+def test_member_candidates_owner_only(client, make_user, owner, catalog):
+    bea = make_user("bea")
+    stranger = make_user("eve")
+    add(client, owner, catalog, "bea")
+    url = f"{URL}/{catalog['id']}/member-candidates"
+    editor = client.get(url, headers=auth(bea), params={"q": "e"})
+    assert editor.json()["error"]["code"] == "NOT_CATALOG_OWNER"
+    assert client.get(url, headers=auth(stranger), params={"q": "e"}).status_code == 404

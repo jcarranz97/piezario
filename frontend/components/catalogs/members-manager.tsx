@@ -2,20 +2,21 @@
 
 import {
   Button,
+  ComboBox,
   Input,
   Label,
   ListBox,
   Select,
   Table,
-  TextField,
 } from "@heroui/react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { LuUserPlus } from "react-icons/lu";
 
 import {
   addMemberAction,
   changeMemberRoleAction,
   removeMemberAction,
+  searchMemberCandidatesAction,
 } from "@/actions/catalogs.action";
 import { RoleChip } from "@/components/catalogs/role-chip";
 import { FormAlert } from "@/components/ui/form-alert";
@@ -23,7 +24,7 @@ import { fill } from "@/i18n/format";
 import { useI18n } from "@/i18n/provider";
 import { useFormAction } from "@/lib/use-form-action";
 import { displayName, formatDate } from "@/lib/format";
-import type { Catalog, Member, MemberRole } from "@/lib/types";
+import type { Catalog, Member, MemberCandidate, MemberRole } from "@/lib/types";
 
 function RoleSelect({
   value,
@@ -66,35 +67,118 @@ function RoleSelect({
   );
 }
 
+/** Username field that suggests matching users as the owner types. */
+function UserPicker({
+  catalogId,
+  value,
+  onChange,
+  label,
+}: {
+  catalogId: string;
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+}) {
+  const { dict } = useI18n();
+  const [options, setOptions] = useState<MemberCandidate[]>([]);
+  // The query the current options answer; "no matches" only once it is.
+  const [answered, setAnswered] = useState("");
+
+  useEffect(() => {
+    const query = value.trim();
+    if (!query) {
+      setOptions([]);
+      return;
+    }
+    // Wait for a pause in typing; drop answers to queries since replaced.
+    let current = true;
+    const timer = setTimeout(async () => {
+      const found = await searchMemberCandidatesAction(catalogId, query);
+      if (current) {
+        setOptions(found);
+        setAnswered(query);
+      }
+    }, 200);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [catalogId, value]);
+
+  return (
+    <ComboBox
+      allowsCustomValue
+      // Results arrive after the keystroke that opens the list; without
+      // this it would refuse to open while still empty, and stay shut.
+      allowsEmptyCollection
+      isRequired
+      menuTrigger="input"
+      inputValue={value}
+      onInputChange={onChange}
+      onSelectionChange={(key) => {
+        if (key !== null) onChange(String(key));
+      }}
+      items={options}
+      className="min-w-56 flex-1"
+    >
+      <Label>{label}</Label>
+      <ComboBox.InputGroup>
+        <Input autoComplete="off" />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover>
+        <ListBox
+          renderEmptyState={() =>
+            answered === value.trim() ? (
+              <p className="px-3 py-2 text-sm text-muted">{dict.members.noMatches}</p>
+            ) : null
+          }
+        >
+          {(item: MemberCandidate) => (
+            <ListBox.Item id={item.username} textValue={item.username}>
+              <span className="font-medium">{item.display_name || item.username}</span>
+              {item.display_name && (
+                <span className="ml-2 text-xs text-muted">@{item.username}</span>
+              )}
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
+  );
+}
+
 function AddMemberForm({ catalog }: { catalog: Catalog }) {
   const { dict } = useI18n();
   const t = dict.members;
   const [state, action, pending] = useFormAction(addMemberAction);
   const [role, setRole] = useState<MemberRole>("editor");
-  const formRef = useRef<HTMLFormElement>(null);
+  const [username, setUsername] = useState("");
 
   useEffect(() => {
     if (state.ok) {
-      formRef.current?.reset();
+      setUsername("");
       setRole("editor");
     }
   }, [state]);
 
   return (
-    <form ref={formRef} onSubmit={action} className="flex flex-col gap-3">
+    <form onSubmit={action} className="flex flex-col gap-3">
       <input type="hidden" name="catalog_id" value={catalog.id} />
       <input type="hidden" name="slug" value={catalog.slug} />
       <input type="hidden" name="role" value={role} />
+      <input type="hidden" name="username" value={username} />
       <div className="flex flex-wrap items-end gap-3">
-        <TextField name="username" isRequired className="min-w-56 flex-1">
-          <Label>{t.username}</Label>
-          <Input autoComplete="off" />
-        </TextField>
+        <UserPicker
+          catalogId={catalog.id}
+          value={username}
+          onChange={setUsername}
+          label={t.username}
+        />
         <div className="flex flex-col gap-1">
           <Label>{t.role}</Label>
           <RoleSelect value={role} onChange={setRole} label={t.role} />
         </div>
-        <Button type="submit" isDisabled={pending}>
+        <Button type="submit" isDisabled={pending || !username.trim()}>
           <LuUserPlus className="size-4" aria-hidden />
           {t.add}
         </Button>

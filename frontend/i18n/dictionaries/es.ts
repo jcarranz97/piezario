@@ -89,6 +89,7 @@ const es: Dictionary = {
     subheading:
       "Todos aquí ven los mismos proyectos, precios e inventario. Los propietarios además administran los miembros y pueden eliminar el catálogo.",
     add: "Agregar miembro",
+    noMatches: "Nadie coincide. Los administradores crean cuentas en Usuarios.",
     username: "Usuario",
     role: "Rol",
     since: "Miembro desde",

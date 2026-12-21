@@ -8,7 +8,7 @@ import type { ActionState } from "@/lib/action-state";
 import { api } from "@/lib/api";
 import { failure } from "@/lib/errors";
 import { getSessionToken } from "@/lib/session";
-import type { Catalog, Member, MemberRole } from "@/lib/types";
+import type { Catalog, Member, MemberCandidate, MemberRole } from "@/lib/types";
 
 function lines(value: FormDataEntryValue | null): string[] {
   return String(value ?? "")
@@ -98,6 +98,22 @@ export async function addMemberAction(
   }
   revalidatePath(`/${form.get("slug")}`, "layout");
   return { ok: true, error: null, stamp: Date.now() };
+}
+
+/** Users an owner could add, for the add-member field. Never throws. */
+export async function searchMemberCandidatesAction(
+  catalogId: string,
+  query: string,
+): Promise<MemberCandidate[]> {
+  if (!query.trim()) return [];
+  try {
+    return await api<MemberCandidate[]>(
+      `/catalogs/${catalogId}/member-candidates?q=${encodeURIComponent(query)}`,
+      { token: await getSessionToken() },
+    );
+  } catch {
+    return [];
+  }
 }
 
 export async function changeMemberRoleAction(

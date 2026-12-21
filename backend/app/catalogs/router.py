@@ -12,6 +12,7 @@ from app.catalogs.schemas import (
     CatalogOut,
     CatalogUpdate,
     MemberAdd,
+    MemberCandidate,
     MemberOut,
     MemberRoleChange,
 )
@@ -64,6 +65,17 @@ def list_members(
 ) -> list[MemberOut]:
     """Member."""
     return service.list_members(db, caller, catalog_id)
+
+
+@router.get("/{catalog_id}/member-candidates", response_model=list[MemberCandidate])
+def member_candidates(
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    q: Annotated[str, Query(max_length=64)] = "",
+) -> list[MemberCandidate]:
+    """Users an owner could add, for the add-member field. Owner."""
+    return service.member_candidates(db, caller, catalog_id, q)
 
 
 @router.post(

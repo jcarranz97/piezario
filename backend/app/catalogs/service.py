@@ -20,6 +20,7 @@ from app.catalogs.schemas import (
     CatalogCreate,
     CatalogOut,
     CatalogUpdate,
+    MemberCandidate,
     MemberOut,
 )
 from app.dependencies import CallerInfo
@@ -210,6 +211,45 @@ def list_members(
         )
         for u, m in rows
         if u.active
+    ]
+
+
+CANDIDATE_LIMIT = 8
+
+
+def _like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def member_candidates(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, query: str
+) -> list[MemberCandidate]:
+    """Active users who are not members yet, matching ``query``.
+
+    Owners only, since only they can add. Usernames match by prefix,
+    display names anywhere, both case-insensitively; prefix matches first.
+    """
+    require_owner(db, catalog_id, caller.user)
+    q = _like_escape(query.strip().lower())
+    if not q:
+        return []
+    members = select(CatalogMember.user_id).where(
+        CatalogMember.catalog_id == catalog_id, CatalogMember.active
+    )
+    by_username = func.lower(User.username).like(f"{q}%", escape="\\")
+    users = db.scalars(
+        select(User)
+        .where(
+            User.active,
+            User.id.not_in(members),
+            by_username | func.lower(User.display_name).like(f"%{q}%", escape="\\"),
+        )
+        .order_by(by_username.desc(), User.username)
+        .limit(CANDIDATE_LIMIT)
+    ).all()
+    return [
+        MemberCandidate(user_id=u.id, username=u.username, display_name=u.display_name)
+        for u in users
     ]
 
 

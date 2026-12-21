@@ -56,6 +56,12 @@ export type Member = {
   since: string;
 };
 
+export type MemberCandidate = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+};
+
 export type AuditEntry = {
   id: string;
   actor: string | null;
