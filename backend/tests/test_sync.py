@@ -4,7 +4,7 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.catalogs.models import Catalog
@@ -329,3 +329,10 @@ def test_the_worker_runs_a_queued_sync(client, db, gh_catalog, repo, monkeypatch
     assert polled["status"] == "ok"
     assert polled["stats"]["projects_created"] == 3
     assert not worker.run_one(db)
+
+
+def test_worker_sees_the_migrated_schema(engine: Engine) -> None:
+    from app.jobs.worker import schema_is_current
+
+    with engine.connect() as conn:
+        assert schema_is_current(conn)

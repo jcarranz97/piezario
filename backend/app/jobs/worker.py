@@ -10,12 +10,17 @@ import signal
 import time
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 from types import FrameType
 
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.jobs import service as jobs
 from app.jobs.models import Job
 from app.sources import scheduler
@@ -55,6 +60,36 @@ def run_one(db: Session) -> bool:
     return True
 
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def schema_is_current(conn: Connection) -> bool:
+    """Whether the database is at the migration head this code expects."""
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    heads = set(ScriptDirectory.from_config(cfg).get_heads())
+    return set(MigrationContext.configure(conn).get_current_heads()) == heads
+
+
+def wait_for_schema(stopping: Callable[[], bool]) -> None:
+    """Block until the backend pod's migration has run.
+
+    The worker and the backend roll out together, and only the backend
+    migrates; without this the worker queries tables that do not exist
+    yet and crash-loops through every release that adds one.
+    """
+    while not stopping():
+        try:
+            with engine.connect() as conn:
+                if schema_is_current(conn):
+                    return
+        except Exception:
+            logger.info("database not reachable yet")
+        else:
+            logger.info("waiting for migrations")
+        time.sleep(settings.WORKER_POLL_SECONDS)
+
+
 def main() -> None:
     """Loop until SIGTERM."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -66,6 +101,9 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    wait_for_schema(lambda: stopping)
+    if stopping:
+        return
     stale = dt.timedelta(seconds=settings.SYNC_STALE_AFTER_SECONDS)
     with SessionLocal() as db:
         jobs.requeue_stale(db, stale)
