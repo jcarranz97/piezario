@@ -177,8 +177,10 @@ name), `422 HANDLE_RESERVED`
 | `POST`   | `/catalogs/{id}/members` | `{ "username", "role": "editor" }` (FR-027). **Owner.** `404 USER_NOT_FOUND` for an unknown or deactivated user, `409 ALREADY_MEMBER`. |
 | `PATCH`  | `/catalogs/{id}/members/{user_id}` | Change role. **Owner.** |
 | `DELETE` | `/catalogs/{id}/members/{user_id}` | Remove. **Owner.** Refused for the last owner (FR-028). |
-| `POST`   | `/catalogs/{id}/inventory/import` | Import `filaments:`, `supplies:`, `cost:` from a `catalog.yaml` (FR-126). **Member.** |
-| `GET`    | `/catalogs/{id}/inventory/export` | The same sections as `catalog.yaml`. **Member.** |
+| `POST`   | `/catalogs/{id}/inventory/import` | Import `filaments:`, `supplies:`, `cost:` from an uploaded `catalog.yaml` — hosted catalogs; a GitHub catalog imports on its first sync (FR-126). **Member.** |
+| `GET`    | `/catalogs/{id}/inventory/drift` | Where the repository's `catalog.yaml` and the database disagree, per item (FR-291). **Member.** |
+| `POST`   | `/catalogs/{id}/inventory/drift/{key}/take-file` | Apply the file's version of one item (FR-291). **Member.** |
+| `GET`    | `/catalogs/{id}/inventory/export` | The repository's `catalog.yaml` with the inventory sections replaced by the database's values, comments and other keys kept (FR-292). **Member.** |
 | `GET`    | `/catalogs/{id}/audit` | Recent audit entries for the catalog. **Member.** |
 
 ### 5. Catalog Sources & Sync

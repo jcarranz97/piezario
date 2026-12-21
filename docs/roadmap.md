@@ -190,8 +190,15 @@ members.
 - [ ] Filaments and colors (FR-113 – FR-115)
 - [ ] Supplies with purchase history and the quantity-weighted derived
       unit price (FR-116 – FR-125)
-- [ ] One-time import of `filaments:`, `supplies:` and `cost:` from
-      `catalog.yaml`, and export back (FR-121, FR-126)
+- [ ] Import `filaments:`, `supplies:` and `cost:` on the first sync
+      that finds them; from then on the database owns them and members
+      edit them on the web without touching the repository (FR-121,
+      FR-126)
+- [ ] Differences between the repository's `catalog.yaml` and the
+      database listed on the Sync tab after every sync, each with *take
+      from the file* or *keep the web's value* (FR-291)
+- [ ] Download a `catalog.yaml` carrying the web's values, comments and
+      other keys preserved, to commit when there is time (FR-292)
 - [ ] Per-file costing: per-material filament pricing, machine rate,
       risk buffer, yield division (FR-132 – FR-135)
 - [ ] Output-group batching — Estimate vs named batches (FR-136)

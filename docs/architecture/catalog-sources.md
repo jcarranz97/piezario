@@ -120,9 +120,15 @@ Read from the tree root, and applied over the catalog's stored settings
 | `output_dirs` | Folders belonging to the parent project |
 
 A malformed `catalog.yaml` **falls back to defaults rather than failing
-the sync**. Its `filaments:`, `supplies:` and `cost:` sections are not
-read on sync; they are imported once when the catalog is created
-(FR-126), and after that the web UI owns the inventory. Taking a
+the sync**. Its `filaments:`, `supplies:` and `cost:` sections are imported by
+the first sync that finds them, and after that the web UI owns the
+inventory (FR-126): day-to-day price and supply changes happen on the
+web, with no commit. Later syncs only **compare** the file with the
+database and list the differences on the Sync tab, each with *take from
+the file* or *keep the web's value* (FR-291). When there is time, a
+member downloads a `catalog.yaml` carrying the web's values — comments
+and the other keys untouched — and commits it, which clears the list
+(FR-292). Taking a
 catalog down because someone fat-fingered a colon
 is the wrong trade.
 
