@@ -1,0 +1,6 @@
+# The corpus contains the folders the root .gitignore excludes — output
+# folders, virtualenvs, meshes — on purpose. Track all of it.
+!out/
+!venv/
+!*.stl
+!*.3mf
