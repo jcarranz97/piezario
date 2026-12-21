@@ -7,19 +7,11 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from app.handles import normalize_handle
 from app.users.models import UserRole
 
-USERNAME_RE = re.compile(r"^[a-z0-9_-]{3,64}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 LOCALES = ("es", "en")
-
-
-def _username(value: str) -> str:
-    value = value.strip().lower()
-    if not USERNAME_RE.match(value):
-        msg = "3 to 64 characters: lowercase letters, digits, '-' and '_'."
-        raise ValueError(msg)
-    return value
 
 
 def _email(value: str) -> str:
@@ -39,7 +31,7 @@ def _locale(value: str) -> str:
     return value
 
 
-Username = Annotated[str, AfterValidator(_username)]
+Username = Annotated[str, AfterValidator(normalize_handle)]
 Email = Annotated[str, AfterValidator(_email)]
 Locale = Annotated[str, AfterValidator(_locale)]
 DisplayName = Annotated[str | None, Field(max_length=120)]

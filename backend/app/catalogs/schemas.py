@@ -7,16 +7,8 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.audit_log.models import ActionChannel
-from app.catalogs.constants import SLUG_RE
 from app.catalogs.models import MemberRole, SourceType
-
-
-def _slug(value: str) -> str:
-    value = value.strip().lower()
-    if not SLUG_RE.match(value):
-        msg = "1 to 80 characters: lowercase letters, digits and '-', not at the ends."
-        raise ValueError(msg)
-    return value
+from app.handles import normalize_handle
 
 
 def _folder_names(values: list[str]) -> list[str]:
@@ -28,7 +20,7 @@ def _folder_names(values: list[str]) -> list[str]:
     return list(dict.fromkeys(cleaned))
 
 
-Slug = Annotated[str, AfterValidator(_slug)]
+Slug = Annotated[str, AfterValidator(normalize_handle)]
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 FolderNames = Annotated[list[str], AfterValidator(_folder_names)]
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.audit_log import service as audit_log
 from app.dependencies import CallerInfo
+from app.handles import check_not_reserved, handle_owner
 from app.users.exceptions import (
     EmailTakenError,
     LockoutProtectionError,
@@ -52,7 +53,8 @@ def list_users(db: Session, limit: int, offset: int) -> tuple[list[User], int]:
 def create_user(db: Session, caller: CallerInfo, data: UserCreate) -> User:
     """FR-282. The admin chooses the initial password."""
     check_password_policy(data.password)
-    if db.scalar(select(User.id).where(func.lower(User.username) == data.username)):
+    check_not_reserved(data.username)
+    if handle_owner(db, data.username) is not None:
         raise UsernameTakenError(data.username)
     if db.scalar(select(User.id).where(func.lower(User.email) == data.email.lower())):
         raise EmailTakenError(data.email)

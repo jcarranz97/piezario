@@ -30,8 +30,8 @@ function slugify(name: string): string {
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+    .slice(0, 50)
+    .replace(/^-+|-+$/g, "");
 }
 
 export function NewCatalogButton() {

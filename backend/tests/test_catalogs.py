@@ -48,7 +48,11 @@ def test_create_makes_caller_owner(client, owner, catalog, db):
 
 @pytest.mark.parametrize(
     ("slug", "code"),
-    [("piezas", "CATALOG_SLUG_TAKEN"), ("settings", "CATALOG_SLUG_RESERVED")],
+    [
+        ("piezas", "CATALOG_SLUG_TAKEN"),
+        ("settings", "HANDLE_RESERVED"),
+        ("ana", "CATALOG_SLUG_TAKEN"),  # a username: one namespace
+    ],
 )
 def test_slug_rules(client, owner, catalog, slug, code):
     response = client.post(
@@ -60,7 +64,7 @@ def test_slug_rules(client, owner, catalog, slug, code):
 
 
 def test_bad_slug_shape(client, owner):
-    for slug in ("-edge", "UPPER CASE", "a" * 81, ""):
+    for slug in ("-edge", "edge-", "a--b", "a_-b", "UPPER CASE", "ab", "a" * 51, ""):
         response = client.post(
             URL,
             headers=auth(owner),

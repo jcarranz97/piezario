@@ -45,7 +45,24 @@ def test_duplicates_and_policy(client, make_user):
     assert create(client, admin, password="letters-only").json()["error"]["code"] == (
         "WEAK_PASSWORD"
     )
-    assert create(client, admin, username="no spaces").status_code == 422
+    for bad in ("no spaces", "ñandú", "a.b", "a--b", "-ana", "ab", "x" * 51):
+        response = create(client, admin, username=bad, email=f"{len(bad)}@x.lan")
+        assert response.status_code == 422, bad
+        assert response.json()["error"]["details"]["errors"][0]["field"] == ("username")
+    reserved = create(client, admin, username="settings")
+    assert reserved.json()["error"]["code"] == "HANDLE_RESERVED"
+
+
+def test_username_cannot_take_a_catalog_address(client, make_user):
+    admin = make_user("root", admin=True)
+    owner = make_user("ana")
+    client.post(
+        "/api/v1/catalogs",
+        headers=auth(owner),
+        json={"slug": "piezas", "name": "Piezas", "source_type": "hosted"},
+    )
+    response = create(client, admin, username="piezas")
+    assert response.json()["error"]["code"] == "USERNAME_TAKEN"
 
 
 def test_reset_password(client, make_user):

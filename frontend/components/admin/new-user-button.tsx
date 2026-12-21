@@ -62,6 +62,7 @@ export function NewUserButton({ onCreated }: { onCreated: (name: string) => void
                 >
                   <Label>{t.username}</Label>
                   <Input autoComplete="off" />
+                  <Description>{t.usernameHelp}</Description>
                   <FieldError>{usernameError}</FieldError>
                 </TextField>
                 <TextField name="email" type="email" isRequired>

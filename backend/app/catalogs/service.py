@@ -7,11 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.audit_log import service as audit_log
 from app.audit_log.models import AuditLog
-from app.catalogs.constants import RESERVED_SLUGS
 from app.catalogs.exceptions import (
     AlreadyMemberError,
     CatalogNotFoundError,
-    CatalogSlugReservedError,
     CatalogSlugTakenError,
     LastOwnerError,
     MemberNotFoundError,
@@ -25,6 +23,7 @@ from app.catalogs.schemas import (
     MemberOut,
 )
 from app.dependencies import CallerInfo
+from app.handles import check_not_reserved, handle_owner
 from app.permissions import require_member, require_owner
 from app.users.exceptions import UserNotFoundError
 from app.users.models import User
@@ -77,9 +76,8 @@ def _audit(  # noqa: PLR0913
 
 def create_catalog(db: Session, caller: CallerInfo, data: CatalogCreate) -> CatalogOut:
     """FR-021. The creator becomes its first owner."""
-    if data.slug in RESERVED_SLUGS:
-        raise CatalogSlugReservedError(data.slug)
-    if db.scalar(select(Catalog.id).where(Catalog.slug == data.slug, Catalog.active)):
+    check_not_reserved(data.slug)
+    if handle_owner(db, data.slug) is not None:
         raise CatalogSlugTakenError(data.slug)
 
     catalog = Catalog(

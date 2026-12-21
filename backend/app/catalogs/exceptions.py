@@ -29,18 +29,6 @@ class CatalogSlugTakenError(AppExceptionError):
         )
 
 
-class CatalogSlugReservedError(AppExceptionError):
-    """The slug collides with an application route."""
-
-    def __init__(self, slug: str) -> None:
-        super().__init__(
-            "CATALOG_SLUG_RESERVED",
-            f"The address /{slug} is used by the application.",
-            status_code=422,
-            details={"slug": slug},
-        )
-
-
 class NotCatalogOwnerError(AppExceptionError):
     """An editor attempted an owner-only action (FR-027)."""
 

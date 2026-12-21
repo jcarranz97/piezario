@@ -87,8 +87,9 @@ frontend/
 
 Route ordering matters: `[catalog]` is a root-level catch-all, so every
 real application route (`settings`, `admin`, `login`, `api`) is a
-reserved slug the backend refuses at catalog creation
-(`CATALOG_SLUG_RESERVED`).
+reserved name the backend refuses for a catalog or a username
+(`HANDLE_RESERVED`). Usernames and catalog slugs share one namespace,
+so a member page can later live at `/{username}` too.
 
 ## `lib/api.ts`
 

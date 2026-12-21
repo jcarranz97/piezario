@@ -162,7 +162,8 @@ inventory and rates from an uploaded `catalog.yaml` (FR-126).
 }
 ```
 
-**Errors:** `409 CATALOG_SLUG_TAKEN`, `422 CATALOG_SLUG_RESERVED`
+**Errors:** `409 CATALOG_SLUG_TAKEN` (a catalog or a user has the
+name), `422 HANDLE_RESERVED`
 
 | Method | Path | Description |
 |---|---|---|
@@ -537,7 +538,7 @@ carries `error` and `log_tail`.
 | `LOCKOUT_PROTECTION` | 403 | Would leave no active admin (FR-015) |
 | `CATALOG_NOT_FOUND` | 404 | Missing **or** the caller is not a member (FR-170) |
 | `CATALOG_SLUG_TAKEN` | 409 | |
-| `CATALOG_SLUG_RESERVED` | 422 | Collides with an application route |
+| `HANDLE_RESERVED` | 422 | A username or catalog slug that is an application route or system word |
 | `NOT_CATALOG_OWNER` | 403 | Owner-only action attempted by an editor |
 | `LAST_OWNER` | 409 | Would leave the catalog with no owner (FR-028) |
 | `ALREADY_MEMBER` | 409 | |
@@ -572,9 +573,14 @@ customizer is limited by its queue, not by a rate.
 
 ## Data Validation Rules
 
-**Identifiers.** Usernames are 3–64 characters, `[a-z0-9_-]`,
-case-insensitively unique. Catalog slugs are 1–80 characters,
-`[a-z0-9-]`, and checked against the reserved list. Inventory keys are
+**Handles.** Usernames and catalog slugs are one namespace, because
+both may be served at `/{name}` (a catalog now, a member page later).
+A handle is 3–50 characters of lowercase letters and digits, with
+single `-` or `_` separators that are never at either end or doubled
+(`^[a-z0-9]+(?:[-_][a-z0-9]+)*$`). It must not be on the reserved list
+in `app/handles.py` — application routes and system words — and must
+not be used by any user (deactivated ones included) or any live
+catalog. Inventory keys are
 normalized to lower-kebab on write (FR-127).
 
 **Paths.** A project path is `/`-joined segments, each 1–100 characters,
