@@ -68,6 +68,7 @@ const es: Dictionary = {
     },
   },
   catalog: {
+    manage: "Administrar catálogo",
     tabs: {
       projects: "Proyectos",
       sync: "Sincronización",

@@ -85,6 +85,11 @@ frontend/
 └── i18n/                   # config, server, provider, dictionaries/{en,es}.ts
 ```
 
+Inside a catalog, the everyday pages — projects, fonts, icons, and the
+inventory — are tabs. Administration (`sync/`, `members/`, `settings/`)
+sits behind a gear button beside the catalog's name, because most
+members never open it and a row of tabs they don't use is noise.
+
 Route ordering matters: `[catalog]` is a root-level catch-all, so every
 real application route (`settings`, `admin`, `login`, `api`) is a
 reserved name the backend refuses for a catalog or a username

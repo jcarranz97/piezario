@@ -66,6 +66,7 @@ const en = {
     },
   },
   catalog: {
+    manage: "Manage catalog",
     tabs: {
       projects: "Projects",
       sync: "Sync",
