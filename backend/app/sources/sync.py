@@ -25,6 +25,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import storage
+from app.assets.models import AssetTree
+from app.assets.sync import StagedAsset, apply_assets, stage_assets
 from app.audit_log import service as audit_log
 from app.audit_log.models import ActionChannel
 from app.catalogs.models import Catalog
@@ -123,6 +125,8 @@ class Outcome:
                 "projects_adopted",
                 "projects_unchanged",
                 "files_imported",
+                "assets_imported",
+                "assets_removed",
             ),
             0,
         )
@@ -540,6 +544,20 @@ def _count_without_printables(db: Session, catalog: Catalog) -> int:
 # --------------------------------------------------------------------------
 
 
+def _stage_assets(catalog: Catalog, root: Path, outcome: Outcome) -> list[StagedAsset]:
+    """The fonts and icons trees (FR-297), with the projects' exclusions."""
+    config = read_catalog_config(root)
+    return stage_assets(
+        catalog.id,
+        {
+            AssetTree.FONTS: root / config.fonts_dir,
+            AssetTree.ICONS: root / config.icons_dir,
+        },
+        config.exclude or catalog.exclude,
+        outcome,
+    )
+
+
 def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> None:
     """Execute one queued sync run to completion, success or failure."""
     run = db.get(SyncRun, run_id)
@@ -567,8 +585,10 @@ def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> No
                 f"The repository has no folder '{source.subdirectory}'.",
             )
         staged = stage(catalog, root, outcome)
+        assets = _stage_assets(catalog, root, outcome)
         run.commit_sha = commit
         apply(db, catalog, run, staged, outcome)
+        apply_assets(db, catalog.id, assets, outcome)
     except AppExceptionError as exc:
         db.rollback()
         _fail(db, run, source, exc.error_code, exc.message)

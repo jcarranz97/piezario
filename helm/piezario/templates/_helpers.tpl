@@ -61,6 +61,14 @@ Environment shared by the API and the worker. Includes databaseEnv.
     secretKeyRef:
       name: {{ .Values.existingSecret }}
       key: source-token-key
+# Optional: without it the online icon search uses svgapi.com's shared,
+# throttled demo key.
+- name: SVGAPI_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.existingSecret }}
+      key: svgapi-key
+      optional: true
 - name: MEDIA_ROOT
   value: /data/files
 {{- end }}

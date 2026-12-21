@@ -23,3 +23,12 @@ export function formatBytes(bytes: number): string {
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
+
+/** A font or icon, inline; the hash makes a changed file a new URL. */
+export function assetUrl(asset: { id: string; content_hash: string }, download = false): string {
+  const query = new URLSearchParams();
+  if (asset.content_hash) query.set("v", asset.content_hash.slice(0, 16));
+  if (download) query.set("download", "1");
+  const qs = query.toString();
+  return qs ? `/api/assets/${asset.id}?${qs}` : `/api/assets/${asset.id}`;
+}

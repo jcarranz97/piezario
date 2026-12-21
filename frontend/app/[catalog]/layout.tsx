@@ -3,6 +3,7 @@ import { LuGithub, LuUpload } from "react-icons/lu";
 
 import { CatalogMenu } from "@/components/catalogs/catalog-menu";
 import { CatalogSubheader } from "@/components/catalogs/catalog-subheader";
+import { CatalogTabs } from "@/components/catalogs/catalog-tabs";
 import { RoleChip } from "@/components/catalogs/role-chip";
 import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
@@ -49,6 +50,7 @@ export default async function CatalogLayout({
         )}
       </div>
       <CatalogSubheader slug={catalog.slug} />
+      <CatalogTabs slug={catalog.slug} />
       {children}
     </div>
   );

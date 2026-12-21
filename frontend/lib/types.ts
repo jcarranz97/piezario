@@ -289,3 +289,53 @@ export type ReadmeFields = {
 };
 
 export type Readme = { fields: ReadmeFields; other_yaml: string; body: string };
+
+// --- Fonts & icons -------------------------------------------------------------
+
+export type AssetTree = "fonts" | "icons";
+
+export type Asset = {
+  id: string;
+  tree: AssetTree;
+  rel_path: string;
+  name: string;
+  size_bytes: number;
+  content_hash: string;
+  origin: "github" | "upload" | "generated";
+};
+
+export type LicenseRef = { asset_id: string; label: string | null };
+
+export type Font = Asset & {
+  family: string;
+  style: string;
+  format: string;
+  css_id: string;
+  categories: string[];
+  license: LicenseRef | null;
+};
+
+export type Icon = Asset & { title: string; categories: string[]; license: LicenseRef | null };
+
+export type IconFolder = {
+  path: string;
+  description: string | null;
+  tags: string[];
+  source: string | null;
+  license: string | null;
+  body: string;
+  readme: Asset | null;
+  license_file: Asset | null;
+};
+
+export type FontList = { fonts: Font[]; licenses: Asset[] };
+export type IconList = { icons: Icon[]; folders: IconFolder[] };
+export type AssetAdded = { asset: Asset; outcome: "created" | "replaced" | "unchanged" };
+export type OnlineIcon = { id: string; title: string; url: string };
+export type IconSearch = {
+  term: string;
+  count: number;
+  start: number;
+  icons: OnlineIcon[];
+  next_start: number | null;
+};

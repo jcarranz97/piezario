@@ -111,7 +111,7 @@ ships to the cluster as it lands.
 - [x] Images pushed to Harbor by `scripts/deploy.sh`
 - [x] Secrets created out of band; refuse default secrets (NFR-013)
 
-## Phase 2: Catalog Import 🚧
+## Phase 2: Catalog Import ✅
 
 Goal: point the platform at the catalog repository, upload the printable
 files, and browse and download them.
@@ -172,8 +172,10 @@ files, and browse and download them.
       (FR-083, FR-198)
 - [x] Upload UI with progress; sync status panel with the last error in
       plain language (NFR-015)
-- [ ] Fonts and icons tabs, including the online icon search (FR-103 –
+- [x] Fonts and icons tabs, including the online icon search (FR-103 –
       FR-112)
+- [x] Fonts and icons imported by a sync and added on the server, in
+      either kind of catalog (FR-296 – FR-298)
 
 ### Backups
 

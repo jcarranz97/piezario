@@ -19,6 +19,7 @@ erDiagram
     catalogs ||--o| catalog_sources : "synced from"
     catalogs ||--o{ sync_runs : "synced by"
     catalogs ||--o{ projects : "contains"
+    catalogs ||--o{ catalog_assets : "fonts and icons"
     catalogs ||--|| cost_settings : "prices with"
     catalogs ||--o{ filaments : "stocks"
     catalogs ||--o{ supplies : "stocks"
@@ -496,6 +497,44 @@ CREATE TABLE slice_summaries (
 );
 
 CREATE INDEX ix_slice_summaries_content_hash ON slice_summaries(content_hash);
+```
+
+### Catalog Assets
+
+The `fonts/` and `icons/` trees, one row per file: fonts and SVGs, plus
+what describes them — a folder's `README.md` (icons) and `LICENSE`
+files. A sync writes the repository's (`origin = 'github'`); members add
+their own on the server (`origin = 'upload'`, FR-296). A sync never
+deactivates an upload; when the repository brings identical bytes at
+the same path the row becomes the repository's, and different bytes
+leave the upload in place with a warning (FR-297). Family, style and
+categories are derived from the path on every read; a README's
+frontmatter and a LICENSE's name are read once into `meta`.
+
+```sql
+CREATE TYPE asset_tree AS ENUM ('fonts', 'icons');
+
+CREATE TABLE catalog_assets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    catalog_id UUID NOT NULL REFERENCES catalogs(id),
+    tree asset_tree NOT NULL,
+    rel_path VARCHAR(700) NOT NULL,       -- relative to the tree: 'social/x.svg'
+    size_bytes BIGINT NOT NULL,
+    content_hash VARCHAR(64) NOT NULL,
+    storage_key VARCHAR(500) NOT NULL,
+    origin file_origin NOT NULL,          -- 'github' or 'upload'
+    -- README: {description, tags, source, license, body}; LICENSE: {license}
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    uploaded_by_user_id UUID REFERENCES users(id),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+
+    CONSTRAINT catalog_asset_size_non_negative CHECK (size_bytes >= 0)
+);
+
+CREATE UNIQUE INDEX catalog_asset_path_active
+    ON catalog_assets(catalog_id, tree, rel_path) WHERE active;
 ```
 
 ### Project Components

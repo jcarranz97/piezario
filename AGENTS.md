@@ -153,7 +153,7 @@ renaming the schema.
 |---|---|
 | [`docs/index.md`](docs/index.md) | Project intro |
 | [`docs/roadmap.md`](docs/roadmap.md) | Phased plan (Phase 0 = design) |
-| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 164 FRs · 22 NFRs · 2 IRs, plus the withdrawn list |
+| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 167 FRs · 22 NFRs · 2 IRs, plus the withdrawn list |
 | [`docs/architecture/repository-layout.md`](docs/architecture/repository-layout.md) | Where the new code goes and why `web/` stays |
 | [`docs/architecture/backend.md`](docs/architecture/backend.md) | FastAPI domains, the membership gate, jobs, the sandbox runner |
 | [`docs/architecture/frontend.md`](docs/architecture/frontend.md) | Next.js layers, httpOnly session, downloads |

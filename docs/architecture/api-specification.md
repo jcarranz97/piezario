@@ -624,12 +624,33 @@ carries `error` and `log_tail`.
 
 ### 10. Fonts & Icons
 
+A catalog's `fonts/` and `icons/` trees come from two places: a sync
+imports the repository's (FR-297), and members add files directly on the
+server in either kind of catalog (FR-296). Every file carries `origin`:
+`github` or `upload`. Only uploads can be removed here.
+
 | Method | Path | Description |
 |---|---|---|
-| `GET`  | `/catalogs/{id}/fonts` | Specimen list with family, style, format (FR-103). **Member.** |
-| `GET`  | `/catalogs/{id}/icons` | Icon list with per-folder group metadata (FR-107). **Member.** |
-| `GET`  | `/icons/search` | Proxy an external public-domain library (FR-109). |
-| `POST` | `/catalogs/{id}/icons` | Save a searched icon into a folder (FR-110). **Member.** |
+| `GET`    | `/catalogs/{id}/fonts` | Every font with `family`, `style`, `format`, `css_id`, `categories` (single-font folders flattened, FR-105) and its folder's `license`. **Member.** |
+| `GET`    | `/catalogs/{id}/icons` | Every icon, and every folder with its README's `description`, `tags`, `source`, `license` (FR-108). **Member.** |
+| `POST`   | `/catalogs/{id}/assets/{fonts\|icons}?path=social/x.svg` | Add one file; the body is its bytes. `replace=true` replaces a file added on the server. Returns `{ asset, outcome }`, `outcome` being `created`, `replaced` or `unchanged`. **Member.** |
+| `DELETE` | `/assets/{id}` | Remove a file added on the server. **Member.** |
+| `GET`    | `/assets/{id}/content` | The bytes, inline, for `@font-face` and `<img>` (FR-106). **Member.** |
+| `GET`    | `/icons/search?term=&start=` | One page of svgapi.com's public-domain library (FR-109). The API key (`SVGAPI_KEY`) stays on the server. |
+| `POST`   | `/catalogs/{id}/icons/import` | `{ "url": "https://cdn.svgapi.com/…", "folder": "social" }`: download from that CDN only and save under a new name, never overwriting (FR-110). **Member.** |
+
+The fonts tree keeps `.ttf`, `.otf`, `.woff`, `.woff2` and `LICENSE`
+files; the icons tree keeps `.svg`, a folder's `README.md` and
+`LICENSE` files. A font must start with a font's magic number and an SVG
+must contain `<svg` (FR-298). Content is served with
+`Content-Security-Policy: default-src 'none'`, so a script inside an
+SVG cannot run even when the file is opened directly.
+
+**Errors:** `409 ASSET_EXISTS` (different content at that path; resend
+with `replace=true`), `409 ASSET_FROM_REPOSITORY` (the repository owns
+it), `415 ASSET_TYPE_NOT_ALLOWED`, `422 ASSET_CONTENT_INVALID`,
+`422 INVALID_UPLOAD_PATH`, `413 FILE_TOO_LARGE` (20 MB for a font, 2 MB
+for anything else), `502 ICON_SOURCE_FAILED`.
 
 ### 11. System
 
@@ -677,6 +698,12 @@ carries `error` and `log_tail`.
 | `PROJECT_NOT_FOUND` | 404 | |
 | `PROJECT_REFERENCED_BY_KIT` | 409 | Delete blocked (FR-080) |
 | `PROJECT_IS_READ_ONLY` | 409 | Its text comes from the repository (FR-043) |
+| `ASSET_NOT_FOUND` | 404 | |
+| `ASSET_EXISTS` | 409 | A different font or icon is at that path |
+| `ASSET_FROM_REPOSITORY` | 409 | The repository owns that font or icon |
+| `ASSET_TYPE_NOT_ALLOWED` | 415 | Not a file the fonts or icons tree keeps |
+| `ASSET_CONTENT_INVALID` | 422 | The bytes are not what the name says (FR-298) |
+| `ICON_SOURCE_FAILED` | 502 | The online icon library could not be used |
 | `INVALID_PROJECT_PATH` | 422 | Not a folder path the walker would produce |
 | `PROJECT_PATH_TAKEN` | 409 | `details.conflicts_with`: the project it collides with |
 | `INVALID_FRONTMATTER` | 422 | The README's other fields are not a YAML mapping |
