@@ -1,0 +1,42 @@
+"""The FastAPI application factory."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.bootstrap import check_secrets, ensure_admin
+from app.config import settings
+from app.database import SessionLocal
+from app.exceptions import register_exception_handlers
+from app.system.router import router as system_router
+
+API_PREFIX = "/api/v1"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Validate configuration and bootstrap the admin before serving."""
+    check_secrets(settings)
+    with SessionLocal() as db:
+        ensure_admin(db, settings)
+    yield
+
+
+def create_app(*, run_lifespan: bool = True) -> FastAPI:
+    """Build the app. Tests pass ``run_lifespan=False`` and bootstrap themselves."""
+    logging.basicConfig(level=logging.DEBUG if settings.DEBUG else logging.INFO)
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.VERSION,
+        lifespan=lifespan if run_lifespan else None,
+        docs_url=f"{API_PREFIX}/docs",
+        openapi_url=f"{API_PREFIX}/openapi.json",
+    )
+    register_exception_handlers(app)
+    app.include_router(system_router, prefix=API_PREFIX)
+    return app
+
+
+app = create_app()

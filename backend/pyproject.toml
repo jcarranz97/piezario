@@ -1,0 +1,66 @@
+[project]
+name = "piezario-backend"
+version = "0.1.0"
+description = "Piezario hosted platform — API and job worker"
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.14",
+    "fastapi[standard]>=0.124",
+    "psycopg[binary]>=3.2",
+    "pwdlib[argon2]>=0.3",
+    "pydantic-settings>=2.12",
+    "sqlalchemy>=2.0.44",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "pyright>=1.1.407",
+    "pytest>=8.3",
+    "ruff>=0.12",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+exclude = [".venv", "__pycache__", ".pytest_cache", ".ruff_cache"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "C90", "N", "D", "S", "A", "ANN", "COM",
+    "C4", "DTZ", "PIE", "T20", "PT", "Q", "RSE", "RET", "SLF", "SIM", "ARG",
+    "PTH", "PL", "RUF",
+]
+ignore = [
+    "D100",    # module docstrings
+    "D104",    # package docstrings
+    "D107",    # __init__ docstrings
+    "D203",    # conflicts with D211
+    "D213",    # conflicts with D212
+    "COM812",  # conflicts with the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN", "D", "S101", "S106", "ARG", "PLR2004"]
+"alembic/**/*.py" = ["D", "ANN"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+known-third-party = ["alembic"]
+combine-as-imports = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyright]
+include = ["app", "tests", "alembic"]
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
