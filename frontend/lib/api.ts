@@ -1,6 +1,6 @@
 import "server-only";
 
-/** Name of the httpOnly cookie that holds the session JWT (Phase 1). */
+/** Name of the httpOnly cookie that holds the session JWT. */
 export const AUTH_COOKIE_NAME = "piez_token";
 
 /** Base URL of the backend API (`.../api/v1`), reached from the server. */
@@ -30,7 +30,11 @@ export class ApiError extends Error {
 /** Parse a backend error envelope into an {@link ApiError}. */
 export async function toApiError(res: Response): Promise<ApiError> {
   let body: {
-    error?: { code?: string; message?: string; details?: Record<string, unknown> };
+    error?: {
+      code?: string;
+      message?: string;
+      details?: Record<string, unknown>;
+    };
   } | null;
   try {
     body = await res.json();
@@ -45,12 +49,40 @@ export async function toApiError(res: Response): Promise<ApiError> {
   );
 }
 
-/** GET a JSON resource. `token` is optional until auth lands in Phase 1. */
-export async function apiGet<T>(path: string, token?: string): Promise<T> {
+type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  token?: string | null;
+  json?: unknown;
+  form?: Record<string, string>;
+  headers?: Record<string, string>;
+};
+
+/**
+ * The whole API client. Returns the decoded body, or `undefined` for 204.
+ * Throws {@link ApiError} on any non-2xx answer.
+ */
+export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { ...opts.headers };
+  let body: BodyInit | undefined;
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  if (opts.json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.json);
+  } else if (opts.form) {
+    body = new URLSearchParams(opts.form);
+  }
   const res = await fetch(`${apiBaseUrl()}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    method: opts.method ?? "GET",
+    headers,
+    body,
     cache: "no-store",
   });
   if (!res.ok) throw await toApiError(res);
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** GET a JSON resource. */
+export function apiGet<T>(path: string, token?: string | null): Promise<T> {
+  return api<T>(path, { token });
 }

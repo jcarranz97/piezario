@@ -36,6 +36,11 @@ frontend:
     repository: piezario/piezario-frontend
   replicas: 1
   port: 3000
+  # IANA zone every date is shown in.
+  displayTimeZone: "UTC"
+  # Mark the session cookie Secure. Only with TLS: over plain HTTP the
+  # browser would never send it back and nobody could stay signed in.
+  cookieSecure: false
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { cpu: 500m, memory: 384Mi }
