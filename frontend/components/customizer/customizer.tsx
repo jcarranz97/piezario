@@ -21,7 +21,7 @@ import type { KeyboardEvent } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { LuDownload, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
 
-import { setCustomizerEnabledAction } from "@/actions/customizer.action";
+import { saveCustomizerDefaultsAction, setCustomizerEnabledAction } from "@/actions/customizer.action";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import { assetUrl, formatBytes } from "@/lib/urls";
@@ -63,6 +63,29 @@ function fromParams(param: CustomizerParam, raw: unknown): string | string[] {
   if (param.multiple) return Array.isArray(raw) ? raw.map(String) : raw == null ? [] : [String(raw)];
   if (param.type === "flag") return raw === true || raw === "on" || raw === "true" ? "on" : "";
   return raw == null ? "" : String(raw);
+}
+
+/**
+ * Where a field starts: the saved value when there is one the form can
+ * still show, else the script's default. A saved font that has since
+ * left the catalog falls back rather than showing a blank choice.
+ */
+function startValue(param: CustomizerParam, saved: Record<string, unknown> | null | undefined): string | string[] {
+  if (!saved || !(param.name in saved)) return initialValue(param);
+  const value = fromParams(param, saved[param.name]);
+  if (param.choices?.length && typeof value === "string" && value !== "") {
+    if (!param.choices.some((choice) => String(choice.value) === value)) return initialValue(param);
+  }
+  return value;
+}
+
+function startValues(params: CustomizerParam[], saved: Record<string, unknown> | null | undefined): Values {
+  return Object.fromEntries(params.map((param) => [param.name, startValue(param, saved)]));
+}
+
+/** What identifies a set of values: the same payload, the same run. */
+function signatureOf(payload: Values): string {
+  return JSON.stringify(payload, Object.keys(payload).sort());
 }
 
 /** From the right, once per gap, as the script reads an entry back. */
@@ -642,9 +665,12 @@ export function Customizer({
   const { basic, advanced } = form;
   const allParams = useMemo(() => [...basic, ...advanced.flatMap((group) => group.params)], [basic, advanced]);
 
-  const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries(allParams.map((param) => [param.name, initialValue(param)])),
+  const [values, setValues] = useState<Values>(() => startValues(allParams, initialForm.saved));
+  // The saved values' signature, to tell whether the form still matches them.
+  const [savedSignature, setSavedSignature] = useState<string | null>(() =>
+    initialForm.saved ? signatureOf(payloadFor(allParams, startValues(allParams, initialForm.saved))) : null,
   );
+  const [saving, startSaving] = useTransition();
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [run, setRun] = useState<CustomizerRun | null>(null);
   const [history, setHistory] = useState(initialRuns);
@@ -658,7 +684,7 @@ export function Customizer({
 
   const payload = useMemo(() => payloadFor(allParams, values), [allParams, values]);
   const sample = useMemo(() => sampleOf(allParams, values), [allParams, values]);
-  const signature = useMemo(() => JSON.stringify(payload, Object.keys(payload).sort()), [payload]);
+  const signature = useMemo(() => signatureOf(payload), [payload]);
 
   const setValue = useCallback(
     (name: string, next: string | string[]) => {
@@ -726,6 +752,29 @@ export function Customizer({
     setRun(past);
     setShown(0);
     setGeneratedFor(null);
+  }
+
+  function saveDefaults() {
+    setError(null);
+    startSaving(async () => {
+      const result = await saveCustomizerDefaultsAction(projectId, payload);
+      if (result.form) {
+        setForm(result.form);
+        setSavedSignature(signature);
+      } else if (result.error) setError(result.error);
+    });
+  }
+
+  function forgetDefaults() {
+    setError(null);
+    startSaving(async () => {
+      const result = await saveCustomizerDefaultsAction(projectId, null);
+      if (result.form) {
+        setForm(result.form);
+        setSavedSignature(null);
+        setValues(startValues(allParams, null));
+      } else if (result.error) setError(result.error);
+    });
   }
 
   function toggleEnabled() {
@@ -833,6 +882,20 @@ export function Customizer({
                 </span>
               )
             )}
+            <span className="ml-auto flex items-center gap-2">
+              {savedSignature === signature ? (
+                <span className="text-sm text-muted">{t.savedDefaults}</span>
+              ) : (
+                <Button size="sm" variant="secondary" onPress={saveDefaults} isPending={saving}>
+                  {t.saveDefaults}
+                </Button>
+              )}
+              {savedSignature !== null && (
+                <Button size="sm" variant="ghost" onPress={forgetDefaults} isDisabled={saving}>
+                  {t.forgetDefaults}
+                </Button>
+              )}
+            </span>
           </div>
 
           {run && (run.status === "queued" || run.status === "running") && <RunProgress run={run} />}

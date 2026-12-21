@@ -376,6 +376,9 @@ CREATE TABLE projects (
     customize_rev VARCHAR(64),           -- hash of what the schema was read from
     customize_checked_at TIMESTAMPTZ,
     customize_enabled BOOLEAN NOT NULL DEFAULT TRUE,   -- FR-280
+    customize_defaults JSONB,          -- saved form values, as a run stores params
+    customize_defaults_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    customize_defaults_at TIMESTAMPTZ,
     extra_frontmatter JSONB NOT NULL DEFAULT '{}'::jsonb,  -- FR-074
     -- sha256 over the sorted (rel_path, content_hash) pairs: a sync
     -- compares it to skip unchanged projects and to score moves.

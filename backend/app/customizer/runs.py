@@ -83,7 +83,13 @@ def get_form(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Customiz
         error = "The customizer is switched off on this server."
     elif project.customize and project.customize_schema is None and error is None:
         error = "The form is being read; try again in a minute."
+    saved = None
+    if built is not None and project.customize_defaults:
+        names = {p.name for p in built.params()}
+        saved = {k: v for k, v in project.customize_defaults.items() if k in names}
     return CustomizerOut(
+        saved=saved or None,
+        saved_at=project.customize_defaults_at if saved else None,
         enabled=project.customize_enabled,
         available=built is not None,
         error=error,
@@ -112,6 +118,39 @@ def set_enabled(
             catalog_id=project.catalog_id,
         )
         db.commit()
+    return get_form(db, caller, project_id)
+
+
+def save_defaults(
+    db: Session, caller: CallerInfo, project_id: uuid.UUID, body: RunIn | None
+) -> CustomizerOut:
+    """Save the form's values as where it starts, or clear them. Member.
+
+    The values are checked exactly as a run would check them, and stored
+    the way a run stores its params, so a saved form always generates.
+    """
+    project = _member_project(db, caller, project_id)
+    if body is None:
+        project.customize_defaults = None
+        project.customize_defaults_by_user_id = None
+        project.customize_defaults_at = None
+        action = "customizer.defaults_cleared"
+    else:
+        argv = _prepare(db, project, body.params)
+        project.customize_defaults = argv.params
+        project.customize_defaults_by_user_id = caller.user.id
+        project.customize_defaults_at = dt.datetime.now(dt.UTC)
+        action = "customizer.defaults_saved"
+    audit.record(
+        db,
+        actor_user_id=caller.user.id,
+        channel=caller.channel,
+        action=action,
+        target_type="project",
+        target_id=project.id,
+        catalog_id=project.catalog_id,
+    )
+    db.commit()
     return get_form(db, caller, project_id)
 
 

@@ -709,6 +709,8 @@ says the same. `reset` clears it. Those projects are listed by
 |---|---|---|
 | `GET`   | `/projects/{id}/customizer` | The form schema, defaults, `from_catalog` options and last introspection error (FR-272). **Member.** |
 | `PATCH` | `/projects/{id}/customizer` | `{ "enabled": false }` (FR-280). **Member.** |
+| `PUT`   | `/projects/{id}/customizer/defaults` | `{ "params": {…} }`: save these values as where the form starts, for every member. Checked as a run would be (`422 CUSTOMIZER_PARAM_INVALID`); returned as the form's `saved`. **Member.** |
+| `DELETE` | `/projects/{id}/customizer/defaults` | Forget them; the form starts from the script's defaults again. **Member.** |
 | `POST`  | `/projects/{id}/customizer/runs` | Start a run. **Member.** |
 | `GET`   | `/projects/{id}/customizer/runs` | Recent runs with parameters, requester, channel and status. **Member.** |
 | `GET`   | `/customizer-runs/{id}` | Poll one run; its files once `done`. **Member.** |

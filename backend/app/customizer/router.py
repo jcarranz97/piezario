@@ -29,6 +29,24 @@ def set_enabled(
     return runs.set_enabled(db, caller, project_id, body.enabled)
 
 
+@router.put("/projects/{project_id}/customizer/defaults", response_model=CustomizerOut)
+def save_defaults(
+    db: DbSession, caller: Caller, project_id: uuid.UUID, body: RunIn
+) -> CustomizerOut:
+    """Save these values as where the form starts. Member."""
+    return runs.save_defaults(db, caller, project_id, body)
+
+
+@router.delete(
+    "/projects/{project_id}/customizer/defaults", response_model=CustomizerOut
+)
+def clear_defaults(
+    db: DbSession, caller: Caller, project_id: uuid.UUID
+) -> CustomizerOut:
+    """Back to the script's own defaults. Member."""
+    return runs.save_defaults(db, caller, project_id, None)
+
+
 @router.post(
     "/projects/{project_id}/customizer/runs",
     response_model=RunOut,

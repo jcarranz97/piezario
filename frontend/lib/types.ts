@@ -588,6 +588,9 @@ export type CustomizerForm = {
   help: string;
   basic: CustomizerParam[];
   advanced: { title: string; params: CustomizerParam[] }[];
+  /** Values a member saved as where the form starts. */
+  saved?: Record<string, unknown> | null;
+  saved_at?: string | null;
 };
 
 export type CustomizerRun = {

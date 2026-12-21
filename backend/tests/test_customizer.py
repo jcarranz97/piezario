@@ -394,3 +394,28 @@ def test_a_sibling_named_in_the_scripts_comes_whole(db, gh_catalog, maker):
     assert "models/names/blank/Blank.3mf" in {p.rel for p in placed}
     other, _missing = rundir.resolve_inputs(db, projects["names/maker"])
     assert "models/names/blank/Blank.3mf" not in {p.rel for p in other}
+
+
+def test_saved_defaults_start_the_form(client, db, gh_catalog, maker):
+    project = _ready(db, gh_catalog, maker)
+    headers = _owner(db, gh_catalog)
+    url = f"/api/v1/projects/{project.id}/customizer"
+    assert client.get(url, headers=headers).json()["saved"] is None
+
+    saved = client.put(
+        f"{url}/defaults", headers=headers, json={"params": {"name_text": "Ana"}}
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["saved"]["name_text"] == "Ana"
+    assert saved.json()["saved"]["depth"] == 1.5  # README default kept too
+    assert client.get(url, headers=headers).json()["saved"]["name_text"] == "Ana"
+
+    bad = client.put(
+        f"{url}/defaults", headers=headers, json={"params": {"style": "../../etc"}}
+    )
+    assert bad.status_code == 422
+    assert client.get(url, headers=headers).json()["saved"]["name_text"] == "Ana"
+
+    cleared = client.delete(f"{url}/defaults", headers=headers)
+    assert cleared.status_code == 200
+    assert cleared.json()["saved"] is None

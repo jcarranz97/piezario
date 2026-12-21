@@ -87,6 +87,9 @@ class CustomizerOut(BaseModel):
     help: str = ""
     basic: list[ParamOut] = Field(default_factory=list)
     advanced: list[ParamGroup] = Field(default_factory=list)
+    # Saved starting values, limited to fields the form still has.
+    saved: dict[str, Any] | None = None
+    saved_at: dt.datetime | None = None
 
 
 class CustomizerPatch(BaseModel):

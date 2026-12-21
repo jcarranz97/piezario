@@ -120,6 +120,15 @@ class Project(BaseModel):
     customize_checked_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    # Values a member saved as the form's starting point, in the shape a
+    # run stores its params; who saved them, and when.
+    customize_defaults: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    customize_defaults_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    customize_defaults_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     # A member can switch it off without touching the README (FR-280).
     customize_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
