@@ -1,0 +1,1674 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Hosted catalog platform for makers — organize, share and price your projects">
+      
+      
+      
+      
+        <link rel="prev" href="../api-specification/">
+      
+      
+        <link rel="next" href="../cost-model/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Catalog Sources & Sync - Piezario Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#catalog-sources-import" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Piezario Documentation" class="md-header__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Piezario Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Catalog Sources & Sync
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../requirements/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Requirements
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../repository-layout/" class="md-tabs__link">
+          
+  
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Piezario Documentation" class="md-nav__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Piezario Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../requirements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Requirements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository Layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../backend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frontend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../database-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog Sources & Sync
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog Sources & Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-source-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two source types
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-core-invariant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The core invariant
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The core invariant">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pattern-matching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pattern matching
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#one-implementation-forever" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One implementation, forever
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-importer-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the importer reads
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What the importer reads">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#catalogyaml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog.yaml
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#frontmatter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Frontmatter
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#derivation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Derivation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#repository-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Repository access
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#printable-files-uploads-against-a-project" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Printable files: uploads against a project
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sync-the-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sync: the lifecycle
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Sync: the lifecycle">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#staying-up-to-date" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Staying up to date
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-move-detection-matters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why move detection matters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Safety
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upload-the-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upload: the pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Upload: the pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#archive-hardening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Archive hardening
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Storage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-do-i-do-what" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where do I do what?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Where do I do what?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#everyday-problems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everyday problems
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#failure-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Failure modes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#related-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cost-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cost Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../customizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Customizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="catalog-sources-import">Catalog Sources &amp; Import</h1>
+<p>How a folder of projects becomes a browsable catalog — whether it
+arrives from a GitHub repository or from a zip dragged into the browser
+— and why the two paths must never produce different results.</p>
+<p>This page is written for <strong>catalog members and the people implementing
+the importer</strong>.</p>
+<hr />
+<h2 id="the-two-source-types">The two source types</h2>
+<p>A catalog declares exactly one source type when it is created, and it
+cannot change afterwards without being re-imported (FR-023).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>github</code></th>
+<th><code>hosted</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where README, frontmatter and scripts live</td>
+<td>The repository</td>
+<td>Our file store</td>
+</tr>
+<tr>
+<td>Where printable files live</td>
+<td>Our file store, uploaded per project</td>
+<td>Our file store</td>
+</tr>
+<tr>
+<td>Access</td>
+<td>Public: anonymous clone. Private: a read-only token</td>
+<td>Ours already</td>
+</tr>
+<tr>
+<td>Who edits text</td>
+<td>Members, via git</td>
+<td>Members, in the browser</td>
+</tr>
+<tr>
+<td>Text edits in the UI</td>
+<td>Rejected — <code>CATALOG_IS_READ_ONLY</code></td>
+<td>Allowed</td>
+</tr>
+<tr>
+<td>Typical use</td>
+<td>The catalog already lives in a repository</td>
+<td>A catalog of downloaded STLs with no scripts</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Printable files never come from git</strong>, whichever the source. A
+repository carries the recipe — READMEs, generator scripts,
+<code>catalog.yaml</code>, cover images — and the platform stores the <code>.3mf</code>,
+<code>.stl</code> and <code>.gcode</code> files that members upload against each project
+(FR-050).</p>
+<p><strong>What must be identical:</strong> the projects, the categories, the derived
+titles and covers, the capability badges, the cost cards. If a feature
+works for one source type and not the other, that is a bug.</p>
+<hr />
+<h2 id="the-core-invariant">The core invariant</h2>
+<p>Both paths run the same walker over the same tree. It implements one
+rule, inherited unchanged from the desktop app:</p>
+<blockquote>
+<p><strong>A folder with no non-output subfolders is a project. Its ancestor
+folders are its categories.</strong></p>
+</blockquote>
+<p>with three qualifications that are all load-bearing:</p>
+<ul>
+<li>A folder is only a project if it holds <strong>at least one visible file or
+  one output folder</strong>. An empty folder is nothing.</li>
+<li>Folders matching <code>output_dirs</code> belong to their <strong>parent</strong> and do not
+  make it a category.</li>
+<li>Folders matching <code>exclude</code>, and any folder whose name starts with
+  <code>.</code>, are neither projects nor categories, and their contents are never
+  listed.</li>
+</ul>
+<div class="mermaid">flowchart TD
+    A[Enter folder] --&gt; B{Excluded or dot-prefixed?}
+    B -- yes --&gt; Z[Skip entirely]
+    B -- no --&gt; C[List entries]
+    C --&gt; D[Partition subfolders:&lt;br/&gt;output vs category]
+    D --&gt; E{Any category subfolders?}
+    E -- yes --&gt; F[It is a CATEGORY&lt;br/&gt;recurse into each]
+    E -- no --&gt; G{Any visible file&lt;br/&gt;or output folder?}
+    G -- no --&gt; Z
+    G -- yes --&gt; H[It is a PROJECT&lt;br/&gt;read it]
+    F --&gt; A
+
+    classDef project fill:#c2410c,stroke:#9a3412,color:#fff
+    classDef skip fill:#475569,stroke:#334155,color:#fff
+    class H project
+    class Z skip</div>
+<p>The <code>output_dirs</code> rule looks fussy and is not. In the reference catalog,
+a generator script that drops meshes into <code>out/</code> would otherwise demote
+the folder holding the script and the README into a mere category — and
+its README, its cost card and its whole page would vanish, replaced by a
+project called "Out". Every entry in that list was added after exactly
+that happened.</p>
+<h3 id="pattern-matching">Pattern matching</h3>
+<p>Shared by <code>exclude</code> and <code>output_dirs</code>, case-insensitively:</p>
+<ul>
+<li>a plain name (<code>venv</code>) matches a folder of that name <strong>at any depth</strong></li>
+<li>a <code>*</code> glob (<code>*.bak</code>) matches within <strong>one path segment</strong> — <code>*</code> never
+  crosses a <code>/</code></li>
+<li>a path (<code>pets/scratch</code>) matches that <strong>one folder</strong>, relative to the
+  tree root</li>
+</ul>
+<h3 id="one-implementation-forever">One implementation, forever</h3>
+<p>In the desktop app this rule lived in two places — <code>walk()</code> in
+TypeScript and <code>is_model_dir()</code> in the thumbnail script — which had to
+be kept in sync by hand. Here it lives once, in
+<code>app/imports/walker.py</code>, and the thumbnail job calls it. Any second
+implementation is a defect, including a "quick" one in the frontend.</p>
+<hr />
+<h2 id="what-the-importer-reads">What the importer reads</h2>
+<h3 id="catalogyaml"><code>catalog.yaml</code></h3>
+<p>Read from the tree root, and applied over the catalog's stored settings
+(FR-048). Only these keys are read:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>models_dir</code> / <code>fonts_dir</code> / <code>icons_dir</code></td>
+<td>Where each tree starts, relative to the file</td>
+</tr>
+<tr>
+<td><code>supply_images_dir</code></td>
+<td>Where supply photos live</td>
+</tr>
+<tr>
+<td><code>exclude</code></td>
+<td>Noise folders</td>
+</tr>
+<tr>
+<td><code>output_dirs</code></td>
+<td>Folders belonging to the parent project</td>
+</tr>
+</tbody>
+</table>
+<p>A malformed <code>catalog.yaml</code> <strong>falls back to defaults rather than failing
+the sync</strong>. Its <code>filaments:</code>, <code>supplies:</code> and <code>cost:</code> sections are not
+read on sync; they are imported once when the catalog is created
+(FR-126), and after that the web UI owns the inventory. Taking a
+catalog down because someone fat-fingered a colon
+is the wrong trade.</p>
+<h3 id="frontmatter">Frontmatter</h3>
+<p>Twenty-four fields, plus legacy spellings, plus everything else. The
+full list is FR-067; the rules that are easy to get wrong:</p>
+<ul>
+<li><code>tags</code> are lower-cased, de-duplicated and <strong>sorted</strong>. <code>materials</code> and
+  <code>printers</code> keep their case and order but de-duplicate
+  case-insensitively (FR-068).</li>
+<li><code>material</code>, <code>printer</code> and <code>profile</code> are accepted as singular aliases;
+  <code>packaging_cost</code> is an alias for <code>shipping_cost</code> (FR-069).</li>
+<li><code>failure_risk</code> accepts only <code>low</code>/<code>medium</code>/<code>high</code>; anything else is
+  treated as unset, not as an error (FR-070).</li>
+<li><code>yield</code> defaults to 1 and must be ≥ 1 (FR-072).</li>
+<li>An unquoted <code>date: 2026-07-08</code> parses as a <strong>date object</strong>, not a
+  string, in every YAML library. Normalize it to <code>YYYY-MM-DD</code> on the way
+  in — this bit the desktop app twice.</li>
+<li><strong>Every unrecognized key is preserved verbatim</strong> into
+  <code>extra_frontmatter</code> (FR-074). One real project carries a whole nested
+  <code>revisions:</code> table that only its own Python script reads. Dropping it
+  on import and writing it back out empty would destroy work.</li>
+</ul>
+<h3 id="derivation">Derivation</h3>
+<p>Nothing below is ever declared; it is computed on import and stored.</p>
+<table>
+<thead>
+<tr>
+<th>Derived</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Categories</td>
+<td>Ancestor folder names</td>
+</tr>
+<tr>
+<td>Title</td>
+<td><code>title:</code> → folder name, <code>-</code>/<code>_</code> → spaces, first letter capitalized only</td>
+</tr>
+<tr>
+<td>Description</td>
+<td><code>description:</code> → first README paragraph that is not a heading or an image, markdown stripped, 240 chars</td>
+</tr>
+<tr>
+<td>Cover</td>
+<td><code>cover:</code> filename → first <code>cover.*</code> / <code>*preview*</code> / <code>*_render*</code> → first image → none</td>
+</tr>
+<tr>
+<td>File kind</td>
+<td>Last extension, per the FR-081 table</td>
+</tr>
+<tr>
+<td>Capabilities</td>
+<td><code>printable</code> from print/mesh, <code>parametric</code> from script, <code>editable</code> from cad, <code>electronics</code>/<code>firmware</code> from those kinds, <code>assembly</code> from having non-printed parts, <code>kit</code> from having components</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<hr />
+<h2 id="repository-access">Repository access</h2>
+<p>A public repository needs nothing — an anonymous <code>git clone</code> over
+HTTPS (FR-213).</p>
+<p>A <strong>private</strong> repository is read with a <strong>fine-grained personal access
+token</strong> that a member creates on GitHub and pastes when linking the
+source (FR-204):</p>
+<ul>
+<li>scoped to <strong>that one repository</strong>;</li>
+<li>permissions <strong>Contents: read-only</strong> and <strong>Metadata: read-only</strong>, and
+  nothing else;</li>
+<li>with an expiry, which GitHub requires anyway.</li>
+</ul>
+<p>The backend stores it encrypted with <code>SOURCE_TOKEN_KEY</code> from the
+environment, never returns it after saving, and passes it only to the
+one clone it authorizes (FR-205). When it expires, the next sync fails
+with <code>SOURCE_TOKEN_INVALID</code> and the source page asks for a new one; the
+imported catalog stays as it was (FR-208).</p>
+<p>A GitHub App would avoid handling a token at all, but it needs a public
+callback URL and webhook endpoint, and this platform is not reachable
+from the internet (NFR-023). A read-only token for one repository, held
+by a server only its owners can reach, is the proportionate choice.</p>
+<hr />
+<h2 id="printable-files-uploads-against-a-project">Printable files: uploads against a project</h2>
+<p>Almost every real 3D-model repository gitignores its geometry, and the
+reference catalog says so in as many words:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a># The catalog reads these off disk at runtime, so they work fine locally,
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a># but they are far too big for git.
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>*.stl
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>*.3mf
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>*.obj
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>*.step
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>*.gcode
+</code></pre></div>
+<p>So a fresh clone brings READMEs, scripts and cover images, and no
+printable file. Each project's printable files are <strong>uploaded</strong> to it in
+the browser and stored by the platform (FR-050). They keep their path
+inside the project — <code>out/Pencil_PLA_5h45m.gcode.3mf</code> — so output-folder
+rules, cost grouping and the customizer's inputs work exactly as they do
+on disk.</p>
+<p>Uploads belong to the project's ID, not its path, so they survive a
+renamed folder (FR-220). A sync reports how many projects still have no
+printable files (FR-046), which is the list of uploads left to do.</p>
+<p>Only files inside an output folder are priced (FR-089), so a project's
+cost card appears once its sliced <code>.3mf</code> is uploaded to <code>out/</code>.</p>
+<hr />
+<h2 id="sync-the-lifecycle">Sync: the lifecycle</h2>
+<div class="mermaid">stateDiagram-v2
+    [*] --&gt; never_run : source linked (FR-039)
+    never_run --&gt; running : sync requested
+    ok --&gt; running : manual or scheduled (FR-042)
+    failed --&gt; running : retry
+    running --&gt; ok : staged set swapped in
+    running --&gt; failed : clone / walk / parse error
+
+    note right of failed
+        The previously imported state
+        is left completely intact (FR-044).
+    end note</div>
+<p>A sync is <strong>staged, then swapped</strong>. It walks into a staging set, and
+only when the whole walk succeeds does it diff against the live set and
+apply. There is no window in which a member sees a half-imported
+catalog (NFR-017).</p>
+<div class="mermaid">sequenceDiagram
+    autonumber
+    actor Member
+    participant API as FastAPI
+    participant Job as Sync job
+    participant Git as GitHub
+    participant DB as PostgreSQL
+
+    Member-&gt;&gt;API: POST /catalogs/{id}/sync
+    API-&gt;&gt;DB: source.last_status = running
+    API--&gt;&gt;Member: 202 Accepted + sync_id
+    API-&gt;&gt;Job: enqueue
+
+    Job-&gt;&gt;Git: shallow clone at branch
+    Note right of Git: HTTPS, token if private,&lt;br/&gt;byte cap, wall-clock timeout (NFR-010)
+    Git--&gt;&gt;Job: tree at commit b40d5f1
+
+    Job-&gt;&gt;Job: read catalog.yaml (defaults on error)
+    Job-&gt;&gt;Job: walk — the core invariant
+    Job-&gt;&gt;Job: parse frontmatter, derive, hash
+    Job-&gt;&gt;DB: write into a STAGING set
+
+    alt any step failed
+        Job-&gt;&gt;DB: discard staging, last_status = failed, record the error
+    else walk complete
+        Job-&gt;&gt;DB: diff live vs staging, swap in
+        Note over DB: a vanished folder is marked removed,&lt;br/&gt;never deleted, so its uploads and&lt;br/&gt;kit references survive (FR-045)
+        Job-&gt;&gt;DB: last_status = ok, last_commit_sha = b40d5f1
+    end</div>
+<p>The diff produces five outcomes per project:</p>
+<ul>
+<li><strong>created</strong> — a path that matches nothing existing.</li>
+<li><strong>updated</strong> — same project, changed text or frontmatter.</li>
+<li><strong>moved</strong> — the folder was renamed or relocated. Same project, new
+  path, uploads and kit references intact (FR-220).</li>
+<li><strong>suspected move</strong> — an ambiguous match, held for a member to
+  confirm; both rows survive meanwhile (FR-221).</li>
+<li><strong>removed</strong> — the folder is genuinely gone. The row is marked
+  removed, <strong>not deleted</strong> (FR-045).</li>
+</ul>
+<p>The sync review lists all five for the last sync (FR-223).</p>
+<h3 id="staying-up-to-date">Staying up to date</h3>
+<table>
+<thead>
+<tr>
+<th>Trigger</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scheduled</strong></td>
+<td>Every <code>sync_interval_minutes</code>, if set (FR-042)</td>
+</tr>
+<tr>
+<td><strong>Manual "Sync now"</strong></td>
+<td>A member clicks, or after pushing (FR-042)</td>
+</tr>
+</tbody>
+</table>
+<p>There is no push webhook: GitHub cannot reach a server on the home
+network, and the schedule plus a button covers a catalog edited by two
+people.</p>
+<h3 id="why-move-detection-matters">Why move detection matters</h3>
+<p>Without it, renaming <code>keychains/mexico-jersey</code> to
+<code>keychains/mexico-2026</code> is a removal plus an unrelated creation. The new
+row would arrive with no uploaded files and no price, and every kit line
+would still point at the removed one.</p>
+<p>So a sync matches disappeared folders against newly appeared ones by
+their <strong>file content hashes</strong>, using path similarity only to break ties.
+A confident match is a move and carries everything forward (FR-220). An
+ambiguous one is held as a <em>suspected move</em> until a member says which
+it is (FR-221).</p>
+<h3 id="safety">Safety</h3>
+<p>A clone is HTTPS only, shallow at one ref, capped in bytes
+(<code>GIT_CLONE_MAX_BYTES</code>) and time (<code>GIT_CLONE_TIMEOUT_SECONDS</code>), and its
+tree is input to the importer, never executed by it (NFR-010). Scripts
+run only in the customizer's sandbox, and only when asked.</p>
+<p>The token is passed to that one command through a credential helper,
+never embedded in the remote URL, so the <code>git</code> command echoed on a
+failure cannot leak it (FR-205).</p>
+<hr />
+<h2 id="upload-the-pipeline">Upload: the pipeline</h2>
+<div class="mermaid">sequenceDiagram
+    autonumber
+    actor Member
+    participant UI as Browser
+    participant API as FastAPI
+    participant FS as File store
+    participant Job as Ingest job
+
+    Member-&gt;&gt;UI: drags projects.zip, or files onto a project
+    UI-&gt;&gt;API: POST /catalogs/{id}/uploads
+    API-&gt;&gt;FS: stream to a staging prefix
+    API--&gt;&gt;UI: 202 Accepted + upload_id
+    API-&gt;&gt;Job: enqueue ingest
+    Job-&gt;&gt;Job: expand archive (hardened, NFR-009)
+    Job-&gt;&gt;Job: walk the tree — same walker as sync
+    Job-&gt;&gt;Job: parse frontmatter, derive, hash
+    Job-&gt;&gt;FS: move blobs to content-addressed keys
+    Job-&gt;&gt;API: upsert projects, files, slice summaries
+    Job--&gt;&gt;UI: progress + final summary</div>
+<h3 id="archive-hardening">Archive hardening</h3>
+<p>Every zip entry is rejected unless it passes all of:</p>
+<ul>
+<li>no absolute path, no <code>..</code> segment, no drive letter</li>
+<li>not a symlink or a hardlink</li>
+<li>resolved destination still inside the target prefix, checked <strong>after</strong>
+  resolution, not before</li>
+<li>per-entry and total uncompressed size under the cap</li>
+<li>compression ratio under the bomb threshold</li>
+<li>extension on the allowlist (FR-060)</li>
+</ul>
+<p>A rejected archive fails whole with <code>ARCHIVE_UNSAFE</code>.</p>
+<h3 id="storage">Storage</h3>
+<p>There is no quota. The catalog shows its total stored bytes (FR-035),
+and the cluster's disk alerting covers the volume. Identical files are
+stored once (FR-084).</p>
+<hr />
+<h2 id="where-do-i-do-what">Where do I do what?</h2>
+<table>
+<thead>
+<tr>
+<th>I want to…</th>
+<th>Go to</th>
+<th>Look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Link the catalog repository</td>
+<td>New catalog → <strong>GitHub</strong></td>
+<td>Repo URL, branch, and a token if it is private</td>
+</tr>
+<tr>
+<td>Replace an expired token</td>
+<td>Catalog → <strong>Source</strong></td>
+<td><strong>Replace token</strong></td>
+</tr>
+<tr>
+<td>Add printable files to a project</td>
+<td>Project → <strong>Files</strong></td>
+<td><strong>Upload</strong>; keep sliced files under <code>out/</code></td>
+</tr>
+<tr>
+<td>Start a catalog without git</td>
+<td>New catalog → <strong>Hosted</strong></td>
+<td><strong>Upload files</strong> or drop a <code>.zip</code></td>
+</tr>
+<tr>
+<td>See which projects still lack files</td>
+<td>Catalog → <strong>Sync status</strong></td>
+<td>The count of projects with no printable files</td>
+</tr>
+<tr>
+<td>Pull a commit in now</td>
+<td>Catalog → <strong>Sync status</strong></td>
+<td><strong>Sync now</strong></td>
+</tr>
+<tr>
+<td>Rename a project without breaking kits</td>
+<td>Rename the folder in git</td>
+<td>The sync detects the move (FR-220)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="everyday-problems">Everyday problems</h3>
+<p><strong>"I pushed to GitHub and nothing changed."</strong> Syncs run on a schedule.
+Hit <strong>Sync now</strong>; the commit SHA on the status panel tells you what was
+actually imported.</p>
+<p><strong>"My project turned into a category."</strong> It has a subfolder the importer
+does not know is output. Add that folder's name to <code>output_dirs</code>.</p>
+<p><strong>"Everything says 0 g and the price is blank."</strong> No sliced <code>.3mf</code> in
+an output folder. Upload it under <code>out/</code>; a <code>.3mf</code> at the project root
+is a <em>source</em> file and prices at nothing (FR-089).</p>
+<hr />
+<h2 id="failure-modes">Failure modes</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>What the platform does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Repository unreachable</td>
+<td><code>REPO_UNREACHABLE</code>, live catalog untouched</td>
+</tr>
+<tr>
+<td>Private repo, no token</td>
+<td><code>SOURCE_TOKEN_REQUIRED</code></td>
+</tr>
+<tr>
+<td>Token expired or revoked</td>
+<td><code>SOURCE_TOKEN_INVALID</code>; imported catalog stays readable (FR-208)</td>
+</tr>
+<tr>
+<td>Clone exceeds size or time cap</td>
+<td>Sync fails, cap named in the error, live catalog untouched</td>
+</tr>
+<tr>
+<td>Malformed <code>catalog.yaml</code></td>
+<td>Defaults used, warning on the sync record</td>
+</tr>
+<tr>
+<td>Malformed frontmatter in one project</td>
+<td>That project imports with derived values, warning listed; the sync still succeeds</td>
+</tr>
+<tr>
+<td>Project folder disappeared</td>
+<td>Marked removed, row and uploads retained (FR-045)</td>
+</tr>
+<tr>
+<td>Zip contains a traversal entry</td>
+<td><code>ARCHIVE_UNSAFE</code>, nothing extracted</td>
+</tr>
+<tr>
+<td>Two files with identical content</td>
+<td>Stored once, referenced twice</td>
+</tr>
+<tr>
+<td><code>.3mf</code> present but unparseable</td>
+<td>File imports, slice summary absent, cost row hidden</td>
+</tr>
+</tbody>
+</table>
+<h2 id="related-requirements">Related requirements</h2>
+<p>Source types and sync: §3.4. Projects and derivation: §3.5 (FR-061 –
+FR-080). Files and slice summaries: §3.6 (FR-081 – FR-094). The storage
+and archive hardening rules are NFR-008 through NFR-010. The schema all
+of this writes into is in <a href="../database-schema/"><code>database-schema.md</code></a>;
+the endpoints are in <a href="../api-specification/"><code>api-specification.md</code></a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "toc.integrate", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+      
+        <script src="../../javascripts/mermaid-init.js"></script>
+      
+    
+  </body>
+</html>

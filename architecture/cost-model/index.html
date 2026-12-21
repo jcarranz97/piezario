@@ -1,0 +1,1525 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Hosted catalog platform for makers — organize, share and price your projects">
+      
+      
+      
+      
+        <link rel="prev" href="../catalog-sources/">
+      
+      
+        <link rel="next" href="../customizer/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Cost Model - Piezario Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#cost-model" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Piezario Documentation" class="md-header__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Piezario Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Cost Model
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../requirements/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Requirements
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../repository-layout/" class="md-tabs__link">
+          
+  
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Piezario Documentation" class="md-nav__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Piezario Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../requirements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Requirements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository Layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../backend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frontend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../database-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../catalog-sources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog Sources & Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cost Model
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cost Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#two-kinds-of-input-one-owner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two kinds of input, one owner
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-formula" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The formula
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#materials-and-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Materials and machine
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Materials and machine">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#filament" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filament
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Machine
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-failure-risk-buffer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The failure-risk buffer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#yield" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Yield
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supplies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supplies
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batches-estimate-vs-real-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Batches: Estimate vs. real runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kits
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Kits">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#resolution-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Resolution limits
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#back-solving-a-price" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back-solving a price
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rendering-the-card" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rendering the card
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#implementation-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Implementation notes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#failure-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Failure modes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#related-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../customizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Customizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="cost-model">Cost Model</h1>
+<p>What a print costs, what it should sell for, and where each input to
+that number lives.</p>
+<p>The project here is the desktop app's, carried over whole — it works and
+it is in daily use. What changes is <em>where the inputs live</em>, and that
+change is the whole design problem.</p>
+<hr />
+<h2 id="two-kinds-of-input-one-owner">Two kinds of input, one owner</h2>
+<p>Costing needs two kinds of input.</p>
+<table>
+<thead>
+<tr>
+<th>The <strong>project</strong> knows</th>
+<th>The <strong>catalog</strong> knows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Grams and seconds per plate</td>
+<td>What a kilogram of PLA costs</td>
+</tr>
+<tr>
+<td>Which materials, in what proportion</td>
+<td>What the printer cost and how long it lasts</td>
+</tr>
+<tr>
+<td>How many pieces per plate (<code>yield</code>)</td>
+<td>What electricity costs</td>
+</tr>
+<tr>
+<td>Which supplies, in what quantity</td>
+<td>What a bag of 100 rings cost</td>
+</tr>
+<tr>
+<td>How many minutes of labor</td>
+<td>What an hour of labor is worth</td>
+</tr>
+<tr>
+<td>Failure risk, labor basis</td>
+<td>The default markup and the local tax</td>
+</tr>
+</tbody>
+</table>
+<p>The project's half is a <strong>fact about the design</strong>. The catalog's half is
+a <strong>fact about the business</strong> — and the business is the catalog's
+members together, so there is one copy of it. <code>projects</code> carries grams,
+seconds, quantities and percentages; <code>cost_settings</code>, <code>filaments</code> and
+<code>supplies</code> are keyed to the <strong>catalog</strong> (FR-113, FR-116, FR-129). Every
+member sees the same cost card for the same project.</p>
+<p>This is the desktop app's arrangement, where <code>catalog.yaml</code> held the
+inventory beside the models. The hosted version keeps the split between
+the two halves so a price is never stored on a project, and imports the
+inventory out of <code>catalog.yaml</code> once when the catalog is created
+(FR-126).</p>
+<p>Supply lines reference a <strong>string key</strong>, not a foreign key (FR-128). A
+README may name <code>bolsa-de-carton</code> before anyone has recorded buying
+one; that line prices as explicitly unresolved and contributing nothing,
+rather than failing the import.</p>
+<hr />
+<h2 id="the-formula">The formula</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>landed = (filament + machine) / yield
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>       + supplies + packaging + shipping
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>       + labor / (yield if labor_basis = plate else 1)
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>       + what its components cost              # kits only
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>profit = landed_own × markup_percent
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>       + the components' own profits           # FR-138
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>discount = (landed + profit) × discount_percent
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>total    = landed + profit − discount          # price before tax
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>tax      = total × tax_percent
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>price    = total + tax
+</code></pre></div>
+<div class="mermaid">flowchart LR
+    subgraph Project["From the project"]
+        G["grams · seconds&lt;br/&gt;per-material split"]
+        Q["supply and packaging&lt;br/&gt;quantities"]
+        Y["yield · labor_minutes&lt;br/&gt;labor_basis · failure_risk"]
+    end
+
+    subgraph Business["From the catalog's rates and inventory"]
+        R["filament rates"]
+        MR["printer · power&lt;br/&gt;electricity"]
+        SP["supply unit prices&lt;br/&gt;derived from purchases"]
+        LR["labor rate"]
+        MK["markup · tax"]
+    end
+
+    G --&gt; FIL["Filament"]
+    R --&gt; FIL
+    G --&gt; MAC["Machine"]
+    MR --&gt; MAC
+    Q --&gt; SUP["Supplies + packaging"]
+    SP --&gt; SUP
+    Y --&gt; LAB["Labor"]
+    LR --&gt; LAB
+
+    FIL --&gt; RISK["× failure risk&lt;br/&gt;÷ yield"]
+    MAC --&gt; RISK
+    RISK --&gt; LANDED["Landed cost"]
+    SUP --&gt; LANDED
+    LAB --&gt; LANDED
+    SHIP["Shipping"] --&gt; LANDED
+    COMP["Components' cost&lt;br/&gt;kits"] --&gt; LANDED
+
+    LANDED --&gt; PROFIT["+ profit&lt;br/&gt;landed × markup&lt;br/&gt;+ components' own margins"]
+    MK --&gt; PROFIT
+    PROFIT --&gt; DISC["− discount&lt;br/&gt;out of the margin, never the cost"]
+    DISC --&gt; TOTAL["Price before tax"]
+    TOTAL --&gt; TAX["+ tax&lt;br/&gt;once, on the whole total"]
+    TAX --&gt; PRICE["Price"]
+
+    classDef cat fill:#0369a1,stroke:#075985,color:#fff
+    classDef view fill:#166534,stroke:#14532d,color:#fff
+    classDef out fill:#c2410c,stroke:#9a3412,color:#fff
+    class G,Q,Y cat
+    class R,MR,SP,LR,MK view
+    class LANDED,PRICE out</div>
+<p><strong>Order matters, and only this order is correct.</strong> Markup is a margin
+on cost — revenue you keep. Tax is collected on the price you charge.
+The final number is the same either way, since two flat percentages
+commute, but the split into <em>profit</em> and <em>tax</em> is only right when markup
+comes first. A maker reading "profit: $0.17" needs that to be their
+money.</p>
+<p>Two smaller rules follow the same logic:</p>
+<ul>
+<li><strong>A discount comes out of the margin, never out of the cost</strong>
+  (FR-139). A discount deeper than the markup shows as a <em>negative
+  profit</em> — sold below cost — rather than quietly making the part look
+  cheaper to produce than it is.</li>
+<li><strong>Tax is charged exactly once, on the whole pre-tax total</strong> (FR-140).
+  Adding up component <em>prices</em> by hand charges it twice.</li>
+</ul>
+<hr />
+<h2 id="materials-and-machine">Materials and machine</h2>
+<h3 id="filament">Filament</h3>
+<p>The rate for a given material resolves in three steps:</p>
+<ol>
+<li>the pinned filament's own <code>price_per_kg</code>, if one is set</li>
+<li><code>filament_per_kg_by_type[MATERIAL]</code>, matched uppercase</li>
+<li><code>filament_per_kg</code>, the default</li>
+</ol>
+<p><strong>Per-material pricing is not optional.</strong> When the slice summary breaks
+weight down by filament — which every modern slicer records — each
+material is priced at its own rate (FR-132). A two-colour print of 20 g
+PLA and 5 g TPU is not 25 g at a blended rate; at $12.99 and $39.99 that
+error is 40%.</p>
+<p>Only when there is no breakdown does it fall back to the plate total at
+the default rate.</p>
+<h3 id="machine">Machine</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>depreciation = (printer_price + maintenance_cost) / lifespan_hours
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>electricity  = (power_watts / 1000) × electricity_per_kwh
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>rate/hour    = (depreciation + electricity) × risk_factor
+</code></pre></div>
+<p>With realistic numbers — a $1000 printer, $250 of maintenance, 5000
+hours, 150 W, $0.11/kWh — that is $0.25/h of depreciation and $0.0165/h
+of power: <strong>$0.2665/h</strong>, or $0.346/h at medium risk. The rate is null
+when neither half is configured, and the row simply does not appear.</p>
+<h3 id="the-failure-risk-buffer">The failure-risk buffer</h3>
+<p><code>low</code> 1.1, <code>medium</code> 1.3, <code>high</code> 1.7 by default, and it scales <strong>both</strong>
+filament and machine time (FR-134) — because a failed print wastes the
+plastic and the hours in the same proportion. Applying it to filament
+alone, which is the intuitive mistake, understates a long print badly.</p>
+<p>A project with no declared <code>failure_risk</code> is costed at the <code>medium</code>
+factor.</p>
+<h3 id="yield">Yield</h3>
+<p><code>yield: 52</code> means one plate produces 52 keycaps. Filament and machine
+cost divide by it. Supplies, packaging and shipping never do — they are
+per finished piece by their nature.</p>
+<p>Labor is the one that could genuinely be either, so it is <strong>declared,
+not guessed</strong>: <code>labor_basis: plate</code> divides labor by yield, <code>part</code>
+(the default) does not. Only the author knows whether those five
+minutes were spent on the plate or on each piece.</p>
+<hr />
+<h2 id="supplies">Supplies</h2>
+<p>A supply's unit price is <strong>derived from its purchase history and never
+stored</strong> (FR-118):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>unit_price = Σ package_price / Σ package_quantity
+</code></pre></div>
+<p>over purchases flagged as counting toward the price.</p>
+<p>It is <strong>quantity-weighted, not an average of rates</strong>. Buying 100 rings
+for $20 and later 10 for $5 gives $25 / 110 = <strong>22.7¢</strong>, not the 35¢ an
+average of the two rates would produce. This distinction has a pinned
+test in the desktop app and should keep one here.</p>
+<p>A supply with no qualifying purchase has a null unit price, contributes
+zero, and is listed by name under <code>unresolved_supplies</code> on the cost card
+(FR-119). The row is not silently dropped — a maker needs to know <em>why</em>
+their kit looks cheap.</p>
+<p>Legacy flat supplies — a bare <code>price:</code> with no purchase history — import
+as a single undated purchase (FR-121).</p>
+<hr />
+<h2 id="batches-estimate-vs-real-runs">Batches: Estimate vs. real runs</h2>
+<p>Not every sliced file is the same kind of thing.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>out/plate.gcode.3mf              → the "Estimate" group — the reference print
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>out/order-1042/plate.gcode.3mf   → batch "order-1042" — one real customer order
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>out/order-1043/plate.gcode.3mf   → batch "order-1043"
+</code></pre></div>
+<p>Files directly inside an output directory form the <strong>Estimate</strong> group;
+each named subdirectory beneath it forms its own group, summed
+independently (FR-136). Estimate sorts first, then batches by name.</p>
+<p>Two rules about which files count at all:</p>
+<ul>
+<li><strong>Only files inside an output directory are priced.</strong> A <code>.3mf</code> at the
+  project root is a <em>source</em> file — the editable project — and prices at
+  nothing (FR-089).</li>
+<li><strong>Geometry is never opened to render a page</strong> (NFR-004). Every gram
+  and second comes from a <code>slice_summaries</code> row extracted once at
+  import. This is what makes a 100-project catalog page fast.</li>
+</ul>
+<hr />
+<h2 id="kits">Kits</h2>
+<p>A kit is a project whose components list is non-empty. It usually prints
+nothing itself: it is a bag holding three clickers, three keycaps and a
+lip balm holder.</p>
+<div class="mermaid">flowchart TD
+    K["Clicker kit&lt;br/&gt;packaging: 1 bag · labor: 10 min"]
+    K --&gt;|"×3 · supplies, labor"| A[MX clicker base]
+    K --&gt;|"×3 · supplies, labor"| B[MX clicker keycap&lt;br/&gt;yield 52 · labor_basis plate]
+    K --&gt;|"×1 · supplies, labor"| C[Lip balm holder]
+
+    A --&gt; A1["print + supplies + labor&lt;br/&gt;NOT packaging, NOT shipping"]
+    B --&gt; B1["print ÷ 52 + supplies + labor ÷ 52"]
+    C --&gt; C1["print + supplies + labor"]
+
+    classDef kit fill:#c2410c,stroke:#9a3412,color:#fff
+    class K kit</div>
+<p>Three rules govern it, and each exists because the naive version is
+wrong:</p>
+<p><strong>A component brings its own margin.</strong> Its cost joins the kit's landed
+cost and its markup joins the kit's profit (FR-138). A price you
+back-solved on a keychain survives being sold inside a kit — it does not
+get re-marked-up at the kit's rate, and it does not lose its margin
+either.</p>
+<p><strong>A component brings only what its <code>include</code> set allows.</strong> The print
+always; <code>supplies</code> and <code>labor</code> by default; <code>packaging</code> and <code>shipping</code>
+only when explicitly asked. A kit is bagged once and posted once — three
+clickers inside it do not each bring their own bag. An <strong>explicitly
+empty</strong> include set means print-only and must not be replaced by the
+default (FR-096).</p>
+<p><strong>A component is re-costed from scratch, with its own settings.</strong> Its
+own failure risk, its own preferred filament, its own yield and labor
+basis, its own markup and discount, and its own nested components. Not
+the kit's.</p>
+<h3 id="resolution-limits">Resolution limits</h3>
+<p>Component resolution walks a graph, so it is bounded on three axes, each
+producing a distinct, human-readable note on the offending line
+(FR-100):</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Note shown</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cycle detected</td>
+<td>"Skipped: this would make the kit contain itself."</td>
+</tr>
+<tr>
+<td>Nesting past the depth cap</td>
+<td>"Skipped: nested more than 5 kits deep."</td>
+</tr>
+<tr>
+<td>More components than the count cap</td>
+<td>"Skipped: more than 32 components on one page."</td>
+</tr>
+<tr>
+<td>Unresolvable reference</td>
+<td>"No project with this id — it may have been removed."</td>
+</tr>
+<tr>
+<td>No sliced output</td>
+<td>"No sliced file in an output folder, so the print costs nothing."</td>
+</tr>
+<tr>
+<td>Discount deeper than margin</td>
+<td>"Its discount is deeper than its margin — sold below cost."</td>
+</tr>
+</tbody>
+</table>
+<p>The cycle check must run <strong>before</strong> the memoization lookup, or a cycle
+memoizes itself into an infinite loop.</p>
+<p>Components resolve by <strong>project ID</strong>, not by path (FR-098). In the desktop
+app they resolved by slug, so renaming a folder silently broke every kit
+referencing it, and a "missing" chip was the only symptom. That single
+failure is the reason project identity is a surrogate key here.</p>
+<hr />
+<h2 id="back-solving-a-price">Back-solving a price</h2>
+<p>Makers do not think in markup percentages. They think "this sells for
+$8." So the price field is editable: type a target and the markup is
+back-solved and saved (FR-142).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>markup_percent = (target_pre_tax − landed) / landed × 100
+</code></pre></div>
+<p>For a kit, the target is measured against the sum of its components,
+whose own margins are not the kit's to rewrite:</p>
+<ul>
+<li><strong>Below the sum</strong>, the field back-solves the kit's <strong>discount</strong>. This
+  is the normal case — a bag of three parts sells for less than the
+  three separately.</li>
+<li><strong>Above the sum</strong>, the extra is profit carried by the <strong>kit's own
+  markup</strong> on what it adds itself: its labor and its supplies. Because
+  that changes what the sale earns, the card shows the new price, the
+  extra profit and the resulting markup, and waits for a confirm before
+  writing. Any kit discount is cleared in the same write, since a kit
+  priced up is no longer selling below its parts.</li>
+<li>A kit that adds <strong>no cost of its own</strong> has nothing to mark up. The card
+  says so and points at raising a component's price instead.</li>
+</ul>
+<p>Values are rounded to two decimals, which is why real catalog
+frontmatter contains lines like <code>markup_percent: 143.61</code> — the artefact
+of someone typing a round price.</p>
+<hr />
+<h2 id="rendering-the-card">Rendering the card</h2>
+<p>Row order, each shown only when it has a value:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>Components
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>Filament
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>Machine
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>Supplies
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>Packaging
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>Shipping
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>Labor
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>─────────────────
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>Landed cost            ← bold
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>Profit (70%)           ← "(70% blended)" for a kit
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>Kit discount (15%)     ← shown as −$0.06
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>Price before tax
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>Tax (8%)
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>─────────────────
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>Price                  ← bold, and editable (FR-142)
+</code></pre></div>
+<p>Every row expands to the arithmetic that produced it (FR-143): filament
+to the per-file grams and rate, supplies to each line's quantity × unit
+price, components to each line's unit cost and quantity.</p>
+<p><strong>A missing input hides its row; it never fails the page</strong> (FR-144). No
+rate, no slice data and no priced supplies means no cost card at all —
+and the endpoint returns <code>204</code>, not an error.</p>
+<p>The group header carries the batch name and, when <code>yield &gt; 1</code>, the label
+<code>per unit · 52 per plate</code>, because a card showing $0.014 with no context
+looks like a bug.</p>
+<hr />
+<h2 id="implementation-notes">Implementation notes</h2>
+<p>The pricing engine lives in <code>app/costing/</code> and is <strong>pure</strong>: it takes a
+resolved input structure and returns numbers. It performs no queries, no
+I/O and no permission checks. That makes the whole formula — including
+every kit rule above — unit-testable from fixtures, which is the only
+practical way to keep it correct.</p>
+<p>The service layer around it does the querying: load the project, its slice
+summaries, its supply lines, its component graph; load the caller's cost
+settings, filaments and supplies <strong>of the project's catalog</strong>; hand the
+lot to the engine.</p>
+<div class="mermaid">sequenceDiagram
+    autonumber
+    actor Member
+    participant API as GET /projects/{id}/cost
+    participant DB as PostgreSQL
+    participant Eng as costing engine (pure)
+
+    Member-&gt;&gt;API: request
+    API-&gt;&gt;API: membership check
+    API-&gt;&gt;DB: project + slice summaries + supply lines + components
+    API-&gt;&gt;DB: the catalog's cost_settings, filaments, supplies
+    API-&gt;&gt;Eng: compute(project_facts, catalog_rates)
+    Eng--&gt;&gt;API: landed 0.24 · price 0.44 · unresolved: []
+    API--&gt;&gt;Member: the cost card</div>
+<p>Nothing about a price is ever stored on the project; it is computed on
+every request from the two halves.</p>
+<p>Money is <code>Numeric</code> in the database and <code>Decimal</code> in Python, never
+<code>float</code>. The currency is a bare prefix string (<code>"$"</code>), not an ISO code —
+carried over from the desktop app, and adequate as long as one catalog has
+one currency. Rounding happens at the presentation edge only; every
+intermediate stays full-precision, or a kit of 52 keycaps accumulates
+visible error.</p>
+<hr />
+<h2 id="failure-modes">Failure modes</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>What the cost card does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No rates configured for the catalog</td>
+<td>Card absent; the UI points at Settings</td>
+</tr>
+<tr>
+<td>No sliced <code>.3mf</code> in an output folder</td>
+<td>Filament and machine rows hidden; supplies and labor still price</td>
+</tr>
+<tr>
+<td><code>.3mf</code> present but at the project root</td>
+<td>Treated as source, prices at nothing (FR-089)</td>
+</tr>
+<tr>
+<td>Supply key not in the catalog's inventory</td>
+<td>Line contributes 0, listed in <code>unresolved_supplies</code></td>
+</tr>
+<tr>
+<td>Filament material not in the rate table</td>
+<td>Falls back to the default rate</td>
+</tr>
+<tr>
+<td>Neither printer price nor power configured</td>
+<td>Machine row hidden entirely</td>
+</tr>
+<tr>
+<td><code>labor_per_hour</code> unset</td>
+<td>Falls back to 20/hour (FR-131)</td>
+</tr>
+<tr>
+<td>Kit component removed</td>
+<td>Line shown with a note; the rest of the kit still prices</td>
+</tr>
+<tr>
+<td>Discount deeper than markup</td>
+<td>Profit renders negative — sold below cost, said out loud</td>
+</tr>
+</tbody>
+</table>
+<h2 id="related-requirements">Related requirements</h2>
+<p>The cost model: §3.10 (FR-129 – FR-146). Kits and components: §3.7
+(FR-095 – FR-102). Inventory: §3.9 (FR-113 – FR-128). Slice summaries:
+FR-087 – FR-089. The tables are in
+<a href="../database-schema/#cost-settings"><code>database-schema.md</code></a>; the endpoints
+are in
+<a href="../api-specification/#8-inventory-cost"><code>api-specification.md</code></a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "toc.integrate", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+      
+        <script src="../../javascripts/mermaid-init.js"></script>
+      
+    
+  </body>
+</html>
