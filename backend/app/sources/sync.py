@@ -38,6 +38,7 @@ from app.imports.kinds import FileKind
 from app.imports.walker import walk
 from app.inventory.sync import apply_inventory, stage_inventory
 from app.models import utcnow
+from app.projects import components
 from app.projects.derived import apply_readme, refresh_from_files
 from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHistory
 from app.sources import crypto, git
@@ -594,6 +595,7 @@ def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> No
         apply(db, catalog, run, staged, outcome)
         apply_assets(db, catalog.id, assets, outcome)
         apply_inventory(db, catalog.id, inventory, outcome)
+        components.bind_catalog(db, catalog.id)
     except AppExceptionError as exc:
         db.rollback()
         _fail(db, run, source, exc.error_code, exc.message)

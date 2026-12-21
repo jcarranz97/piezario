@@ -547,22 +547,32 @@ CREATE UNIQUE INDEX catalog_asset_path_active
 CREATE TABLE project_components (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     parent_project_id UUID NOT NULL REFERENCES projects(id),
-    component_project_id UUID NOT NULL REFERENCES projects(id),
+    -- The path (or id) exactly as the README wrote it.
+    reference VARCHAR(500) NOT NULL,
+    -- Bound when the README is read and kept while the project lives,
+    -- so a rename or move does not break the kit (FR-098). NULL: the
+    -- reference names no project, shown as a placeholder (FR-099).
+    component_project_id UUID REFERENCES projects(id),
     quantity INTEGER NOT NULL,
     -- Subset of supplies/labor/packaging/shipping. Empty means
     -- print-only and must NOT be replaced by the default (FR-096).
-    include_parts TEXT[] NOT NULL DEFAULT ARRAY['supplies','labor'],
-    active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    include_parts VARCHAR(20)[] NOT NULL,
+    position INTEGER NOT NULL,
 
     CONSTRAINT component_quantity_positive CHECK (quantity >= 1),
     CONSTRAINT component_not_self CHECK (parent_project_id <> component_project_id)
 );
 
-CREATE UNIQUE INDEX model_component_unique_active
-    ON project_components(parent_project_id, component_project_id) WHERE active;
+CREATE UNIQUE INDEX project_component_unique_reference
+    ON project_components(parent_project_id, reference);
 ```
+
+The rows are derived from the README's `components:` and rebuilt
+whenever it is read — at the end of a sync, after every project is in
+place, and when the editor saves — so they are deleted rather than
+deactivated. A line that was bound keeps its project; a new one is
+resolved by id, current path, then a path the project used to have.
+Duplicates merge, by reference and by the project they reach (FR-097).
 
 The `CHECK` catches only the trivial one-step cycle. Longer cycles
 (A → B → A) cannot be expressed as a row constraint and are detected

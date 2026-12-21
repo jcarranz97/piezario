@@ -641,6 +641,14 @@ project's preferred one; a key that names no filament (the UI sends
     { "kind": "supply", "key": "jump-ring", "name": "Jump ring", "unit": "piece",
       "quantity": "1", "unit_price": "0.1421", "line_total": "0.1421" }
   ],
+  "components": [
+    { "reference": "clickers/mx-clicker-keycap", "project_id": "p2-…",
+      "path": "clickers/mx-clicker-keycap", "title": "MX clicker keycap",
+      "cover_file_id": "f9-…", "quantity": 3, "include": ["supplies", "labor"],
+      "group": "Estimate", "file_count": 1, "unit_cost": "0.0962",
+      "unit_profit": "0.0481", "line_cost": "0.2886", "line_profit": "0.1443",
+      "issue": null }
+  ],
   "unresolved_supplies": ["kit-de-placa-de-retroiluminacion-led"],
   "rates": { "risk_level": "medium", "risk_factor": "1.3", "machine": { "…": "…" },
              "labor_per_hour": "20", "labor_minutes": "5", "labor_basis": "plate",
@@ -658,7 +666,10 @@ zero (FR-144). Only sliced `.3mf` files inside an output folder count
 (FR-089): files directly in it are the Estimate, each subfolder its own
 batch (FR-136). `unresolved_supplies` lists the lines with no price —
 no such supply in the inventory, or no counted purchase (FR-119,
-FR-128). `notes` may hold `NO_SLICED_OUTPUT` and `BELOW_COST`.
+FR-128). `notes` may hold `NO_SLICED_OUTPUT` (never for a kit) and `BELOW_COST`.
+`components` is empty unless the project is a kit; a line's `issue` is
+`missing`, `cycle`, `depth`, `limit`, `no-print`, `unpriceable` or
+`below-cost` (FR-099, FR-100).
 `204 No Content` when there is nothing to price at all.
 
 #### PUT /projects/{id}/pricing

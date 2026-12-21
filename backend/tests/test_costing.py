@@ -1,14 +1,22 @@
 """The pricing engine and the cost card (FR-122, FR-128, FR-132 to FR-144)."""
 
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 
-from app.costing import engine
+from app.costing import engine, kits, service
 from app.costing.service import batch_of, parse_lines
-from app.projects.models import Project, ProjectFile
+from app.inventory import store as inventory
+from app.projects import components
+from app.projects.models import (
+    Project,
+    ProjectComponent,
+    ProjectFile,
+    ProjectPathHistory,
+)
 from app.slices.models import SliceSummary
 from app.users.models import User
 from tests.conftest import auth, write
@@ -339,3 +347,174 @@ def test_a_server_project_saves_the_price_in_its_readme(client, db, gh_catalog, 
     project = db.get(Project, p["id"])
     assert project is not None
     assert project.web_pricing == {}
+
+
+# --------------------------------------------------------------------------
+# Kits.
+# --------------------------------------------------------------------------
+
+KIT = """\
+---
+title: Tag kit
+labor_minutes: 12
+packaging:
+  - item: bag
+components:
+  - model: keychains/ysisi
+    qty: 3
+  - model: stamps/leaf
+    include: []
+  - model: keychains/gone
+  - model: Keychains/Ysisi
+    qty: 2
+    include: [packaging]
+---
+"""
+
+
+@pytest.fixture
+def kitted(priced: Path) -> Path:
+    write(priced, "models/kits/tags/README.md", KIT)
+    write(priced, "models/kits/a/README.md", "---\ncomponents: [kits/b]\n---\n")
+    write(
+        priced,
+        "models/kits/b/README.md",
+        "---\ncomponents: [kits/a, keychains/ysisi]\n---\n",
+    )
+    write(priced, "models/kits/self/README.md", "---\ncomponents: [kits/self]\n---\n")
+    return priced
+
+
+def card_of(client, db, project: Project) -> dict:
+    r = client.get(f"/api/v1/projects/{project.id}/cost", headers=auth(ana(db)))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_kit_prices_its_components_with_their_own_margins(
+    client, db, gh_catalog, kitted
+):
+    do_sync(db, gh_catalog, kitted)
+    projects = live(db, gh_catalog)
+    sliced(db, projects["keychains/ysisi"])
+    kit = card_of(client, db, projects["kits/tags"])
+    part = card_of(client, db, projects["keychains/ysisi"])["groups"][0]
+
+    lines = {ln["reference"]: ln for ln in kit["components"]}
+    # FR-097: the two ysisi lines merge, quantities summed, includes joined.
+    ysisi = lines["keychains/ysisi"]
+    assert (ysisi["quantity"], ysisi["include"]) == (
+        5,
+        ["supplies", "labor", "packaging"],
+    )
+    # Everything ysisi's own card counts, so the same unit cost and margin.
+    assert D(ysisi["unit_cost"]) == D(part["landed"])
+    assert D(ysisi["unit_profit"]) == D(part["profit"])
+    assert ysisi["issue"] is None
+    assert lines["stamps/leaf"]["issue"] == "unpriceable"  # print-only, no print
+    assert lines["keychains/gone"]["issue"] == "missing"  # FR-099
+    assert lines["keychains/gone"]["project_id"] is None
+
+    (g,) = kit["groups"]
+    components_cost = D(ysisi["line_cost"])
+    assert D(g["rows"]["components"]) == components_cost
+    assert D(g["landed"]) == D(g["own_landed"]) + components_cost
+    # Own markup (catalog's 50%) on what the kit adds, plus the parts' margins.
+    assert D(g["profit"]) == D(g["own_landed"]) * D("0.5") + D(ysisi["line_profit"])
+    assert "kit" in projects["kits/tags"].capabilities  # FR-102
+    assert "NO_SLICED_OUTPUT" not in kit["notes"]
+
+    # A self-reference is dropped; a longer loop still prices.
+    assert card_of(client, db, projects["kits/b"])["components"][0]["issue"] is None
+    rows = db.scalars(
+        select(ProjectComponent).where(
+            ProjectComponent.parent_project_id == projects["kits/self"].id
+        )
+    ).all()
+    assert rows == []
+
+
+def test_a_loop_and_the_depth_cap_are_named(db, gh_catalog, kitted):
+    do_sync(db, gh_catalog, kitted)
+    projects = live(db, gh_catalog)
+    state = inventory.load(db, gh_catalog.id)
+    ctx = kits._Ctx(db, state, service.rates_of(state))  # noqa: SLF001
+    a, b = projects["kits/a"], projects["kits/b"]
+    assert kits._unit(a, (), (a.id, b.id), ctx).issue == "cycle"  # noqa: SLF001
+    deep = tuple(uuid.uuid4() for _ in range(kits.MAX_DEPTH + 1))
+    assert kits._unit(a, (), deep, ctx).issue == "depth"  # noqa: SLF001
+
+
+def test_a_renamed_component_stays_in_the_kit(client, db, gh_catalog, kitted):
+    do_sync(db, gh_catalog, kitted)
+    projects = live(db, gh_catalog)
+    ysisi = projects["keychains/ysisi"]
+    # FR-098: the binding is by id; the old path is only how it was found.
+    db.add(
+        ProjectPathHistory(
+            project_id=ysisi.id, catalog_id=gh_catalog.id, path=ysisi.path
+        )
+    )
+    ysisi.path = "keychains/ysisi-renamed"
+    db.flush()
+    components.bind_catalog(db, gh_catalog.id)
+    kit = card_of(client, db, projects["kits/tags"])
+    line = next(ln for ln in kit["components"] if ln["reference"] == "keychains/ysisi")
+    assert (line["project_id"], line["path"]) == (
+        str(ysisi.id),
+        "keychains/ysisi-renamed",
+    )
+    # A fresh binding finds it through the path history too.
+    assert components.resolve(db, gh_catalog.id, "keychains/ysisi") == ysisi.id
+
+
+def test_a_kit_target_price_moves_the_discount_or_asks(client, db, gh_catalog, kitted):
+    do_sync(db, gh_catalog, kitted)
+    projects = live(db, gh_catalog)
+    sliced(db, projects["keychains/ysisi"])
+    kit = projects["kits/tags"]
+    url = f"/api/v1/projects/{kit.id}/pricing"
+    headers = auth(ana(db))
+    g = card_of(client, db, kit)["groups"][0]
+    price = D(g["price"])
+
+    # Below the sum of its parts: a discount, the markups untouched.
+    target = (price * D("0.9")).quantize(D("0.01"))
+    r = client.put(url, headers=headers, json={"target_price": str(target)})
+    assert r.status_code == 200, r.json()
+    g = r.json()["groups"][0]
+    assert D(g["price"]).quantize(D("0.01")) == target
+    assert D(g["discount_percent"]) > 0
+    assert r.json()["pricing"]["discount"] == "web"
+
+    # Above it: the kit's own markup, after a confirmation.
+    above = (price * D("1.2")).quantize(D("0.01"))
+    r = client.put(url, headers=headers, json={"target_price": str(above)})
+    assert r.status_code == 409
+    err = r.json()["error"]
+    assert err["code"] == "PRICE_ABOVE_PARTS_NEEDS_CONFIRM"
+    assert D(err["details"]["markup_percent"]) > 50
+    r = client.put(
+        url, headers=headers, json={"target_price": str(above), "confirm": True}
+    )
+    assert r.status_code == 200, r.json()
+    g = r.json()["groups"][0]
+    assert D(g["price"]).quantize(D("0.01")) == above
+    assert g["discount_percent"] is None
+
+
+def test_a_server_kit_binds_when_saved(client, db, gh_catalog, kitted):
+    do_sync(db, gh_catalog, kitted)
+    headers = auth(ana(db))
+    p = client.post(
+        f"/api/v1/catalogs/{gh_catalog.id}/projects",
+        headers=headers,
+        json={"path": "kits/web-kit"},
+    ).json()
+    readme = client.get(f"/api/v1/projects/{p['id']}/readme", headers=headers).json()
+    readme["other_yaml"] = "components:\n  - model: keychains/ysisi\n    qty: 2\n"
+    client.put(f"/api/v1/projects/{p['id']}/readme", headers=headers, json=readme)
+    project = db.get(Project, p["id"])
+    assert project is not None
+    (line,) = card_of(client, db, project)["components"]
+    assert (line["path"], line["quantity"]) == ("keychains/ysisi", 2)

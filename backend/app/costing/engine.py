@@ -367,7 +367,9 @@ def compute(project: Project, rates: Rates) -> Cost | None:
     )
     if not by_batch and not has_extras:
         return None
-    if None not in by_batch:
+    # An Estimate to hold the per-part costs, as the desktop app does; a
+    # project sliced only into batches and with nothing else shows those.
+    if None not in by_batch and has_extras:
         by_batch[None] = []
 
     markup = (

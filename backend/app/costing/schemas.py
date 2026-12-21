@@ -85,6 +85,26 @@ class SupplyRow(BaseModel):
     line_total: Decimal | None
 
 
+class ComponentRow(BaseModel):
+    """One kit component line, priced at its own settings (FR-095, FR-143)."""
+
+    reference: str  # as the README wrote it
+    project_id: uuid.UUID | None  # None: it names no project (FR-099)
+    path: str | None
+    title: str | None
+    cover_file_id: uuid.UUID | None
+    quantity: int
+    include: list[str]
+    group: str | None  # which of its groups priced it
+    file_count: int
+    unit_cost: Decimal
+    unit_profit: Decimal
+    line_cost: Decimal
+    line_profit: Decimal
+    # missing, cycle, depth, limit, no-print, unpriceable, below-cost (FR-100)
+    issue: str | None
+
+
 class MachineRateOut(BaseModel):
     """How the machine rate was built (FR-133)."""
 
@@ -127,6 +147,7 @@ class CostCard(BaseModel):
     filament_options: list[FilamentOption]
     groups: list[CostGroup]
     lines: list[SupplyRow]
+    components: list[ComponentRow]
     unresolved_supplies: list[str]
     rates: CostRates
     pricing: PricingSource

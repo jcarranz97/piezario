@@ -219,7 +219,7 @@ members.
 - [x] Output-group batching — Estimate vs named batches (FR-136)
 - [x] Project supply and packaging lines priced from the inventory;
       lines it cannot price listed by name (FR-128)
-- [ ] Kits: component resolution by ID, include-sets, cycle/depth/count
+- [x] Kits: component resolution by ID, include-sets, cycle/depth/count
       caps, per-line explanatory notes (FR-095 – FR-102)
 - [x] Landed → profit → discount → tax, in that order (FR-137 –
       FR-140)
@@ -227,11 +227,11 @@ members.
 - [x] Back-solved price for a part, saved to the README the server owns
       or kept on the web for a repository project and listed on the Sync
       tab until the README agrees (FR-142)
-- [ ] Back-solved price for a kit: discount below the parts and kit
+- [x] Back-solved price for a kit: discount below the parts and kit
       markup above them, with confirmation (FR-142)
 - [x] Expandable per-row breakdowns; missing inputs hide their rows
       (FR-143, FR-144)
-- [ ] Blended kit markup (FR-146)
+- [x] Blended kit markup (FR-146)
 
 ## Phase 4: Customizer 📅
 

@@ -8,6 +8,7 @@ a price set on the web is kept (FR-142).
 
 import re
 import uuid
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 
@@ -17,13 +18,14 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.audit_log import service as audit_log
 from app.catalogs.exceptions import CatalogNotFoundError
-from app.costing import engine
+from app.costing import engine, kits
 from app.costing.exceptions import (
     KitAddsNothingError,
     NothingToPriceError,
     PriceAbovePartsNeedsConfirmError,
 )
 from app.costing.schemas import (
+    ComponentRow,
     CostCard,
     CostGroup,
     CostRates,
@@ -231,7 +233,7 @@ def filament_options(project: Project, state: inventory.State) -> list[Filament]
     )
 
 
-def _chosen(
+def chosen_filament(
     project: Project, state: inventory.State, requested: str | None
 ) -> Filament | None:
     """The filament asked for, else the preferred one, else the first match.
@@ -251,24 +253,41 @@ def _chosen(
     )
 
 
-def facts(
-    db: Session, project: Project, state: inventory.State, filament: Filament | None
+def facts(  # noqa: PLR0913 — the project and how much of it to count
+    db: Session,
+    project: Project,
+    state: inventory.State,
+    filament: Filament | None,
+    *,
+    include: tuple[str, ...] | None = None,
+    components: engine.Components | None = None,
 ) -> engine.Project:
-    """The engine's view of the project."""
+    """The engine's view of the project.
+
+    ``include`` limits a component to the cost parts its kit line brings
+    (FR-095, FR-096); None counts everything, as the project's own card.
+    """
     markup, discount = pricing_of(project)
     extra = project.extra_frontmatter or {}
+
+    def counts(part: str) -> bool:
+        return include is None or part in include
+
     return engine.Project(
         files=tuple(_print_files(db, project)),
-        supplies=_lines(state, extra.get("supplies")),
-        packaging=_lines(state, extra.get("packaging")),
+        supplies=_lines(state, extra.get("supplies")) if counts("supplies") else (),
+        packaging=_lines(state, extra.get("packaging")) if counts("packaging") else (),
         failure_risk=project.failure_risk,
-        labor_minutes=project.labor_minutes,
+        labor_minutes=project.labor_minutes if counts("labor") else None,
         labor_basis=project.labor_basis,
         yield_units=project.yield_units,
-        shipping_cost=project.shipping_cost,
+        # Zero, not None: None would fall back to the catalog's default.
+        shipping_cost=project.shipping_cost if counts("shipping") else Decimal(0),
         markup_percent=markup,
         discount_percent=discount,
         filament_per_kg=filament.price_per_kg if filament else None,
+        components=components or engine.Components(),
+        has_components=components is not None,
     )
 
 
@@ -364,18 +383,46 @@ def _source(db: Session, project: Project, rates: engine.Rates) -> PricingSource
     )
 
 
-def compute(
-    db: Session, project: Project, filament_key: str | None = None
-) -> tuple[engine.Cost | None, engine.Rates, inventory.State, Filament | None]:
+@dataclass(frozen=True)
+class Priced:
     """The engine's answer for a project, with what it was priced with."""
+
+    cost: engine.Cost | None
+    rates: engine.Rates
+    state: inventory.State
+    filament: Filament | None
+    kit: kits.Rollup | None
+
+
+def compute(db: Session, project: Project, filament_key: str | None = None) -> Priced:
+    """Price a project, its components first."""
     state = inventory.load(db, project.catalog_id)
     rates = rates_of(state)
-    filament = _chosen(project, state, filament_key)
-    return (
-        engine.compute(facts(db, project, state, filament), rates),
-        rates,
-        state,
-        filament,
+    filament = chosen_filament(project, state, filament_key)
+    kit = kits.roll_up(db, project, state, rates)
+    project_facts = facts(
+        db, project, state, filament, components=kit.totals if kit else None
+    )
+    return Priced(engine.compute(project_facts, rates), rates, state, filament, kit)
+
+
+def _component_out(line: kits.KitLine) -> ComponentRow:
+    p = line.project
+    return ComponentRow(
+        reference=line.reference,
+        project_id=p.id if p else None,
+        path=p.path if p else None,
+        title=p.title if p else None,
+        cover_file_id=p.cover_file_id if p else None,
+        quantity=line.quantity,
+        include=list(line.include),
+        group=line.unit.group,
+        file_count=line.unit.file_count,
+        unit_cost=line.unit.cost,
+        unit_profit=line.unit.profit,
+        line_cost=line.cost,
+        line_profit=line.profit,
+        issue=line.unit.issue,
     )
 
 
@@ -384,7 +431,13 @@ def cost_card(
 ) -> CostCard | None:
     """The cost card, or None when there is nothing to price (FR-144)."""
     project = _member_project(db, caller, project_id)
-    cost, rates, state, filament = compute(db, project, filament_key)
+    priced = compute(db, project, filament_key)
+    cost, rates, state, filament = (
+        priced.cost,
+        priced.rates,
+        priced.state,
+        priced.filament,
+    )
     if cost is None:
         return None
     extra = project.extra_frontmatter or {}
@@ -404,7 +457,8 @@ def cost_card(
         for ln in _lines(state, extra.get(name))
     ]
     notes: list[str] = []
-    if not any(g.files for g in cost.groups):
+    # A kit printing nothing itself is the normal case, not a missing slice.
+    if priced.kit is None and not any(g.files for g in cost.groups):
         notes.append("NO_SLICED_OUTPUT")
     if any(g.profit is not None and g.profit < 0 for g in cost.groups):
         notes.append("BELOW_COST")
@@ -419,6 +473,9 @@ def cost_card(
         ],
         groups=[_group_out(g) for g in cost.groups],
         lines=lines,
+        components=[_component_out(ln) for ln in priced.kit.lines]
+        if priced.kit
+        else [],
         unresolved_supplies=list(cost.unresolved),
         rates=CostRates(
             risk_level=cost.risk_level,
@@ -499,7 +556,7 @@ def _target_changes(
     db: Session, project: Project, body: PricingIn, target: Decimal
 ) -> dict[str, Decimal | None]:
     """What to write so the group sells at ``target`` (FR-142)."""
-    cost, _rates, _state, _f = compute(db, project, body.filament_key)
+    cost = compute(db, project, body.filament_key).cost
     if cost is None:
         raise NothingToPriceError
     group = next(
