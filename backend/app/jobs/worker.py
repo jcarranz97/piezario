@@ -113,6 +113,8 @@ def wait_for_schema(stopping: Callable[[], bool]) -> None:
 def main() -> None:
     """Loop until SIGTERM."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    # One line per poll of a sandbox Job is noise; failures still show.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     stopping = False
 
     def stop(_sig: int, _frame: FrameType | None) -> None:
