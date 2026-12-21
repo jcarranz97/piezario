@@ -737,8 +737,6 @@ script. A member fills a form and downloads the variant; see
 - **FR-280**: A member must be able to disable a project's customizer,
   see its recent runs and their outcome, and read introspection and run
   errors in plain language.
-- **FR-281**: A generated file's cost card must use the project's slice
-  summaries, labelled as an estimate.
 
 ### 3.14 MCP Server
 
@@ -808,7 +806,7 @@ away, a leaked token — not against hostile tenants.
   cap, and must treat the repository's contents as untrusted input to
   the importer. Nothing in a cloned tree is executed during import.
 - **NFR-011**: Any server-side execution of a catalog's own scripts
-  (FR-202, FR-271 – FR-281) — introspection included — must run in a
+  (FR-202, FR-271 – FR-280) — introspection included — must run in a
   separate container as an unprivileged user, with a read-only root
   filesystem, no network access, no filesystem access outside its own
   run directory, and CPU, memory and time limits.
@@ -1222,6 +1220,11 @@ numbers are not reused.
 - **Integration**: IR-002 – IR-005
 
 Withdrawn later, as not needed:
+
+- **FR-281**: a generated file's cost card estimated from the project's
+  slice summaries. An estimate borrowed from another variant would
+  mislead; the real cost will come from slicing the generated file on
+  the server, planned for later.
 
 - **FR-053**: a `.zip` uploaded to a hosted catalog walked into new
   projects. Projects are created one at a time (FR-055, FR-293), and a

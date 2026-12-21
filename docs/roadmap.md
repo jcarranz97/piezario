@@ -233,7 +233,7 @@ members.
       (FR-143, FR-144)
 - [x] Blended kit markup (FR-146)
 
-## Phase 4: Customizer 📅
+## Phase 4: Customizer ✅
 
 Goal: fill a form on a parametric project and download the variant,
 generated on the server. Design:
@@ -253,7 +253,7 @@ generated on the server. Design:
 - [x] Customizer form on the project page, ported from
       `web/components/model/customizer.tsx`, with the 3MF preview
 - [x] Disable switch and run history (FR-280)
-- [ ] Estimated cost card on generated output (FR-281)
+- [x] Saved form values per project, offered after a generation
 
 ## Phase 5: MCP Server 📅
 
@@ -280,6 +280,8 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] Slicer profiles as a first-class entity, replacing the free-text
       `profiles` list
 - [ ] Cross-catalog kits, if a second catalog ever appears
+- [ ] Slicing on the server, so a generated file gets its real grams,
+      time and cost (in place of the withdrawn FR-281)
 
 ## Phase 7: Production 📅
 
