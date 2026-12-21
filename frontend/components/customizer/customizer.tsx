@@ -671,6 +671,9 @@ export function Customizer({
     initialForm.saved ? signatureOf(payloadFor(allParams, startValues(allParams, initialForm.saved))) : null,
   );
   const [saving, startSaving] = useTransition();
+  // The values a finished generation was built from, offered as the
+  // default until saved, declined or edited away.
+  const [offerSave, setOfferSave] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [run, setRun] = useState<CustomizerRun | null>(null);
   const [history, setHistory] = useState(initialRuns);
@@ -754,6 +757,10 @@ export function Customizer({
     setGeneratedFor(null);
   }
 
+  useEffect(() => {
+    if (run?.status === "done" && generatedFor !== null) setOfferSave(generatedFor);
+  }, [run?.status, generatedFor]);
+
   function saveDefaults() {
     setError(null);
     startSaving(async () => {
@@ -761,6 +768,7 @@ export function Customizer({
       if (result.form) {
         setForm(result.form);
         setSavedSignature(signature);
+        setOfferSave(null);
       } else if (result.error) setError(result.error);
     });
   }
@@ -897,6 +905,20 @@ export function Customizer({
               )}
             </span>
           </div>
+
+          {offerSave !== null && offerSave === signature && savedSignature !== signature && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-separator px-3 py-2">
+              <span className="text-sm">{t.offerSave}</span>
+              <span className="ml-auto flex gap-2">
+                <Button size="sm" onPress={saveDefaults} isPending={saving}>
+                  {t.offerSaveYes}
+                </Button>
+                <Button size="sm" variant="ghost" onPress={() => setOfferSave(null)} isDisabled={saving}>
+                  {t.offerSaveNo}
+                </Button>
+              </span>
+            </div>
+          )}
 
           {run && (run.status === "queued" || run.status === "running") && <RunProgress run={run} />}
 
