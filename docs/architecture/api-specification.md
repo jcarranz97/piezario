@@ -1,0 +1,637 @@
+# Piezario API Specification
+
+!!! warning "**DOCUMENTATION STATUS**"
+    This document describes the **target** REST surface for the hosted
+    platform. No endpoint below is implemented yet — the project is at
+    Phase 0 (see [`roadmap.md`](../roadmap.md)).
+
+## API Overview
+
+- Base path: `/api/v1`
+- All request and response bodies are JSON, snake_case, except file
+  upload (`multipart/form-data`) and login (`x-www-form-urlencoded`, to
+  match FastAPI's OAuth2 password form).
+- Timestamps are RFC 3339 UTC (`2026-08-09T00:00:00Z`).
+- Identifiers are UUIDs. Examples truncate them (`cat1-…`).
+
+## Authentication
+
+Two credentials, one identity model:
+
+- **Session JWT** — issued by `POST /auth/login`, HS256, carrying `sub`
+  and `exp`, valid 7 days. The frontend holds it in an httpOnly cookie
+  and forwards it as a bearer token from the server side.
+- **Personal API token** — `pz_…`, created in the web UI, used by the MCP
+  server (FR-285). Sent as `Authorization: Bearer pz_…`.
+
+```http
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+Authorization: Bearer pz_4f2a9c…
+```
+
+Both resolve to a user, and every request is then authorized by that
+user's catalog memberships. Endpoints are marked **Member** (any owner
+or editor of the catalog), **Owner** (catalog owner) or **Admin**.
+Admin endpoints accept only the session JWT. Login and `/health` are the
+only unauthenticated routes.
+
+## Response Format
+
+### Success
+
+Data is returned directly, with no wrapper. List endpoints return
+`{ items, total, limit, offset }`.
+
+### Errors
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Human-readable error message.",
+    "details": { }
+  }
+}
+```
+
+### The 404 rule
+
+A caller who is not a member of a catalog gets `404` on everything
+under it, as if it did not exist (FR-170). `403` is reserved for a
+member attempting an owner-only action.
+
+---
+
+## API Endpoints
+
+### 1. Authentication & Account
+
+#### POST /auth/login
+
+Exchange credentials for a token. Accepts username or email. Body is
+`application/x-www-form-urlencoded`.
+
+**Response:** `200 OK`
+
+```json
+{ "access_token": "eyJ…", "token_type": "bearer" }
+```
+
+**Errors:** `401 INVALID_CREDENTIALS`, `403 INACTIVE_USER`,
+`429 RATE_LIMITED`
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/auth/me` | Current user and their catalog memberships. |
+| `PUT`  | `/auth/me/password` | `{ "current_password", "new_password" }` (FR-006). |
+| `PUT`  | `/users/me` | Display name, locale. |
+
+### 2. Users (Admin)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/users` | List users. **Admin.** |
+| `POST` | `/users` | `{ "username", "email", "password", "role" }` (FR-282). **Admin.** |
+| `POST` | `/users/{id}/password` | `{ "new_password" }` (FR-283). **Admin.** |
+| `PUT`  | `/users/{id}/role` | `{ "role": "admin" }`. **Admin.** |
+| `POST` | `/users/{id}/deactivate` | **Admin.** Blocked for the last active admin. |
+
+**Errors:** `403 LOCKOUT_PROTECTION` when the change would leave no
+active admin (FR-015), `409 USERNAME_TAKEN`, `409 EMAIL_TAKEN`,
+`400 WEAK_PASSWORD`.
+
+### 3. API Tokens
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`    | `/tokens` | The caller's tokens: name, prefix, last used. Session only. |
+| `POST`   | `/tokens` | `{ "name": "chat bot" }`. Session only. |
+| `DELETE` | `/tokens/{id}` | Revoke. Session only. |
+
+#### POST /tokens
+
+**Response:** `201 Created`
+
+```json
+{
+  "id": "tok1-…",
+  "name": "chat bot",
+  "prefix": "pz_4f2a",
+  "token": "pz_4f2a9c…",
+  "created_at": "2026-12-20T18:00:00Z"
+}
+```
+
+`token` appears in this response and never again; only its hash is
+stored (FR-286). Tokens cannot create tokens.
+
+### 4. Catalogs & Members
+
+#### POST /catalogs
+
+Create a catalog; the caller becomes its owner. Optionally imports
+inventory and rates from an uploaded `catalog.yaml` (FR-126).
+
+**Request Body:**
+
+```json
+{
+  "slug": "piezas",
+  "name": "Piezas",
+  "description": "Llaveros, sellos y litofanías.",
+  "source_type": "github"
+}
+```
+
+**Response:** `201 Created`
+
+```json
+{
+  "id": "cat1-…",
+  "slug": "piezas",
+  "name": "Piezas",
+  "source_type": "github",
+  "my_role": "owner",
+  "project_count": 0,
+  "file_count": 0,
+  "total_bytes": 0,
+  "created_at": "2026-12-20T00:00:00Z"
+}
+```
+
+**Errors:** `409 CATALOG_SLUG_TAKEN`, `422 CATALOG_SLUG_RESERVED`
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`    | `/catalogs` | The caller's catalogs. |
+| `GET`    | `/catalogs/by-slug/{slug}` | One catalog. **Member.** |
+| `PATCH`  | `/catalogs/{id}` | Name, description, exclude/output dirs. **Member.** |
+| `DELETE` | `/catalogs/{id}` | Soft delete (FR-033). **Owner.** |
+| `GET`    | `/catalogs/{id}/members` | **Member.** |
+| `POST`   | `/catalogs/{id}/members` | `{ "username", "role": "editor" }` (FR-027). **Owner.** |
+| `PATCH`  | `/catalogs/{id}/members/{user_id}` | Change role. **Owner.** |
+| `DELETE` | `/catalogs/{id}/members/{user_id}` | Remove. **Owner.** Refused for the last owner (FR-028). |
+| `POST`   | `/catalogs/{id}/inventory/import` | Import `filaments:`, `supplies:`, `cost:` from a `catalog.yaml` (FR-126). **Member.** |
+| `GET`    | `/catalogs/{id}/inventory/export` | The same sections as `catalog.yaml`. **Member.** |
+| `GET`    | `/catalogs/{id}/audit` | Recent audit entries for the catalog. **Member.** |
+
+### 5. Catalog Sources & Sync
+
+#### PUT /catalogs/{id}/source
+
+Link or update the GitHub repository. **Member.** Only valid when
+`source_type = "github"`.
+
+**Request Body:**
+
+```json
+{
+  "repo_url": "https://github.com/owner/3d-catalog",
+  "branch": "main",
+  "subdirectory": null,
+  "token": "github_pat_…",
+  "sync_interval_minutes": 60
+}
+```
+
+`token` is optional for a public repository and write-only: it is
+encrypted on save and never returned (FR-205). Sending the field again
+replaces it.
+
+**Response:** `200 OK`
+
+```json
+{
+  "catalog_id": "cat1-…",
+  "repo_url": "https://github.com/owner/3d-catalog",
+  "branch": "main",
+  "subdirectory": null,
+  "has_token": true,
+  "token_expires_at": "2027-03-20",
+  "sync_interval_minutes": 60,
+  "last_commit_sha": null,
+  "last_synced_at": null,
+  "last_status": "never_run",
+  "last_error": null
+}
+```
+
+**Errors:** `422 REPO_URL_INVALID`, `404 REPO_UNREACHABLE`,
+`403 SOURCE_TOKEN_REQUIRED`, `403 SOURCE_TOKEN_INVALID` — the backend
+performs an `ls-remote` before saving, so a bad token fails here rather
+than at the first sync.
+
+#### POST /catalogs/{id}/sync
+
+Trigger a sync. **Member.** Returns immediately; the sync runs as a job
+(NFR-003).
+
+**Response:** `202 Accepted`
+
+```json
+{ "sync_id": "syn1-…", "status": "running" }
+```
+
+**Errors:** `409 SYNC_ALREADY_RUNNING`, `409 NOT_A_GITHUB_CATALOG`
+
+#### GET /catalogs/{id}/syncs/{sync_id}
+
+Poll a sync. **Member.**
+
+**Response:** `200 OK`
+
+```json
+{
+  "id": "syn1-…",
+  "status": "ok",
+  "trigger": "manual",
+  "commit_sha": "b40d5f1…",
+  "started_at": "2026-12-20T00:00:00Z",
+  "finished_at": "2026-12-20T00:00:41Z",
+  "projects_created": 41,
+  "projects_updated": 0,
+  "projects_moved": 0,
+  "projects_suspected_moved": 0,
+  "projects_removed": 0,
+  "files_imported": 388,
+  "warnings": [
+    {
+      "code": "PROJECTS_WITHOUT_PRINTABLE_FILES",
+      "message": "34 projects have no printable files yet. Upload their .3mf or .stl files to each project.",
+      "details": { "count": 34 }
+    }
+  ],
+  "error": null
+}
+```
+
+On a first sync of a repository that gitignores its geometry, the
+warning is expected: it is the list of uploads still to do (FR-046).
+
+#### GET /catalogs/{id}/sync-review
+
+What the last sync changed, and which suspected moves await a decision.
+**Member** (FR-223).
+
+```json
+{
+  "sync_run_id": "syn1-…",
+  "awaiting_review": 1,
+  "changes": [
+    { "kind": "created", "project_id": "prj9-…", "new_path": "keychains/halloween-bat" },
+    {
+      "kind": "moved",
+      "project_id": "prj1-…",
+      "previous_path": "keychains/mexico-jersey",
+      "new_path": "keychains/mexico-2026",
+      "match_confidence": 1.0,
+      "resolved_at": "2026-12-20T00:00:41Z"
+    },
+    {
+      "id": "chg3-…",
+      "kind": "suspected_move",
+      "candidate_project_id": "prj4-…",
+      "previous_path": "stamps/leaf",
+      "new_path": "stamps/leaf-v2",
+      "match_confidence": 0.62
+    }
+  ]
+}
+```
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/sync-changes/{id}/confirm-move` | Merge the new path into the candidate, carrying uploads and kit references (FR-220). **Member.** |
+| `POST` | `/sync-changes/{id}/reject-move` | Treat it as a genuine removal plus a new project. **Member.** |
+
+### 6. Projects
+
+#### GET /catalogs/{id}/projects
+
+List a catalog's projects. **Member.**
+
+**Query:** `category` (path prefix), `tag`, `capability` (repeatable,
+ANDed), `search`, `limit`, `offset`
+
+```json
+{
+  "items": [
+    {
+      "id": "prj1-…",
+      "path": "pencil-container/custom-name",
+      "title": "Pencil container (custom name)",
+      "description": "The multi-colour pencil container with a name…",
+      "categories": ["pencil-container"],
+      "tags": ["container", "parametric", "personalised"],
+      "capabilities": ["parametric", "printable"],
+      "cover_url": "/api/v1/files/fil9-…/inline",
+      "has_readme": true,
+      "has_printable_files": true,
+      "has_customizer": true,
+      "declared_date": "2026-11-14",
+      "content_updated_at": "2026-11-14T11:02:00Z"
+    }
+  ],
+  "total": 41,
+  "limit": 24,
+  "offset": 0
+}
+```
+
+#### GET /projects/{id}
+
+Full project detail. **Member.** Returns the README body, facts,
+components, supply lines, files grouped by kind (each with `origin`:
+`github`, `upload` or `generated`), and, for a parametric project, the
+`customize_schema` and `customize_enabled` flag.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST`   | `/catalogs/{id}/projects` | Create a project. Hosted catalogs only (FR-043). **Member.** |
+| `PATCH`  | `/projects/{id}` | Edit metadata. Hosted catalogs only, except cost fields (`markup_percent`, `discount_percent`), which are editable in both. **Member.** |
+| `DELETE` | `/projects/{id}` | Soft delete. Blocked while a kit references it (FR-080). **Member.** |
+| `POST`   | `/projects/{id}/move` | `{ "path": "keychains/new-name" }`. Hosted catalogs only; leaves a redirect (FR-062). **Member.** |
+
+**Errors:** `409 PROJECT_REFERENCED_BY_KIT` with `details.referencing`,
+`409 CATALOG_IS_READ_ONLY` for text edits in a GitHub-backed catalog.
+
+### 7. Files, Uploads & Downloads
+
+#### POST /catalogs/{id}/uploads
+
+Upload files. **Member.** `multipart/form-data` with one or more `files`
+parts and an optional `project_id` and `target_path`:
+
+- with `project_id`, the files attach to that project, under
+  `target_path` (default `out/`) — the normal way a GitHub-backed
+  catalog gets printable files (FR-050);
+- without it, in a hosted catalog, the files land at `target_path` in
+  the tree and a `.zip` is expanded and walked (FR-053).
+
+**Response:** `202 Accepted`
+
+```json
+{ "upload_id": "upl1-…", "accepted_bytes": 48211934, "status": "processing" }
+```
+
+**Errors:** `413 FILE_TOO_LARGE`, `415 EXTENSION_NOT_ALLOWED`,
+`422 ARCHIVE_UNSAFE` (NFR-009), `409 CATALOG_IS_READ_ONLY` for text
+files uploaded into a GitHub-backed catalog.
+
+#### GET /files/{id}/download
+
+Download one file. **Member.**
+
+**Response:** `302 Found` with a `Location` pointing at a short-lived
+signed URL bound to that one key and filename (FR-168, FR-169).
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`    | `/files/{id}/inline` | Inline-served images, fonts, text (FR-086). **Member.** |
+| `GET`    | `/files/signed/{token}` | Serves a local-disk file for a valid signature. No other auth. |
+| `GET`    | `/projects/{id}/archive` | Zip of the project's files (FR-171). **Member.** |
+| `DELETE` | `/files/{id}` | Uploaded or generated files only. **Member.** |
+
+### 8. Inventory & Cost
+
+All of it belongs to the catalog and is shared by its members.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` / `PUT` | `/catalogs/{id}/cost-settings` | The whole cost configuration (FR-129). |
+| `GET` / `POST` | `/catalogs/{id}/filaments` | List / create (FR-113). |
+| `PATCH` / `DELETE` | `/catalogs/{id}/filaments/{key}` | |
+| `GET` / `POST` | `/catalogs/{id}/supplies` | List (with derived unit prices) / create (FR-116). |
+| `PATCH` / `DELETE` | `/catalogs/{id}/supplies/{key}` | |
+| `GET` / `POST` | `/catalogs/{id}/supplies/{key}/purchases` | Purchase history (FR-117). |
+| `PATCH` / `DELETE` | `/purchases/{id}` | |
+
+#### GET /projects/{id}/cost
+
+Compute the cost card. **Member.**
+
+**Query:** `filament_key` (override the project's preferred filament)
+
+**Response:** `200 OK`
+
+```json
+{
+  "currency": "$",
+  "groups": [
+    {
+      "name": "Estimate",
+      "file_count": 1,
+      "yield_units": 52,
+      "rows": {
+        "components": null,
+        "filament": 0.0142,
+        "machine": 0.0091,
+        "supplies": 0.1421,
+        "packaging": 0.04,
+        "shipping": 0,
+        "labor": 0.0321
+      },
+      "landed": 0.2375,
+      "markup_percent": 70,
+      "profit": 0.1663,
+      "discount_percent": null,
+      "discount": 0,
+      "total": 0.4038,
+      "tax_percent": 8,
+      "tax": 0.0323,
+      "price": 0.4361,
+      "effective_markup_percent": 70,
+      "unresolved_supplies": ["kit-de-placa-de-retroiluminacion-led"]
+    }
+  ],
+  "notes": []
+}
+```
+
+A row is `null` when its input is missing, and the UI hides it rather
+than showing a zero (FR-144). `unresolved_supplies` lists identifiers
+the project references that the catalog has no supply for (FR-119,
+FR-128). `204 No Content` when there is nothing to price at all.
+
+#### PUT /projects/{id}/pricing
+
+`{ "markup_percent" }`, `{ "discount_percent" }` or
+`{ "target_price" }`. **Member.** A target back-solves and saves
+(FR-142). For a kit priced above its components the first call returns
+`409 PRICE_ABOVE_PARTS_NEEDS_CONFIRM` with the new price, the extra
+profit and the resulting markup in `details`; repeating it with
+`"confirm": true` writes it and clears the kit discount.
+
+### 9. Customizer
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`   | `/projects/{id}/customizer` | The form schema, defaults, `from_catalog` options and last introspection error (FR-272). **Member.** |
+| `PATCH` | `/projects/{id}/customizer` | `{ "enabled": false }` (FR-280). **Member.** |
+| `POST`  | `/projects/{id}/customizer/runs` | Start a run. **Member.** |
+| `GET`   | `/projects/{id}/customizer/runs` | Recent runs with parameters, requester, channel and status. **Member.** |
+| `GET`   | `/customizer-runs/{id}` | Poll one run; its files once `done`. **Member.** |
+
+#### POST /projects/{id}/customizer/runs
+
+```json
+{ "params": { "name_text": "Sofia", "font_path": "font:Lobster/Lobster-Regular", "name_style": "part" } }
+```
+
+**Response:** `202 Accepted` for a new run, or `200 OK` with the
+finished run when the same parameters were already generated (FR-276).
+
+```json
+{
+  "id": "run1-…",
+  "status": "queued",
+  "cache_hit": false,
+  "position": 0
+}
+```
+
+**Errors:** `422 CUSTOMIZER_PARAM_INVALID` with the field and reason
+(FR-273), `409 CUSTOMIZER_DISABLED`, `409 CUSTOMIZER_UNAVAILABLE` when
+introspection failed, `422 CUSTOMIZER_INPUT_MISSING` when a declared
+input has no file (FR-274).
+
+A finished run lists its files with `download_url`s. A `failed` run
+carries `error` and `log_tail`.
+
+### 10. Fonts & Icons
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/catalogs/{id}/fonts` | Specimen list with family, style, format (FR-103). **Member.** |
+| `GET`  | `/catalogs/{id}/icons` | Icon list with per-folder group metadata (FR-107). **Member.** |
+| `GET`  | `/icons/search` | Proxy an external public-domain library (FR-109). |
+| `POST` | `/catalogs/{id}/icons` | Save a searched icon into a folder (FR-110). **Member.** |
+
+### 11. System
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Liveness and database reachability. No auth. |
+| `GET` | `/version` | Build info. |
+
+---
+
+## Error Codes
+
+| Code | HTTP | Description |
+|---|---|---|
+| `VALIDATION_ERROR` | 422 | Request validation failed |
+| `WEAK_PASSWORD` | 400 | Fails the password policy (FR-002) |
+| `INVALID_CREDENTIALS` | 401 | Bad username/email or password |
+| `INVALID_TOKEN` | 401 | Missing, malformed, expired or revoked JWT or API token |
+| `INACTIVE_USER` | 403 | Account deactivated |
+| `USERNAME_TAKEN` | 409 | |
+| `EMAIL_TAKEN` | 409 | |
+| `LOCKOUT_PROTECTION` | 403 | Would leave no active admin (FR-015) |
+| `CATALOG_NOT_FOUND` | 404 | Missing **or** the caller is not a member (FR-170) |
+| `CATALOG_SLUG_TAKEN` | 409 | |
+| `CATALOG_SLUG_RESERVED` | 422 | Collides with an application route |
+| `NOT_CATALOG_OWNER` | 403 | Owner-only action attempted by an editor |
+| `LAST_OWNER` | 409 | Would leave the catalog with no owner (FR-028) |
+| `CATALOG_IS_READ_ONLY` | 409 | GitHub-backed text edited in the UI (FR-043) |
+| `NOT_A_GITHUB_CATALOG` | 409 | Sync requested on a hosted catalog |
+| `REPO_URL_INVALID` | 422 | |
+| `REPO_UNREACHABLE` | 404 | Clone failed at the network level |
+| `SOURCE_TOKEN_REQUIRED` | 403 | Private repository and no token (FR-204) |
+| `SOURCE_TOKEN_INVALID` | 403 | Token expired, revoked or lacks access (FR-208) |
+| `SYNC_ALREADY_RUNNING` | 409 | |
+| `PROJECT_NOT_FOUND` | 404 | |
+| `PROJECT_REFERENCED_BY_KIT` | 409 | Delete blocked (FR-080) |
+| `PRICE_ABOVE_PARTS_NEEDS_CONFIRM` | 409 | Kit target above its components (FR-142) |
+| `FILE_NOT_FOUND` | 404 | |
+| `FILE_TOO_LARGE` | 413 | Over the per-file cap |
+| `EXTENSION_NOT_ALLOWED` | 415 | |
+| `ARCHIVE_UNSAFE` | 422 | Traversal, symlink or decompression bomb |
+| `SUPPLY_NOT_FOUND` | 404 | |
+| `FILAMENT_NOT_FOUND` | 404 | |
+| `CUSTOMIZER_PARAM_INVALID` | 422 | (FR-273) |
+| `CUSTOMIZER_DISABLED` | 409 | (FR-280) |
+| `CUSTOMIZER_UNAVAILABLE` | 409 | Introspection failed; `details.error` says why |
+| `CUSTOMIZER_INPUT_MISSING` | 422 | (FR-274) |
+| `RATE_LIMITED` | 429 | |
+| `INTERNAL_SERVER_ERROR` | 500 | |
+
+## Rate Limiting
+
+Only `POST /auth/login` is limited: 10/minute per IP (NFR-012). The
+customizer is limited by its queue, not by a rate.
+
+## Data Validation Rules
+
+**Identifiers.** Usernames are 3–64 characters, `[a-z0-9_-]`,
+case-insensitively unique. Catalog slugs are 1–80 characters,
+`[a-z0-9-]`, and checked against the reserved list. Inventory keys are
+normalized to lower-kebab on write (FR-127).
+
+**Paths.** A project path is `/`-joined segments, each 1–100 characters,
+with no `.` or `..` segment and no leading slash. File paths may contain
+spaces and `+` and are encoded per segment (FR-094).
+
+**Quantities.** Component quantities are integers ≥ 1. Supply-line
+quantities are decimals > 0. `yield` is an integer ≥ 1. Percentages are
+decimals ≥ 0 and are not capped — a 300% markup is legitimate.
+
+**URLs.** `source_url` and purchase URLs must be absolute `http(s)`.
+
+---
+
+## API Usage Examples
+
+### An order with a name on it
+
+A customer orders the pencil with "Sofia" on the storefront. A member
+generates and downloads the file:
+
+```http
+POST /api/v1/projects/prj1-…/customizer/runs
+{ "params": { "name_text": "Sofia", "name_style": "part" } }
+
+→ 202 { "id": "run7-…", "status": "queued", "cache_hit": false }
+
+GET /api/v1/customizer-runs/run7-…
+→ 200 {
+    "status": "done",
+    "files": [
+      { "rel_path": "pencil-name.3mf", "size_bytes": 4831022,
+        "download_url": "/api/v1/files/fil42-…/download" }
+    ],
+    "cost_estimate": { "price": 7.85, "estimated": true }
+  }
+```
+
+### Recording a purchase from the bot
+
+The MCP server's `record_purchase` tool, called with an API token:
+
+```http
+POST /api/v1/catalogs/cat1-…/supplies/argolla-25mm/purchases
+Authorization: Bearer pz_4f2a9c…
+{ "package_price": 85, "package_quantity": 100, "purchased_on": "2026-12-20" }
+
+→ 201 { "id": "pur9-…", "supply_unit_price": 0.83, … }
+```
+
+The audit entry records channel `mcp` (FR-186).
+
+### Linking the catalog repository
+
+```http
+POST /api/v1/catalogs
+{ "slug": "piezas", "name": "Piezas", "source_type": "github" }
+
+PUT /api/v1/catalogs/cat1-…/source
+{ "repo_url": "https://github.com/owner/3d-catalog", "branch": "main",
+  "token": "github_pat_…", "sync_interval_minutes": 60 }
+
+POST /api/v1/catalogs/cat1-…/inventory/import    (multipart: catalog.yaml)
+POST /api/v1/catalogs/cat1-…/sync
+```
+
+Then upload each project's printable files with
+`POST /catalogs/{id}/uploads` and a `project_id`.

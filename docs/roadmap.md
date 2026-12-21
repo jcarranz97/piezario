@@ -1,0 +1,251 @@
+# Project Roadmap
+
+Piezario's hosted version is an internal tool: the people who run the
+catalog use it to find and download printable files, price prints, and
+generate customized variants. Customers order elsewhere and never see
+it. The ordering below follows that use — a catalog you can open and
+download from first, then prices, then generation, then the bot.
+
+Requirements are numbered in [`requirements.md`](requirements.md) and
+cited here as `FR-NNN`. The schema they imply is in
+[`architecture/database-schema.md`](architecture/database-schema.md).
+
+```mermaid
+flowchart LR
+    P0["Phase 0<br/>Design and Scaffold"]
+    P1["Phase 1<br/>Accounts, Catalogs, Deploy"]
+    P2["Phase 2<br/>Catalog Import"]
+    P3["Phase 3<br/>Inventory and Cost"]
+    P4["Phase 4<br/>Customizer"]
+    P5["Phase 5<br/>MCP Server"]
+    P6["Phase 6<br/>Polish"]
+
+    P0 --> P1 --> P2
+    P2 --> P3 --> P5
+    P2 --> P4 --> P5
+    P5 --> P6
+
+    classDef now fill:#c2410c,stroke:#9a3412,color:#fff
+    classDef core fill:#166534,stroke:#14532d,color:#fff
+    class P0 now
+    class P2,P3,P4 core
+```
+
+Phases 3 and 4 depend only on Phase 2 and can run in either order. The
+MCP server comes after both, because its useful tools are prices and
+customizer runs.
+
+## Guiding Constraints
+
+- **Members only.** Every page and every endpoint requires an account,
+  and catalog membership is the only access rule. Nothing is designed
+  for, or defended against, strangers.
+- **The catalog owns the business.** Projects, inventory, rates and
+  generated files belong to the catalog; every member sees the same
+  prices.
+- **Printable files are uploaded, never read from git.** A GitHub
+  repository carries READMEs, scripts and `catalog.yaml`; the platform
+  stores the `.3mf` and `.stl` files.
+- **Local network only.** The web app, API and MCP server are reachable
+  from the local network. Remote use goes through the bot.
+- **The desktop app keeps working throughout**, unchanged and unconnected.
+
+## Phase 0: Design & Scaffold 🚧
+
+Goal: agree on the design before writing code.
+
+- [x] `docs/` scaffold — MkDocs Material, nav, theme, stylesheet
+- [x] Requirements, roadmap and architecture documents
+- [x] Repository layout decision — `backend/`, `frontend/`,
+      `mcp-server/` and `helm/` as new siblings; `web/` and `desktop/`
+      untouched ([`architecture/repository-layout.md`](architecture/repository-layout.md))
+- [x] Scope cut to an internal tool: no buyers, entitlements, public
+      pages or social features (requirements §8)
+- [ ] Review and sign-off on the entity model, especially catalog
+      membership and catalog-owned inventory
+- [ ] `backend/`, `frontend/` and `mcp-server/` scaffolds, Dockerfiles,
+      compose file
+- [ ] CI: Ruff, Pyright, pytest, `tsc --noEmit`, frontend build — path
+      filtered so `web/` and `desktop/` jobs stay independent
+- [ ] Alembic initialization + `0001_initial_users_audit_log`
+
+## Phase 1: Accounts, Catalogs & Deploy 📅
+
+Goal: members can log in at `piezario.dev.lan`, create a catalog and
+see each other in it. Deploying this early means every later phase
+ships to the cluster as it lands.
+
+### Backend
+
+- [ ] `POST /auth/login`, `GET /auth/me`, `PUT /auth/me/password` — JWT
+      in an httpOnly cookie, Argon2ID (FR-002 – FR-006)
+- [ ] Default admin bootstrap from env (FR-009)
+- [ ] Admin: create users, reset passwords, deactivate, change roles;
+      last-admin guard (FR-010, FR-013 – FR-015, FR-282, FR-283)
+- [ ] Catalog CRUD and membership — owner / editor (FR-021 – FR-028)
+- [ ] The single membership gate every read and write goes through
+      (FR-016, FR-170)
+- [ ] Audit log (FR-186)
+
+### Frontend
+
+- [ ] `/login`, `/logout`, `/settings/account`
+- [ ] Catalog list and `/{catalog}` shell, empty state; members page
+- [ ] Admin users page
+- [ ] ES/EN dictionaries wired from the start (FR-201, NFR-020)
+
+### Deploy
+
+- [ ] Helm chart in `helm/piezario`, modelled on colony's: backend,
+      worker, frontend, MCP, PostgreSQL, PVCs, Traefik ingress
+      ([`architecture/deployment.md`](architecture/deployment.md))
+- [ ] Images built in CI and pushed to Harbor
+- [ ] Secrets created out of band; refuse default secrets (NFR-013)
+
+## Phase 2: Catalog Import 📅
+
+Goal: point the platform at the catalog repository, upload the printable
+files, and browse and download them.
+
+### The importer
+
+- [ ] The core invariant, implemented **once**: a folder with no
+      non-output subfolders is a project (§3.4)
+- [ ] `exclude` / `output_dirs` pattern matching, including the
+      dot-prefix rule and the path-vs-name distinction (FR-032)
+- [ ] `catalog.yaml` parsing with fallback-to-defaults (FR-048)
+- [ ] Frontmatter parsing: every field, plus legacy singular spellings
+      and `packaging_cost` (FR-067, FR-069)
+- [ ] Unknown-key preservation (FR-074)
+- [ ] Derivation rules: title, description, cover, categories, kinds,
+      capabilities (FR-063 – FR-066, FR-076, FR-081)
+- [ ] `.3mf` slice-summary extraction as a background job (FR-087,
+      NFR-003)
+- [ ] Content-hash dedupe on stored files (FR-084)
+- [ ] **Shared invariant fixture corpus** — pathological trees plus the
+      expected projects and categories, run in CI against the backend
+      importer **and** `web/lib/catalog.ts` **and**
+      `web/scripts/thumbnail.py`, so the three cannot drift apart
+      ([repository layout](architecture/repository-layout.md#the-invariant-problem))
+
+### Uploads
+
+- [ ] Resumable multi-file upload, and `.zip` expansion (FR-052 –
+      FR-054)
+- [ ] Archive hardening: traversal, absolute paths, symlinks, bombs
+      (NFR-009)
+- [ ] Extension allowlist and per-file cap (FR-060)
+- [ ] Attaching uploaded files to a project of a GitHub-backed catalog
+      (FR-050)
+
+### GitHub sync
+
+- [ ] Link a repo, public or with a fine-grained read-only token stored
+      encrypted (FR-039, FR-204, FR-205, FR-213)
+- [ ] Clone at a ref with size and time caps (FR-040, NFR-010)
+- [ ] Sync records: commit SHA, outcome, per-project diff (FR-041)
+- [ ] Manual sync + scheduled sync (FR-042)
+- [ ] Move detection by content hash, ambiguous matches held as suspected
+      moves (FR-220, FR-221)
+- [ ] Sync review surface (FR-223)
+- [ ] Failed sync leaves prior state intact; expired token reported
+      plainly (FR-044, FR-208, NFR-017)
+- [ ] Removed-project detection without deletion (FR-045)
+- [ ] Projects with no printable files counted on every sync (FR-046)
+
+### Downloads and pages
+
+- [ ] Signed, short-lived download URLs; project archive (FR-167 –
+      FR-171, FR-175)
+- [ ] Catalog grid: cover, categories, capability filter, tag filter,
+      search (FR-030, FR-031, FR-078)
+- [ ] Project detail: README, facts, files grouped by kind, gallery
+      (FR-083, FR-198)
+- [ ] Upload UI with progress; sync status panel with the last error in
+      plain language (NFR-015)
+- [ ] Fonts and icons tabs, including the online icon search (FR-103 –
+      FR-112)
+
+### Backups
+
+- [ ] Scheduled PostgreSQL dump and file-store copy off the node, with a
+      tested restore (NFR-024). Here, not later: from this phase on the
+      uploaded files exist nowhere else.
+
+## Phase 3: Inventory & Cost Model 📅
+
+Goal: the desktop app's pricing, on the web, shared by the catalog's
+members.
+
+- [ ] Catalog cost settings (FR-129 – FR-131)
+- [ ] Filaments and colors (FR-113 – FR-115)
+- [ ] Supplies with purchase history and the quantity-weighted derived
+      unit price (FR-116 – FR-125)
+- [ ] One-time import of `filaments:`, `supplies:` and `cost:` from
+      `catalog.yaml`, and export back (FR-121, FR-126)
+- [ ] Per-file costing: per-material filament pricing, machine rate,
+      risk buffer, yield division (FR-132 – FR-135)
+- [ ] Output-group batching — Estimate vs named batches (FR-136)
+- [ ] Kits: component resolution by ID, include-sets, cycle/depth/count
+      caps, per-line explanatory notes (FR-095 – FR-102)
+- [ ] Landed → profit → discount → tax, in that order (FR-137 –
+      FR-140)
+- [ ] Back-solved price: markup for a part; discount below the parts and
+      kit markup above them, with confirmation (FR-142)
+- [ ] Expandable per-row breakdowns; blended kit markup (FR-143, FR-146)
+
+## Phase 4: Customizer 📅
+
+Goal: fill a form on a parametric project and download the variant,
+generated on the server. Design:
+[`architecture/customizer.md`](architecture/customizer.md).
+
+- [ ] Sandbox runner: separate container, unprivileged, read-only, no
+      network, CPU / memory / time caps (NFR-011)
+- [ ] First runtime image, `cad-py312`, with pinned libraries (FR-275)
+- [ ] Introspection at sync and upload; schema stored on the project
+      (FR-272)
+- [ ] `customize.inputs` resolution, including another project's
+      uploaded file; missing inputs reported at sync (FR-274)
+- [ ] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
+- [ ] Run queue, polling, cache by key (FR-276, FR-277)
+- [ ] Generated files under their run, expiry (FR-278, FR-279)
+- [ ] Customizer form on the project page, ported from
+      `web/components/model/customizer.tsx`, with the 3MF preview
+- [ ] Disable switch and run history (FR-280)
+- [ ] Estimated cost card on generated output (FR-281)
+
+## Phase 5: MCP Server 📅
+
+Goal: the bot can answer "what does the pencil with a name cost" and
+"make one that says Sofia" from outside the house. Design:
+[`architecture/mcp-server.md`](architecture/mcp-server.md).
+
+- [ ] Personal API tokens: create, list, revoke, hashed (FR-285, FR-286)
+- [ ] `mcp-server/` over streamable HTTP, a thin client of the backend
+      API (FR-284)
+- [ ] Read tools: catalogs, search, project, cost card, inventory,
+      customizer form (FR-287)
+- [ ] Write tools: record a purchase, set a filament price, set a target
+      price, start and poll a customizer run — audited as MCP (FR-288,
+      FR-289)
+- [ ] Compact textual results; signed links for files (FR-290)
+- [ ] Wire the bot to the in-cluster service, with a network policy that
+      lets it reach the MCP server and nothing else (IR-006)
+
+## Phase 6: Polish 💫
+
+- [ ] S3-compatible storage backend (MinIO) if the disk volume becomes
+      limiting (§5)
+- [ ] Slicer profiles as a first-class entity, replacing the free-text
+      `profiles` list
+- [ ] Cross-catalog kits, if a second catalog ever appears
+
+---
+
+**Legend:**
+
+- ✅ Completed
+- 🚧 In Progress
+- 📅 Planned
+- 💫 Polish Phase
