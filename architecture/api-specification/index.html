@@ -967,10 +967,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#post-catalogsiduploads" class="md-nav__link">
+  <a href="#uploading-into-a-project" class="md-nav__link">
     <span class="md-ellipsis">
       
-        POST /catalogs/{id}/uploads
+        Uploading into a project
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#delete-filesid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DELETE /files/{id}
       
     </span>
   </a>
@@ -1850,22 +1861,77 @@ components, supply lines, files grouped by kind (each with <code>origin</code>:
 <p><strong>Errors:</strong> <code>409 PROJECT_REFERENCED_BY_KIT</code> with <code>details.referencing</code>,
 <code>409 CATALOG_IS_READ_ONLY</code> for text edits in a GitHub-backed catalog.</p>
 <h3 id="7-files-uploads-downloads">7. Files, Uploads &amp; Downloads</h3>
-<h4 id="post-catalogsiduploads">POST /catalogs/{id}/uploads</h4>
-<p>Upload files. <strong>Member.</strong> <code>multipart/form-data</code> with one or more <code>files</code>
-parts and an optional <code>project_id</code> and <code>target_path</code>:</p>
-<ul>
-<li>with <code>project_id</code>, the files attach to that project, under
-  <code>target_path</code> (default <code>out/</code>) — the normal way a GitHub-backed
-  catalog gets printable files (FR-050);</li>
-<li>without it, in a hosted catalog, the files land at <code>target_path</code> in
-  the tree and a <code>.zip</code> is expanded and walked (FR-053).</li>
-</ul>
-<p><strong>Response:</strong> <code>202 Accepted</code></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"upload_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"upl1-…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"accepted_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">48211934</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"processing"</span><span class="w"> </span><span class="p">}</span>
+<h4 id="uploading-into-a-project">Uploading into a project</h4>
+<p>A file travels in chunks so a dropped connection resumes instead of
+restarting (FR-054). Every route is <strong>Member</strong>; an upload belongs to the
+user who opened it, and anyone else gets <code>404</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/projects/{id}/uploads</code></td>
+<td>Announce a file: <code>{ "filename", "size_bytes", "target_dir" }</code>. <code>target_dir</code> is a folder inside the project, <code>""</code> (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. <code>201</code>.</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td><code>/uploads/{id}/content</code></td>
+<td>Raw bytes, with an <code>Upload-Offset</code> header that must equal <code>received_bytes</code>. The last chunk moves the upload to <code>processing</code> and queues an <code>ingest_upload</code> job.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/uploads/{id}</code></td>
+<td>Where it stands; poll it until <code>done</code> or <code>failed</code>.</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/uploads/{id}</code></td>
+<td>Cancel an unfinished upload and drop its bytes. <code>204</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"upl1-…"</span><span class="p">,</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nt">"project_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"prj1-…"</span><span class="p">,</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"leaf-files.zip"</span><span class="p">,</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">  </span><span class="nt">"target_dir"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="w">  </span><span class="nt">"size_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">48211934</span><span class="p">,</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="w">  </span><span class="nt">"received_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">48211934</span><span class="p">,</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"done"</span><span class="p">,</span>
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">  </span><span class="nt">"error_code"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="w">  </span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="w">  </span><span class="nt">"result"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a><span class="w">    </span><span class="nt">"files"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parts/leaf.stl"</span><span class="p">,</span><span class="w"> </span><span class="s2">"out/plate.3mf"</span><span class="p">],</span>
+<a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="w">    </span><span class="nt">"replaced"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a><span class="w">    </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.md"</span><span class="p">]</span>
+<a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a><span class="w">  </span><span class="nt">"chunk_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">8388608</span>
+<a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a><span class="p">}</span>
 </code></pre></div>
+<p>A <code>.zip</code> unpacks into the project, keeping its folders; entries whose
+type is not accepted are listed under <code>skipped</code> rather than failing the
+archive. An uploaded file at a path the repository also has replaces it
+until the upload is deleted, and the sync then warns
+<code>UPLOAD_SHADOWS_REPOSITORY_FILE</code>. Capabilities and the cover are
+recomputed from every file the project has, so a <code>.3mf</code> uploaded to a
+project whose repository has none makes it <em>printable</em>.</p>
 <p><strong>Errors:</strong> <code>413 FILE_TOO_LARGE</code>, <code>415 EXTENSION_NOT_ALLOWED</code>,
-<code>422 ARCHIVE_UNSAFE</code> (NFR-009), <code>409 CATALOG_IS_READ_ONLY</code> for text
-files uploaded into a GitHub-backed catalog.</p>
+<code>409 CATALOG_IS_READ_ONLY</code> for READMEs and scripts into a GitHub-backed
+catalog, <code>422 INVALID_UPLOAD_PATH</code>, <code>409 UPLOAD_OFFSET_MISMATCH</code> with
+<code>details.received_bytes</code> to resume from, <code>409 UPLOAD_NOT_RECEIVING</code>.
+An archive that fails the hardening checks (NFR-009) fails the upload
+with <code>error_code: "ARCHIVE_UNSAFE"</code>.</p>
+<p>Uploading a tree into a hosted catalog so that it creates projects
+(FR-053) arrives with hosted-catalog editing.</p>
+<h4 id="delete-filesid">DELETE /files/{id}</h4>
+<p>Remove an uploaded file. <strong>Member.</strong> A repository file answers
+<code>409 FILE_NOT_DELETABLE</code>: it goes away when git drops it.</p>
 <h4 id="get-filesidcontent">GET /files/{id}/content</h4>
 <p>Serve one file straight from the store. <strong>Member.</strong> Images and text are
 inline unless <code>?download=true</code>; everything else is an attachment. Every
@@ -1900,11 +1966,6 @@ signed URL bound to that one key and filename (FR-168, FR-169).</p>
 <td><code>GET</code></td>
 <td><code>/projects/{id}/archive</code></td>
 <td>Zip of the project's files (FR-171). <strong>Member.</strong></td>
-</tr>
-<tr>
-<td><code>DELETE</code></td>
-<td><code>/files/{id}</code></td>
-<td>Uploaded or generated files only. <strong>Member.</strong></td>
 </tr>
 </tbody>
 </table>
@@ -2309,6 +2370,26 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td>Traversal, symlink or decompression bomb</td>
 </tr>
 <tr>
+<td><code>INVALID_UPLOAD_PATH</code></td>
+<td>422</td>
+<td>A file or folder name that is not a plain relative path</td>
+</tr>
+<tr>
+<td><code>UPLOAD_OFFSET_MISMATCH</code></td>
+<td>409</td>
+<td>The chunk does not continue the upload; <code>details.received_bytes</code></td>
+</tr>
+<tr>
+<td><code>UPLOAD_NOT_RECEIVING</code></td>
+<td>409</td>
+<td>The upload is complete, processing or cancelled</td>
+</tr>
+<tr>
+<td><code>FILE_NOT_DELETABLE</code></td>
+<td>409</td>
+<td>A repository file; remove it in git</td>
+</tr>
+<tr>
 <td><code>SUPPLY_NOT_FOUND</code></td>
 <td>404</td>
 <td></td>
@@ -2411,7 +2492,7 @@ generates and downloads the file:</p>
 <a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="err">POST /api/v1/catalogs/cat1-…/sync</span>
 </code></pre></div>
 <p>Then upload each project's printable files with
-<code>POST /catalogs/{id}/uploads</code> and a <code>project_id</code>.</p>
+<code>POST /projects/{id}/uploads</code>.</p>
 
 
 
