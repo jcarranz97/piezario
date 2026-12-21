@@ -827,6 +827,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#server-only-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Server-only projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#staying-up-to-date" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1414,7 +1425,7 @@ catalog (NFR-017).</p>
         Note over DB: a vanished folder is marked removed,&lt;br/&gt;never deleted, so its uploads and&lt;br/&gt;kit references survive (FR-045)
         Job-&gt;&gt;DB: last_status = ok, last_commit_sha = b40d5f1
     end</div>
-<p>The diff produces five outcomes per project:</p>
+<p>The diff produces six outcomes per project:</p>
 <ul>
 <li><strong>created</strong> — a path that matches nothing existing.</li>
 <li><strong>updated</strong> — same project, changed text or frontmatter.</li>
@@ -1424,8 +1435,34 @@ catalog (NFR-017).</p>
   confirm; both rows survive meanwhile (FR-221).</li>
 <li><strong>removed</strong> — the folder is genuinely gone. The row is marked
   removed, <strong>not deleted</strong> (FR-045).</li>
+<li><strong>adopted</strong> — the folder of a server-only project arrived (see below).</li>
 </ul>
-<p>The sync review lists all five for the last sync (FR-223).</p>
+<p>The sync review lists all six for the last sync (FR-223).</p>
+<h3 id="server-only-projects">Server-only projects</h3>
+<p>Sometimes a project starts as nothing but a <code>.3mf</code> or a <code>.zip</code> from
+somewhere else, and nobody wants to open the repository just to give it
+a README. So a member can create a project in a GitHub-backed catalog
+that exists <strong>only on the server</strong> (FR-293): it gets a path, a README
+written from a form, images and print files, and it shows on the grid
+with an <em>Only on the server</em> badge.</p>
+<p>It is the one exception to git owning a project's text. Its README is
+stored as an uploaded <code>README.md</code> and re-read with the importer's own
+parser after every edit, so it derives exactly as it would from the
+repository. Its path obeys the same invariant as any folder: no project
+at it, inside it or around it, and no segment the catalog excludes or
+treats as output.</p>
+<p>A sync never treats it as gone or as a move candidate: it is not in the
+repository by definition (FR-045). Its <strong>Download folder</strong> button
+produces a zip whose entries sit under the full project path, so
+unpacking it into <code>models/</code> and committing puts it exactly where the
+project already is (FR-294).</p>
+<p>When a sync finds that folder in the repository, it <strong>adopts</strong> the
+project instead of creating a new one (FR-295): same id, same URL, same
+uploads and kit references, and from then on git owns its text. The
+README written on the server steps aside for the repository's; if the
+two differ the sync warns <code>ADOPTED_README_DIFFERS</code>, because the server's
+may hold edits nobody committed, and if the folder arrived without one
+it warns <code>ADOPTED_WITHOUT_README</code>.</p>
 <h3 id="staying-up-to-date">Staying up to date</h3>
 <table>
 <thead>

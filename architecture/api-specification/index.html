@@ -949,6 +949,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#projects-the-server-owns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects the server owns
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1809,13 +1820,14 @@ the whole catalog — for the filter controls.</p>
 <a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">      </span><span class="nt">"has_readme"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">      </span><span class="nt">"has_printable_files"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">      </span><span class="nt">"declared_date"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14"</span><span class="p">,</span>
-<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">      </span><span class="nt">"content_updated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14T11:02:00Z"</span>
-<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">  </span><span class="p">],</span>
-<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
-<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
-<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
-<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="p">}</span>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">      </span><span class="nt">"content_updated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14T11:02:00Z"</span><span class="p">,</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">      </span><span class="nt">"server_only"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
+<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
+<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="p">}</span>
 </code></pre></div>
 <h4 id="get-catalogsidprojectsby-path">GET /catalogs/{id}/projects/by-path</h4>
 <p><code>?path=keychains/ysisi</code> → <code>{ "project": {…}, "redirect_to": null }</code>, or
@@ -1826,7 +1838,15 @@ a path no project ever had.</p>
 <p>Full project detail. <strong>Member.</strong> Returns the README body, facts,
 components, supply lines, files grouped by kind (each with <code>origin</code>:
 <code>github</code>, <code>upload</code> or <code>generated</code>), and, for a parametric project, the
-<code>customize_schema</code> and <code>customize_enabled</code> flag.</p>
+<code>customize_schema</code> and <code>customize_enabled</code> flag. <code>editable</code> says whether
+the server owns its text: true for a server-only project and for every
+project of a hosted catalog.</p>
+<h4 id="projects-the-server-owns">Projects the server owns</h4>
+<p>A member can create a project in any catalog (FR-055, FR-293). In a
+GitHub-backed catalog it is <strong>server-only</strong> (<code>server_only: true</code>) until a
+sync finds its folder in the repository and adopts it (FR-295). Its
+README is a stored <code>README.md</code> like any other file, re-read with the
+importer's own parser after every write.</p>
 <table>
 <thead>
 <tr>
@@ -1839,27 +1859,40 @@ components, supply lines, files grouped by kind (each with <code>origin</code>:
 <tr>
 <td><code>POST</code></td>
 <td><code>/catalogs/{id}/projects</code></td>
-<td>Create a project. Hosted catalogs only (FR-043). <strong>Member.</strong></td>
+<td><code>{ "path": "keychains/clip", "title": "Clip" }</code> → <code>201</code> with the project detail. Writes a README with the title. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/projects/{id}/readme</code></td>
+<td>The README in three parts: <code>fields</code> (title, description, status, source, license, date, tags, materials, printers, profiles), <code>other_yaml</code> (every other frontmatter key, verbatim) and <code>body</code>. <strong>Member; editable projects.</strong></td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td><code>/projects/{id}/readme</code></td>
+<td>The same three parts; writes the README and returns the project detail. <strong>Member; editable projects.</strong></td>
 </tr>
 <tr>
 <td><code>PATCH</code></td>
 <td><code>/projects/{id}</code></td>
-<td>Edit metadata. Hosted catalogs only, except cost fields (<code>markup_percent</code>, <code>discount_percent</code>), which are editable in both. <strong>Member.</strong></td>
+<td><code>{ "path": "tools/big-clip" }</code>: rename or move, leaving a redirect (FR-062). <strong>Member; editable projects.</strong></td>
 </tr>
 <tr>
 <td><code>DELETE</code></td>
 <td><code>/projects/{id}</code></td>
-<td>Soft delete. Blocked while a kit references it (FR-080). <strong>Member.</strong></td>
-</tr>
-<tr>
-<td><code>POST</code></td>
-<td><code>/projects/{id}/move</code></td>
-<td><code>{ "path": "keychains/new-name" }</code>. Hosted catalogs only; leaves a redirect (FR-062). <strong>Member.</strong></td>
+<td>Soft delete; its files stay stored. <strong>Member; editable projects.</strong></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Errors:</strong> <code>409 PROJECT_REFERENCED_BY_KIT</code> with <code>details.referencing</code>,
-<code>409 CATALOG_IS_READ_ONLY</code> for text edits in a GitHub-backed catalog.</p>
+<p><code>POST /projects/{id}/archive/link</code> on a server-only project produces the
+folder to commit: every entry under the project's full path, so
+unpacking it in <code>models/</code> puts it in place (FR-294).</p>
+<p><strong>Errors:</strong> <code>409 PROJECT_IS_READ_ONLY</code> for a project whose text comes
+from the repository (FR-043); <code>422 INVALID_PROJECT_PATH</code> for a segment
+the walker would not produce, or one the catalog excludes or treats as
+output; <code>409 PROJECT_PATH_TAKEN</code> with <code>details.conflicts_with</code> when the
+path is a project, inside one, or contains one (the core invariant);
+<code>422 INVALID_FRONTMATTER</code> when <code>other_yaml</code> is not a mapping or repeats
+a form field.</p>
 <h3 id="7-files-uploads-downloads">7. Files, Uploads &amp; Downloads</h3>
 <h4 id="uploading-into-a-project">Uploading into a project</h4>
 <p>A file travels in chunks so a dropped connection resumes instead of
@@ -1937,8 +1970,6 @@ catalog, <code>422 INVALID_UPLOAD_PATH</code>, <code>409 UPLOAD_OFFSET_MISMATCH<
 <code>details.received_bytes</code> to resume from, <code>409 UPLOAD_NOT_RECEIVING</code>.
 An archive that fails the hardening checks (NFR-009) fails the upload
 with <code>error_code: "ARCHIVE_UNSAFE"</code>.</p>
-<p>Uploading a tree into a hosted catalog so that it creates projects
-(FR-053) arrives with hosted-catalog editing.</p>
 <h4 id="delete-filesid">DELETE /files/{id}</h4>
 <p>Remove an uploaded file. <strong>Member.</strong> A repository file answers
 <code>409 FILE_NOT_DELETABLE</code>: it goes away when git drops it.</p>
@@ -2376,6 +2407,26 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td><code>PROJECT_REFERENCED_BY_KIT</code></td>
 <td>409</td>
 <td>Delete blocked (FR-080)</td>
+</tr>
+<tr>
+<td><code>PROJECT_IS_READ_ONLY</code></td>
+<td>409</td>
+<td>Its text comes from the repository (FR-043)</td>
+</tr>
+<tr>
+<td><code>INVALID_PROJECT_PATH</code></td>
+<td>422</td>
+<td>Not a folder path the walker would produce</td>
+</tr>
+<tr>
+<td><code>PROJECT_PATH_TAKEN</code></td>
+<td>409</td>
+<td><code>details.conflicts_with</code>: the project it collides with</td>
+</tr>
+<tr>
+<td><code>INVALID_FRONTMATTER</code></td>
+<td>422</td>
+<td>The README's other fields are not a YAML mapping</td>
 </tr>
 <tr>
 <td><code>PRICE_ABOVE_PARTS_NEEDS_CONFIRM</code></td>

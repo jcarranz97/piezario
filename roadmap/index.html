@@ -1178,9 +1178,6 @@ files, and browse and download them.</p>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Resumable, chunked multi-file upload into a project, and <code>.zip</code>
       expansion into it (FR-052, FR-054)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> A <code>.zip</code> uploaded to a hosted catalog walked into new projects
-      (FR-053) — under server-only projects below, which bring the
-      project creation it needs</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Archive hardening: traversal, absolute paths, symlinks, bombs
       (NFR-009)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Extension allowlist and per-file cap (FR-060)</li>
@@ -1223,15 +1220,14 @@ files, and browse and download them.</p>
 </ul>
 <h3 id="server-only-projects">Server-only projects</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Create a project in a GitHub-backed catalog that lives only on the
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Create a project in a GitHub-backed catalog that lives only on the
       server; edit its README and frontmatter, add images, rename, move,
       delete (FR-293, FR-055)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Download it as a folder to commit (FR-294)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> A sync adopts it when its folder appears in the repository, keeping
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Download it as a folder to commit (FR-294)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A sync adopts it when its folder appears in the repository, keeping
       its URL and uploads, and reports a README that differs (FR-295)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Never marked removed by a sync (FR-045)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The same editing for hosted catalogs, and a <code>.zip</code> uploaded to a
-      hosted catalog walked into new projects (FR-053, FR-055)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Never marked removed by a sync (FR-045)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The same editing for hosted catalogs (FR-055)</li>
 </ul>
 <h2 id="phase-3-inventory-cost-model">Phase 3: Inventory &amp; Cost Model 📅</h2>
 <p>Goal: the desktop app's pricing, on the web, shared by the catalog's
