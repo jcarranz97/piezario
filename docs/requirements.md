@@ -22,13 +22,16 @@ than reused.
 Piezario holds **catalogs of projects** and the inventory and prices of
 the business that prints them. It is used only by that business's own
 members — a few people, each with their own account, maintaining the
-same catalog. It does three jobs:
+same catalog. It does four jobs:
 
 - **Find and download** a project's printable files.
 - **Price** a print from its sliced geometry, its supplies and the
   business's own rates.
 - **Generate** a customized variant from a project's generator script —
   a name on a part, a size on a box.
+- **Slice and print** any of those files on the server with the
+  catalog's own slicer presets, preview the G-code in the browser, and
+  queue it on a printer in the house (§3.15, §3.16).
 
 Customers never use Piezario. They order and pay on a separate
 storefront; Piezario is where the order is then fulfilled. There are
@@ -54,7 +57,8 @@ Piezario's **MCP server** on the local network (§3.14). The web
 application itself is never exposed to the internet.
 
 Out of scope: customer accounts, payments, entitlements, public
-catalogs, comments and notifications, print-farm job scheduling, and
+catalogs, comments and notifications, automatic print-farm scheduling
+(Piezario never picks a printer or reorders a queue by itself), and
 PCB or firmware *validation* of any kind (electronics files are stored,
 listed and priced, never parsed).
 
@@ -764,10 +768,102 @@ backend's own API, not a second implementation; see
   status. Every write must be audited as coming from MCP (FR-186).
 - **FR-289**: The MCP server must not offer tools that delete anything,
   change memberships, or change a GitHub source.
+- **FR-317**: The MCP server must offer read tools for printer status,
+  print queues and slice results, and must not start, pause, resume or
+  cancel a print: a physical action needs someone at the printer to
+  confirm the bed (FR-313).
 - **FR-290**: Tool results must be compact and textual — a cost card as
   a short table, a file as its name, kind and size — so a chat reply
   stays readable. A file the bot needs to hand over must be returned as a
   signed download link (FR-168), not as bytes.
+
+### 3.15 Slicing & Lab
+
+Any printable file — synced, uploaded or generated — can be sliced on
+the server with the catalog's own presets, and the result inspected in
+the browser; see
+[`architecture/slicing-and-printing.md`](architecture/slicing-and-printing.md).
+
+- **FR-299**: Sync must import the catalog's slicer presets from
+  `profiles_dir` (default `profiles/`), one tree per slicer family
+  (`orca-slicer`, `snapmaker-orca`, `bambu-studio`), each preset with
+  its kind (machine, process, filament), name and `inherits`. Presets
+  must be resolved against the vendor profiles of the family's pinned
+  slicer, in the sandbox, and their facts stored — printer model,
+  nozzle, layer height, filament type and colour. A preset whose parent
+  the slicer does not ship must be listed with that error.
+- **FR-300**: A member must be able to slice any `.3mf` or `.stl` in a
+  catalog, including files produced by a customizer run, choosing a
+  machine preset, a process preset and, per filament slot, a filament
+  preset and optionally an inventory spool. Presets must come from one
+  family. Defaults come from the file's own recorded settings, then the
+  project's saved slicing defaults, then the README's `profiles:`.
+- **FR-301**: Slicing must run in the sandbox (NFR-011) with a pinned,
+  platform-provided slicer runtime for the preset's family.
+- **FR-302**: Slice jobs must be asynchronous and cached by the input
+  file's hash, the resolved presets' hashes, the plate, the slot mapping
+  and the runtime image, so identical requests reuse the finished
+  result.
+- **FR-303**: A slice's result (`.gcode.3mf` or `.gcode`) must be stored
+  under its job, and its slice summary extracted (FR-087), so its cost
+  card shows real grams per filament and real time, labelled with the
+  presets used.
+- **FR-304**: The web application must have a **Lab** tab listing recent
+  slices and a picker over the catalog's printable files, and every
+  printable file and every generated file must offer **Open in the
+  Lab**.
+- **FR-305**: The Lab must preview G-code in the browser, without
+  installing anything: a layer slider, a move slider with playback,
+  colouring by feature, filament or speed, toggles for travel,
+  retraction and tool changes, and time and grams per feature and per
+  filament. Before slicing it must show the file's plates.
+- **FR-306**: A member must be able to slice one plate or all of them;
+  each plate's result is shown and sent separately.
+- **FR-307**: Slice results must expire as generated files do (FR-279),
+  unless a member saves one into its project, where it becomes the
+  project's slice data like any uploaded slice.
+- **FR-308**: Slicer failures — nothing to print, an object off the bed,
+  a preset with no parent — must be shown in plain language with the
+  slicer's log.
+
+### 3.16 Printers & Print Queue
+
+The catalog's printers, found on the local network, with their live
+status and a queue each. Printing starts only from a slice the printer
+can take, and never onto a bed nobody has cleared.
+
+- **FR-309**: The platform must discover printers on the local network:
+  Bambu Lab printers by their SSDP announcements, Klipper / Moonraker
+  printers (the Snapmaker U1) by mDNS and a probe of the local subnet.
+  A printer must also be addable by address.
+- **FR-310**: A catalog owner must be able to add a found printer to the
+  catalog, with its name, model, nozzle and credentials (a Bambu
+  printer's serial and access code; a Moonraker API key when set), and
+  remove it.
+- **FR-311**: A **Printers** tab must list the catalog's printers with
+  their live state (idle, printing, paused, finished, error, offline),
+  current job, progress, layer, remaining time, nozzle and bed
+  temperatures, loaded filaments when the printer reports them, and the
+  last error.
+- **FR-312**: A member must be able to send a slice from the Lab to a
+  printer. It must be refused when the slice's printer model or nozzle
+  does not match the printer, and warned, with the slot mapping
+  editable, when a loaded filament's material or colour differs from
+  its slot.
+- **FR-313**: Each printer must have a queue that prints one job at a
+  time. A job must start only when the printer is idle **and** a member
+  has confirmed, since the last print ended, that the bed is clear. The
+  platform must never start a print on its own after a finish.
+- **FR-314**: Members must be able to pause, resume and cancel the
+  current print and reorder or remove queued jobs; cancelling asks for
+  confirmation. No G-code console, temperature or motion command may be
+  exposed.
+- **FR-315**: Every print start, pause, resume, cancel and bed-clear
+  confirmation must be audited (FR-186) with the job's file, presets and
+  member.
+- **FR-316**: Finished, failed and cancelled jobs must stay in the
+  printer's and the project's print history with the real duration the
+  printer reported.
 
 ## 4. Non-Functional Requirements
 
@@ -780,6 +876,13 @@ backend's own API, not a second implementation; see
 - **NFR-003**: Slice-summary extraction, thumbnail generation,
   repository sync and customizer runs must run as background jobs and
   must never block a request.
+- **NFR-027**: A slice of a typical single-plate 3MF must finish within
+  two minutes on the cluster, and the Lab's G-code preview must stay
+  interactive on a 100 MB G-code on a recent laptop, parsing off the
+  page's main thread.
+- **NFR-028**: Printer status shown in the UI must be at most five
+  seconds old while the page is open, and a printer silent for thirty
+  seconds must be shown offline.
 - **NFR-004**: The platform must never read a project's binary geometry
   to render its page. Everything a page shows must come from the
   database.
@@ -806,10 +909,17 @@ away, a leaked token — not against hostile tenants.
   cap, and must treat the repository's contents as untrusted input to
   the importer. Nothing in a cloned tree is executed during import.
 - **NFR-011**: Any server-side execution of a catalog's own scripts
-  (FR-202, FR-271 – FR-280) — introspection included — must run in a
+  (FR-202, FR-271 – FR-280), slicing (FR-299 – FR-308) — introspection
+  and preset resolution included — must run in a
   separate container as an unprivileged user, with a read-only root
   filesystem, no network access, no filesystem access outside its own
   run directory, and CPU, memory and time limits.
+- **NFR-025**: Only the printer bridge may reach the printers' network;
+  a network policy must keep every other component, the slicer sandbox
+  included, off it.
+- **NFR-026**: Printer credentials must be encrypted at rest with a key
+  from the environment, accepted by the API but never returned, and
+  never logged.
 - **NFR-012**: Login must be rate-limited.
 - **NFR-013**: Secrets must come from the environment and must never be
   committed. The application must refuse to start with a default secret
@@ -1188,6 +1298,80 @@ Invariants:
   run, never listed among the project's own files.
 - One `done` run per `cache_key`; later requests reuse it.
 
+### 6.17 Slicer Preset Schema
+
+```text
+- id: UUID
+- catalog_id: UUID (FK Catalog, required)
+- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+- kind: Enum (machine, process, filament)
+- name: String
+- scope: String (the folder under the family: default, account)
+- inherits: String (nullable)
+- asset_id: UUID (FK CatalogAsset in the profiles tree; null for a slicer's system preset)
+- resolved: JSONB (nullable; printer model, nozzle, layer height, filament type, colour)
+- resolve_error: Text (nullable)
+- active: Boolean
+```
+
+### 6.18 Slice Job Schema
+
+```text
+- id: UUID
+- catalog_id: UUID (FK Catalog, required)
+- input: project file or customizer run file (one of, required)
+- requested_by: UUID (FK User, required)
+- family: Enum
+- presets: JSONB (machine, process, filament per slot, spool per slot)
+- plate: Integer (0 = all)
+- cache_key: String
+- status: Enum (queued, running, done, failed)
+- error: Text (nullable)
+- log_tail: Text (nullable)
+- summary_id: UUID (FK SliceSummary, nullable)
+- started_at, finished_at, last_used_at, expired_at: DateTime (nullable)
+```
+
+### 6.19 Printer Schema
+
+```text
+- id: UUID
+- catalog_id: UUID (FK Catalog, required)
+- name: String
+- kind: Enum (bambu, moonraker)
+- model: String
+- nozzle_mm: Numeric
+- address: String
+- serial: String (nullable)
+- credentials: Bytes (encrypted, nullable)
+- status: JSONB (state, job, progress, layer, remaining, temperatures, filaments, error)
+- status_at: DateTime (nullable)
+- bed_clear: Boolean (false after every finished, failed or cancelled print)
+- active: Boolean
+```
+
+### 6.20 Print Job Schema
+
+```text
+- id: UUID
+- printer_id: UUID (FK Printer, required)
+- slice_job_id: UUID (FK SliceJob, required)
+- plate: Integer
+- slot_mapping: JSONB
+- position: Integer (queue order)
+- status: Enum (queued, waiting_bed, uploading, printing, paused, finished, failed, cancelled)
+- requested_by: UUID (FK User, required)
+- error: Text (nullable)
+- started_at, finished_at: DateTime (nullable)
+- reported_seconds: Integer (nullable)
+```
+
+Invariants:
+
+- At most one job per printer is `uploading`, `printing` or `paused`.
+- A job moves to `uploading` only when its printer is idle and
+  `bed_clear` is true; starting it sets `bed_clear` to false.
+
 ## 7. Integration Requirements
 
 ### 7.1 Source Control
@@ -1202,6 +1386,17 @@ Invariants:
 - **IR-006**: The platform must expose its MCP server (§3.14) at an
   in-cluster service address and a `.dev.lan` hostname, so a bot running
   on the same cluster or network can reach it with a bearer token.
+
+### 7.3 Printers
+
+- **IR-007**: Bambu Lab printers must be reached over their LAN
+  protocol — MQTT over TLS on port 8883 for status and commands, FTPS on
+  port 990 for uploads — in LAN mode, with Developer mode where the
+  firmware requires it for third-party control. The Bambu cloud is
+  never used.
+- **IR-008**: Klipper-based printers, the Snapmaker U1 among them, must
+  be reached through the Moonraker HTTP and WebSocket API: file upload,
+  print start, pause, resume, cancel, and status subscription.
 
 ## 8. Withdrawn Requirements
 
@@ -1223,8 +1418,8 @@ Withdrawn later, as not needed:
 
 - **FR-281**: a generated file's cost card estimated from the project's
   slice summaries. An estimate borrowed from another variant would
-  mislead; the real cost will come from slicing the generated file on
-  the server, planned for later.
+  mislead; the real cost comes from slicing the generated file on the
+  server (§3.15, FR-303).
 
 - **FR-053**: a `.zip` uploaded to a hosted catalog walked into new
   projects. Projects are created one at a time (FR-055, FR-293), and a

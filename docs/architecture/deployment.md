@@ -13,7 +13,7 @@ database:
 | Environment | Namespace | Values file | Hosts | Status |
 |---|---|---|---|---|
 | Development | `piezario-dev` | `values-dev.yaml` | `piezario-dev.dev.lan`, `api.…`, `mcp.…` | Live since Phase 0 |
-| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Phase 7, once the migration is done |
+| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Phase 8, once the migration is done |
 
 Development is redeployed from any branch to try a change in the real
 cluster; its data is disposable. Production is deployed only from
@@ -73,6 +73,8 @@ flowchart TB
 | `piezario-files` | PV + PVC | — | The file store, mounted by backend, worker and sandbox Jobs. With `files.persistence.local` set, a `Retain` local volume pinned to a folder on one node, which pulls the backend and worker onto that node. The folder must exist, owned by uid 10001 |
 | `piezario-backup` | CronJob | `postgres:17-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
 | customizer runs | Job, per run | `piezario/piezario-runtime-<runtime>` | Created by the worker, in the same namespace |
+| `piezario-printer-bridge` | Deployment, 1 replica | `piezario/piezario-backend` | Phase 5. `python -m app.printers.bridge`; `hostNetwork: true`, pinned to a node on the printers' network, the only pod that may reach them (NFR-025) |
+| slice jobs | Job, per slice | `piezario/piezario-slicer-<family>` | Phase 5. Same sandbox as customizer runs |
 
 ### Hostnames
 

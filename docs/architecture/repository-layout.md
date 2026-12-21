@@ -45,7 +45,8 @@ flowchart TB
 | `desktop/` | Electron shell that packages `web/` into an AppImage | Ships today. Frozen for this project. |
 | `backend/` | FastAPI + PostgreSQL API and job worker | New, Phase 0 scaffold |
 | `frontend/` | Next.js app that talks to `backend/` over HTTP | New, Phase 0 scaffold |
-| `mcp-server/` | MCP server, a thin client of `backend/` | New, Phase 5 |
+| `runtimes/` | Sandbox images: generator runtimes, and slicer runtimes from Phase 5 | New, Phase 4 |
+| `mcp-server/` | MCP server, a thin client of `backend/` | New, Phase 6 |
 | `helm/piezario/` | Helm chart for a self-hosted k3s cluster | New, Phase 1 |
 | `docs/` | These documents | Exists |
 

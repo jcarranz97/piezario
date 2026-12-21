@@ -751,6 +751,25 @@ download link comes from `/customizer-files/{id}/link`. A `failed` run
 carries `error` (the script's last line) and `log_tail`. An `expired`
 run keeps its `params` and lists no files.
 
+### 9a. Slicing, Lab & Printers (Phase 5)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET`   | `/catalogs/{id}/slicer-presets` | Presets by family and kind, with their resolved facts or error (FR-299). **Member.** |
+| `POST`  | `/slices` | `{ "file": …, "family", "machine", "process", "filaments": [...], "spools": [...], "plate" }`: start a slice (FR-300 – FR-302). **Member.** |
+| `GET`   | `/slices/{id}` | Poll; its result files and slice summary once `done`. **Member.** |
+| `GET`   | `/catalogs/{id}/slices` | Recent slices, for the Lab's landing page (FR-304). **Member.** |
+| `POST`  | `/slices/{id}/save` | Save the result into its project (FR-307). **Member.** |
+| `GET`   | `/catalogs/{id}/printers/discovered` | Printers the bridge sees that are not added yet (FR-309). **Owner.** |
+| `POST`  | `/catalogs/{id}/printers` | Add a printer; credentials write-only (FR-310). **Owner.** |
+| `PATCH` / `DELETE` | `/printers/{id}` | Edit or remove it. **Owner.** |
+| `GET`   | `/catalogs/{id}/printers` | Printers with live status (FR-311). **Member.** |
+| `POST`  | `/printers/{id}/jobs` | `{ "slice": …, "plate", "slot_mapping" }`: queue a print, after the model, nozzle and filament checks (FR-312). **Member.** |
+| `POST`  | `/printers/{id}/bed-clear` | Confirm the bed is clear (FR-313). **Member.** |
+| `POST`  | `/print-jobs/{id}/pause` · `/resume` · `/cancel` | Control the current print (FR-314). **Member.** |
+| `PATCH` / `DELETE` | `/print-jobs/{id}` | Reorder or remove a queued job. **Member.** |
+| `GET`   | `/printers/{id}/history` · `/projects/{id}/prints` | Print history (FR-316). **Member.** |
+
 ### 10. Fonts & Icons
 
 A catalog's `fonts/` and `icons/` trees come from two places: a sync

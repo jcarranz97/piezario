@@ -191,8 +191,9 @@ Generated files are an **artifact of a request, never catalog content**
   run's parameters stay, so it can be regenerated (FR-279).
 
 A generated `.3mf` is not sliced, so it has no grams or seconds of its
-own, and no cost card is shown for it. Its real cost will come from
-slicing it on the server, planned for later.
+own, and no cost card is shown for it. Its real cost comes from slicing
+it on the server in the Lab
+([`slicing-and-printing.md`](slicing-and-printing.md), Phase 5).
 
 ## Controls
 

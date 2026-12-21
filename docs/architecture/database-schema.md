@@ -898,7 +898,17 @@ storage keys, same dedupe, signed links of the same kind — but in
 Every query over a project's files therefore excludes generated output
 without having to remember to.
 
-### 5. Denormalized counters on `catalogs`
+### 5. Printing is gated on a cleared bed
+
+`printers.bed_clear` is set false whenever a print ends and true only by
+a member's confirmation; a print job moves to `uploading` only when its
+printer is idle and `bed_clear` is true, and starting it clears the flag
+again (FR-313). The tables for slicing and printing — `slicer_presets`,
+`slice_jobs`, `printers`, `print_jobs` — are specified in
+[`requirements.md`](../requirements.md) §6.17 – §6.20 and land with
+Phase 5.
+
+### 6. Denormalized counters on `catalogs`
 
 `project_count`, `file_count` and `total_bytes` are maintained
 incrementally (FR-035) and reconciled nightly. Computing them per
