@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { useI18n } from "@/i18n/provider";
 
-/** Projects · Fonts · Icons, on the three pages they switch between. */
+/** The catalog's content tabs, on the pages they switch between. */
 export function CatalogTabs({ slug }: { slug: string }) {
   const { dict } = useI18n();
   const pathname = usePathname();
@@ -14,10 +14,13 @@ export function CatalogTabs({ slug }: { slug: string }) {
     { href: `/${slug}`, label: t.projects },
     { href: `/${slug}/fonts`, label: t.fonts },
     { href: `/${slug}/icons`, label: t.icons },
+    { href: `/${slug}/filaments`, label: t.filaments },
+    { href: `/${slug}/supplies`, label: t.supplies },
+    { href: `/${slug}/rates`, label: t.rates },
   ];
   if (!tabs.some((tab) => tab.href === pathname)) return null;
   return (
-    <nav className="-mb-2 flex gap-1 border-b border-separator" aria-label={dict.catalog.sections}>
+    <nav className="-mb-2 flex gap-1 overflow-x-auto border-b border-separator" aria-label={dict.catalog.sections}>
       {tabs.map((tab) => {
         const active = tab.href === pathname;
         return (
@@ -25,7 +28,7 @@ export function CatalogTabs({ slug }: { slug: string }) {
             key={tab.href}
             href={tab.href}
             aria-current={active ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
+            className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium ${
               active ? "border-accent text-foreground" : "border-transparent text-muted hover:text-foreground"
             }`}
           >

@@ -199,19 +199,21 @@ files, and browse and download them.
 Goal: the desktop app's pricing, on the web, shared by the catalog's
 members.
 
-- [ ] Catalog cost settings (FR-129 – FR-131)
-- [ ] Filaments and colors (FR-113 – FR-115)
-- [ ] Supplies with purchase history and the quantity-weighted derived
-      unit price (FR-116 – FR-125)
-- [ ] Import `filaments:`, `supplies:` and `cost:` on the first sync
+- [x] Catalog cost settings (FR-129 – FR-131)
+- [x] Filaments and colors (FR-113 – FR-115)
+- [x] Supplies with purchase history and the quantity-weighted derived
+      unit price (FR-116 – FR-121, FR-123 – FR-125)
+- [x] Import `filaments:`, `supplies:` and `cost:` on the first sync
       that finds them; from then on the database owns them and members
       edit them on the web without touching the repository (FR-121,
       FR-126)
-- [ ] Differences between the repository's `catalog.yaml` and the
+- [x] Differences between the repository's `catalog.yaml` and the
       database listed on the Sync tab after every sync, each with *take
       from the file* or *keep the web's value* (FR-291)
-- [ ] Download a `catalog.yaml` carrying the web's values, comments and
+- [x] Download a `catalog.yaml` carrying the web's values, comments and
       other keys preserved, to commit when there is time (FR-292)
+- [ ] A supply's page lists the projects that use it, from their
+      supply and packaging lines (FR-122)
 - [ ] Per-file costing: per-material filament pricing, machine rate,
       risk buffer, yield division (FR-132 – FR-135)
 - [ ] Output-group batching — Estimate vs named batches (FR-136)

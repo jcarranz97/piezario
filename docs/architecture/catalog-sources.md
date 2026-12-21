@@ -132,6 +132,31 @@ and the other keys untouched — and commits it, which clears the list
 catalog down because someone fat-fingered a colon
 is the wrong trade.
 
+The inventory sections are read the way the desktop app read them,
+legacy spellings included: a supply's flat `price:` (or
+`package_price:` and `package_qty:`) becomes one undated purchase
+(FR-121), a filament's `type:` is its `material:`, `use_for_price:
+false` marks a purchase that does not count, and a purchase link that is
+not `http(s)` is dropped with a warning (FR-120). Identifiers are
+normalized to lower-kebab (FR-127). Each supply's `image:` is read from
+`supply_images_dir`, sniffed and stored by content; a missing or
+non-image photo is a sync warning, not a failure. A section that is not
+a list (or, for `cost:`, a mapping) is reported and never imported.
+
+The comparison works on one canonical shape per item, so the file and
+the database differ exactly when a member would see a different value;
+purchases compare as a whole list, newest first. The exported file is
+the last one read, edited in place through a round-trip YAML parser:
+only the three sections change, entries keep their position and
+comments, removed items go, new ones are appended, and legacy keys are
+rewritten in the current spelling. A photo added on the web is exported
+as `image: <key>.<ext>`; its file is downloaded from the supply's page
+and committed beside the others.
+
+A **hosted** catalog has no repository, so it uploads a `catalog.yaml`
+instead: the first upload into an unseeded catalog imports it, later
+ones only compare.
+
 ### Frontmatter
 
 Twenty-four fields, plus legacy spellings, plus everything else. The

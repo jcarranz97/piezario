@@ -34,6 +34,7 @@ erDiagram
     customizer_runs ||--o{ project_files : "produced"
 
     supplies ||--o{ supply_purchases : "bought as"
+    catalogs ||--o{ inventory_diffs : "differs from catalog.yaml"
 
     users {
         uuid id PK
@@ -610,6 +611,10 @@ CREATE TABLE cost_settings (
     shipping_cost NUMERIC(12, 4),
     markup_percent NUMERIC(9, 4),
     tax_percent NUMERIC(9, 4),
+    -- The last catalog.yaml read, and its three sections as snapshots:
+    -- the export's base (FR-292) and what edits are compared to (FR-291).
+    source_yaml TEXT,
+    source_inventory JSONB,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
@@ -647,7 +652,10 @@ CREATE TABLE supplies (
     unit VARCHAR(60) NOT NULL DEFAULT 'piece',
     category VARCHAR(120),
     description TEXT,
-    image_url VARCHAR(500),
+    -- The photo, content-addressed like every stored file (FR-123).
+    photo_hash VARCHAR(64),
+    photo_storage_key VARCHAR(500),
+    photo_media_type VARCHAR(40),
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
@@ -681,6 +689,37 @@ CREATE INDEX idx_supply_purchases_supply ON supply_purchases(supply_id) WHERE ac
 > so $20/100 plus $5/10 is 22.7¢, not the 35¢ an average of rates would
 > give. Storing it would create a second source of truth that drifts the
 > moment a purchase is edited.
+
+The **existence of the `cost_settings` row** is what "seeded" means
+(FR-126): until the first import or the first edit on the web there is
+no row, readers get the defaults, and a sync may import. Once it exists
+a sync never writes the inventory again.
+
+```sql
+CREATE TYPE inventory_section AS ENUM ('cost', 'filaments', 'supplies');
+CREATE TYPE inventory_diff_kind AS ENUM ('only_in_file', 'only_in_web', 'changed');
+
+CREATE TABLE inventory_diffs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    catalog_id UUID NOT NULL REFERENCES catalogs(id),
+    section inventory_section NOT NULL,
+    item_key VARCHAR(120) NOT NULL DEFAULT '',   -- '' for the cost section
+    field VARCHAR(60) NOT NULL DEFAULT '',       -- '' for a whole item
+    kind inventory_diff_kind NOT NULL,
+    file_value JSONB,
+    web_value JSONB,
+    kept BOOLEAN NOT NULL DEFAULT FALSE,         -- "keep the web's value"
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_inventory_diffs_catalog ON inventory_diffs(catalog_id);
+```
+
+Derived, not user-created: rows are updated in place by every sync and
+every inventory write, and deleted when the two sides agree (FR-291).
+
 
 ### Jobs
 
