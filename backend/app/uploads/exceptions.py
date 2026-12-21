@@ -100,3 +100,14 @@ class ArchiveUnsafeError(AppExceptionError):
             status_code=422,
             details={"reason": reason},
         )
+
+
+class UploadCorruptedError(AppExceptionError):
+    """The bytes that arrived are not the ones the client hashed."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "UPLOAD_CORRUPTED",
+            "The file arrived damaged: its checksum does not match. Upload it again.",
+            status_code=422,
+        )

@@ -682,11 +682,12 @@ CREATE TABLE uploads (
     filename VARCHAR(255) NOT NULL,
     target_dir VARCHAR(500) NOT NULL,     -- inside the project; '' = root
     size_bytes BIGINT NOT NULL,
+    sha256 VARCHAR(64),                   -- the client's hash, checked on arrival
     received_bytes BIGINT NOT NULL,
     status upload_status NOT NULL,
     error_code VARCHAR(60),
     error TEXT,
-    result JSONB NOT NULL,                -- {files, replaced, skipped}
+    result JSONB NOT NULL,                -- {files, replaced, unchanged, skipped}
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     active BOOLEAN NOT NULL DEFAULT TRUE

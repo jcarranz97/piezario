@@ -53,6 +53,8 @@ class Upload(BaseModel):
     # Folder inside the project the files land in; "" is its root.
     target_dir: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # The sha256 the client computed before sending; checked on arrival.
+    sha256: Mapped[str | None] = mapped_column(String(64))
     received_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     status: Mapped[UploadStatus] = mapped_column(
         pg_enum(UploadStatus, "upload_status"),

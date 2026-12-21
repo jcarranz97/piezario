@@ -399,7 +399,8 @@ user who opened it, and anyone else gets `404`.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST`   | `/projects/{id}/uploads` | Announce a file: `{ "filename", "size_bytes", "target_dir" }`. `target_dir` is a folder inside the project, `""` (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. `201`. |
+| `POST`   | `/projects/{id}/uploads/check` | Before sending: `{ "files": [{ "filename", "target_dir", "sha256" }] }` → per file `new`, `identical` (the same bytes are already at that path; don't send) or `replaces` (different bytes are there, with their origin, size and date; ask first). |
+| `POST`   | `/projects/{id}/uploads` | Announce a file: `{ "filename", "size_bytes", "target_dir", "sha256" }`. The optional `sha256` is checked against the bytes that arrive; a mismatch fails the upload with `UPLOAD_CORRUPTED`. `target_dir` is a folder inside the project, `""` (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. `201`. |
 | `PUT`    | `/uploads/{id}/content` | Raw bytes, with an `Upload-Offset` header that must equal `received_bytes`. The last chunk moves the upload to `processing` and queues an `ingest_upload` job. |
 | `GET`    | `/uploads/{id}` | Where it stands; poll it until `done` or `failed`. |
 | `DELETE` | `/uploads/{id}` | Cancel an unfinished upload and drop its bytes. `204`. |
@@ -418,6 +419,7 @@ user who opened it, and anyone else gets `404`.
   "result": {
     "files": ["parts/leaf.stl", "out/plate.3mf"],
     "replaced": [],
+    "unchanged": [],
     "skipped": ["notes.md"]
   },
   "chunk_bytes": 8388608
@@ -426,7 +428,12 @@ user who opened it, and anyone else gets `404`.
 
 A `.zip` unpacks into the project, keeping its folders; entries whose
 type is not accepted are listed under `skipped` rather than failing the
-archive. An uploaded file at a path the repository also has replaces it
+archive. A file whose bytes are already at its path is left untouched
+and listed under `unchanged`, whether it came alone or inside a zip.
+
+The web client hashes every file before sending it, asks `/check`, sends
+nothing for an identical file, and holds a replacement until the member
+confirms it. An uploaded file at a path the repository also has replaces it
 until the upload is deleted, and the sync then warns
 `UPLOAD_SHADOWS_REPOSITORY_FILE`. Capabilities and the cover are
 recomputed from every file the project has, so a `.3mf` uploaded to a
@@ -660,6 +667,7 @@ carries `error` and `log_tail`.
 | `UPLOAD_OFFSET_MISMATCH` | 409 | The chunk does not continue the upload; `details.received_bytes` |
 | `UPLOAD_NOT_RECEIVING` | 409 | The upload is complete, processing or cancelled |
 | `FILE_NOT_DELETABLE` | 409 | A repository file; remove it in git |
+| `UPLOAD_CORRUPTED` | 422 | The bytes that arrived do not match the announced sha256 |
 | `DOWNLOAD_LINK_INVALID` | 410 | Expired, altered, or the file has changed since |
 | `ARCHIVE_TOO_LARGE` | 413 | Over the per-archive size or file-count ceiling |
 | `SUPPLY_NOT_FOUND` | 404 | |

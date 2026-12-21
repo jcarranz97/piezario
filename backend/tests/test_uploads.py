@@ -321,3 +321,75 @@ def test_unpack_rejects_garbage(tmp_path):
     path.write_bytes(b"not a zip")
     with pytest.raises(ArchiveUnsafeError):
         unpack(path, tmp_path / "out", lambda _n: True)
+
+
+# --- Same name, same bytes ---------------------------------------------------
+
+
+def sha(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_check_says_new_identical_or_replaces(client, db, gh_catalog, repo):
+    do_sync(db, gh_catalog, repo)
+    ysisi = project(db, gh_catalog, "keychains/ysisi")
+    repo_stl = (repo / "models/keychains/ysisi/ysisi.stl").read_bytes()
+    r = client.post(
+        f"/api/v1/projects/{ysisi.id}/uploads/check",
+        headers=auth(ana(db)),
+        json={
+            "files": [
+                {"filename": "ysisi.stl", "sha256": sha(repo_stl)},
+                {"filename": "ysisi.stl", "sha256": sha(b"other")},
+                {"filename": "plate.3mf", "target_dir": "out", "sha256": sha(b"x")},
+                {"filename": "new.3mf", "sha256": sha(b"x")},
+            ]
+        },
+    )
+    assert r.status_code == 200
+    got = [(c["rel_path"], c["status"], c["existing_origin"]) for c in r.json()]
+    assert got == [
+        ("ysisi.stl", "identical", "github"),
+        ("ysisi.stl", "replaces", "github"),
+        ("out/plate.3mf", "replaces", "github"),
+        ("new.3mf", "new", None),
+    ]
+
+
+def test_a_checksum_mismatch_fails_the_upload(client, db, gh_catalog, repo):
+    do_sync(db, gh_catalog, repo)
+    leaf = project(db, gh_catalog, "stamps/leaf")
+    headers = auth(ana(db))
+    body = client.post(
+        f"/api/v1/projects/{leaf.id}/uploads",
+        headers=headers,
+        json={"filename": "leaf.stl", "size_bytes": 4, "sha256": sha(b"good")},
+    ).json()
+    client.put(
+        f"/api/v1/uploads/{body['id']}/content",
+        headers={**headers, "Upload-Offset": "0"},
+        content=b"evil",
+    )
+    uploads.ingest(db, body["id"])
+    done = client.get(f"/api/v1/uploads/{body['id']}", headers=headers).json()
+    assert (done["status"], done["error_code"]) == ("failed", "UPLOAD_CORRUPTED")
+    assert "leaf.stl" not in files_of(db, leaf)
+
+
+def test_identical_files_in_an_archive_are_left_alone(client, db, gh_catalog, repo):
+    do_sync(db, gh_catalog, repo)
+    ysisi = project(db, gh_catalog, "keychains/ysisi")
+    repo_stl = (repo / "models/keychains/ysisi/ysisi.stl").read_bytes()
+    done = send(
+        client,
+        db,
+        auth(ana(db)),
+        ysisi.id,
+        "bundle.zip",
+        zipped({"ysisi.stl": repo_stl, "extra.stl": b"solid x"}),
+    )
+    assert done["result"]["unchanged"] == ["ysisi.stl"]
+    assert done["result"]["files"] == ["extra.stl"]
+    assert files_of(db, ysisi)["ysisi.stl"].origin is FileOrigin.GITHUB
