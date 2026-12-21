@@ -1,0 +1,112 @@
+name: Hosted platform
+
+# Checks for the hosted platform: backend/, frontend/, mcp-server/ and
+# the Helm chart. The desktop app keeps its own workflow (test.yml).
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "mcp-server/**"
+      - "helm/**"
+      - ".github/workflows/hosted.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "mcp-server/**"
+      - "helm/**"
+      - ".github/workflows/hosted.yml"
+
+jobs:
+  backend:
+    name: Backend (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: piezario
+          POSTGRES_PASSWORD: piezario
+          POSTGRES_DB: piezario_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U piezario"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - name: Ruff
+        run: |
+          uv run ruff check . --output-format=github
+          uv run ruff format --check .
+      - name: Pyright
+        run: uv run pyright
+      - name: Tests
+        run: uv run pytest -q
+      - name: Models match migrations
+        env:
+          DATABASE_URL: postgresql+psycopg://piezario:piezario@localhost:5433/piezario_test
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+
+  mcp-server:
+    name: MCP server (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: mcp-server/uv.lock
+      - run: uv sync --frozen
+      - name: Ruff
+        run: |
+          uv run ruff check . --output-format=github
+          uv run ruff format --check .
+      - name: Pyright
+        run: uv run pyright
+      - name: Tests
+        run: uv run pytest -q
+
+  frontend:
+    name: Frontend (TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Production build
+        run: npm run build
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - name: Lint
+        run: helm lint helm/piezario -f helm/piezario/values-dev.yaml --set image.tag=ci
+      - name: Render
+        run: helm template piezario helm/piezario -f helm/piezario/values-dev.yaml --set image.tag=ci > /dev/null

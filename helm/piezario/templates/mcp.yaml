@@ -1,0 +1,62 @@
+{{- $name := printf "%s-mcp" (include "piezario.fullname" .) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.mcp.replicas }}
+  selector:
+    matchLabels:
+      {{- include "piezario.selector" (dict "root" . "component" "mcp") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "piezario.selector" (dict "root" . "component" "mcp") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "piezario.podSecurity" . | nindent 8 }}
+      containers:
+        - name: mcp
+          image: {{ include "piezario.image" (dict "root" . "repository" .Values.mcp.image.repository) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.mcp.port }}
+          env:
+            - name: PIEZARIO_API_URL
+              value: {{ printf "http://%s-backend:%v/api/v1" (include "piezario.fullname" .) .Values.backend.port | quote }}
+            - name: MCP_PORT
+              value: {{ .Values.mcp.port | quote }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.mcp.port }}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.mcp.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          securityContext:
+            {{- include "piezario.containerSecurity" . | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "piezario.selector" (dict "root" . "component" "mcp") | nindent 4 }}
+  ports:
+    - port: {{ .Values.mcp.port }}
+      targetPort: {{ .Values.mcp.port }}

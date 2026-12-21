@@ -1,9 +1,24 @@
 # Deployment
 
 Piezario is intended to run on a self-hosted k3s cluster on a local
-network, and is deployed the way `colony` is: images built in
-CI and pushed to Harbor, a Helm chart in `helm/piezario`, Traefik ingress
-on `.dev.lan` hostnames. Nothing is exposed to the internet (NFR-023).
+network, and is deployed the way `colony` is: images pushed to Harbor,
+a Helm chart in `helm/piezario`, Traefik ingress on `.dev.lan`
+hostnames. Nothing is exposed to the internet (NFR-023).
+
+## Environments
+
+One chart, two releases, each in its own namespace with its own
+database:
+
+| Environment | Namespace | Values file | Hosts | Status |
+|---|---|---|---|---|
+| Development | `piezario-dev` | `values-dev.yaml` | `piezario-dev.dev.lan`, `api.…`, `mcp.…` | Live since Phase 0 |
+| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Once the migration is done |
+
+Development is redeployed from any branch to try a change in the real
+cluster; its data is disposable. Production is deployed only from
+`main`. The diagram and tables below describe one release; the
+development one has the same shape.
 
 ---
 
@@ -53,15 +68,14 @@ flowchart TB
 
 | Workload | Kind | Image | Notes |
 |---|---|---|---|
-| `piezario-frontend` | Deployment | `library/piezario-frontend` | Talks to the backend Service in-cluster |
-| `piezario-backend` | Deployment | `library/piezario-backend` | `uvicorn app.main:app` |
-| `piezario-worker` | Deployment | `library/piezario-backend` | `python -m app.jobs.worker`; the only pod with a service account that may create sandbox Jobs |
-| `piezario-mcp` | Deployment | `library/piezario-mcp` | Stateless |
-| `piezario-postgres` | Deployment + PVC | `postgres:16-alpine` | `local-path`, like colony |
+| `piezario-frontend` | Deployment | `piezario/piezario-frontend` | Talks to the backend Service in-cluster |
+| `piezario-backend` | Deployment | `piezario/piezario-backend` | `uvicorn app.main:app`; an init container runs `alembic upgrade head` first |
+| `piezario-worker` | Deployment | `piezario/piezario-backend` | `python -m app.jobs.worker`; the only pod with a service account that may create sandbox Jobs |
+| `piezario-mcp` | Deployment | `piezario/piezario-mcp` | Stateless |
+| `piezario-postgres` | Deployment + PVC | `postgres:17-alpine` | `local-path`, like colony; the PVC survives `helm uninstall` |
 | `piezario-files` | PVC | — | The file store (`STORAGE_BACKEND=local`), mounted by backend, worker and sandbox Jobs |
-| `piezario-migrate` | Job (Helm pre-upgrade hook) | `library/piezario-backend` | `alembic upgrade head` |
-| `piezario-backup` | CronJob | `postgres:16-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
-| customizer runs | Job, per run | `library/piezario-runtime-cad-py312` | Created by the worker in `piezario-sandbox` |
+| `piezario-backup` | CronJob | `postgres:17-alpine` + `rclone` | Nightly dump and file sync off the node (NFR-024) |
+| customizer runs | Job, per run | `piezario/piezario-runtime-cad-py312` | Created by the worker in `piezario-sandbox` |
 
 ### Hostnames
 
@@ -71,7 +85,8 @@ flowchart TB
 | `api.piezario.dev.lan` | backend | Signed download links; the frontend itself uses the in-cluster Service |
 | `mcp.piezario.dev.lan` | MCP server | An MCP client on a laptop; the bot uses the in-cluster Service |
 
-Names resolve through the network's local DNS. TLS is optional on the
+Names resolve through the network's local DNS, one record per host.
+TLS is optional on the
 LAN; when it is off, the session cookie is set without `Secure`, the
 same switch colony's chart exposes as `cookieSecure`.
 
@@ -114,7 +129,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: run
-          image: <harbor>/library/piezario-runtime-cad-py312@sha256:…
+          image: <harbor>/piezario/piezario-runtime-cad-py312@sha256:…
           args: ["python", "pencil_name.py", "--name-text", "Sofia", "…"]
           workingDir: /run/models/pencil-container/custom-name
           resources:
@@ -151,21 +166,42 @@ every run's cache key, so old outputs are not mistaken for new ones.
 
 ## Secrets
 
-Created out of band, never in `values.yaml` (NFR-013):
+One Secret per namespace, `piezario-secrets`, created out of band and
+never in a values file (NFR-013). The chart reads it by name
+(`existingSecret`) and assembles `DATABASE_URL` inside each pod, so the
+database password lives only in the Secret.
 
-| Secret key | Used by |
-|---|---|
-| `SECRET_KEY` | Backend: JWT signing |
-| `SIGNED_URL_SECRET` | Backend: download link signatures |
-| `SOURCE_TOKEN_KEY` | Backend, worker: GitHub token encryption |
-| `DATABASE_URL` / `POSTGRES_PASSWORD` | Backend, worker, migrate, postgres |
-| `DEFAULT_ADMIN_PASSWORD` | Backend: first-start admin |
-| `BACKUP_REMOTE` | Backup CronJob: rclone destination |
+| Key | Used by | Since |
+|---|---|---|
+| `postgres-password` | Postgres, backend, migrations | Phase 0 |
+| `secret-key` | Backend: JWT signing | Phase 0 |
+| `admin-password` | Backend: first-start admin | Phase 0 |
+| `signed-url-secret` | Backend: download link signatures | Phase 2 |
+| `source-token-key` | Backend, worker: GitHub token encryption | Phase 2 |
+| `backup-remote` | Backup CronJob: rclone destination | Phase 2 |
+
+```bash
+kubectl create namespace piezario-dev
+kubectl -n piezario-dev create secret generic piezario-secrets \
+  --from-literal=postgres-password=$(openssl rand -hex 24) \
+  --from-literal=secret-key=$(openssl rand -hex 32) \
+  --from-literal=admin-password=$(openssl rand -base64 18 | tr -d '/+=')
+```
+
+The postgres password must be URL-safe, hence hex. Read the admin
+password back with:
+
+```bash
+kubectl -n piezario-dev get secret piezario-secrets \
+  -o jsonpath='{.data.admin-password}' | base64 -d
+```
 
 ## Local development
 
-`docker compose up` runs the same pieces: `postgres`, `backend`,
-`worker`, `frontend`, `mcp-server` and `docs`, with the file store on a
+`docker compose up` runs the same pieces: `postgres`, a one-shot
+`migrate`, `backend`, `frontend` and `mcp-server`, with `docs` behind a
+profile (`docker compose up docs`). From Phase 2 it adds `worker`, with
+the file store on a
 named volume and `SANDBOX_BACKEND=docker` so the worker starts customizer
 runs with `docker run --network none` through the host's Docker socket.
 That socket is a development convenience and is never mounted in the
@@ -173,12 +209,18 @@ cluster.
 
 ## Releasing
 
-1. CI builds `piezario-backend`, `piezario-frontend`, `piezario-mcp` and
-   any changed runtime image, tagged with the commit SHA, and pushes
-   them to Harbor.
-2. `helm upgrade --install piezario ./helm/piezario -n piezario
-   -f values.local.yaml --set image.tag=<sha>` — the pre-upgrade hook
-   runs migrations before the new pods start.
+GitHub's runners cannot reach Harbor on the LAN, so CI only checks;
+images are built and pushed from a machine on the network.
+`scripts/deploy.sh dev` does all of it from a clean checkout:
+
+1. Builds `piezario-backend`, `piezario-frontend` and `piezario-mcp`,
+   tagged with the commit SHA, and pushes them to the `piezario`
+   project in Harbor.
+2. Runs `helm upgrade --install piezario helm/piezario -n piezario-dev
+   -f helm/piezario/values-dev.yaml --set image.tag=<sha> --wait`. Each
+   new backend pod runs `alembic upgrade head` in an init container
+   before it serves; a pre-install hook could not, because the database
+   does not exist yet on the first install.
 3. Open a project page and a cost card, then generate one customizer run.
    A green deploy with a broken detail page is the failure this catches.
 
