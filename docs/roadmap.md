@@ -63,44 +63,51 @@ Goal: agree on the design before writing code.
       pages or social features (requirements §8)
 - [ ] Review and sign-off on the entity model, especially catalog
       membership and catalog-owned inventory
-- [ ] `backend/`, `frontend/` and `mcp-server/` scaffolds, Dockerfiles,
+- [x] `backend/`, `frontend/` and `mcp-server/` scaffolds, Dockerfiles,
       compose file
-- [ ] CI: Ruff, Pyright, pytest, `tsc --noEmit`, frontend build — path
+- [x] CI: Ruff, Pyright, pytest, `tsc --noEmit`, frontend build — path
       filtered so `web/` and `desktop/` jobs stay independent
-- [ ] Alembic initialization + `0001_initial_users_audit_log`
+- [x] Alembic initialization + `0001_initial_users_audit_log`
+- [x] Helm chart and the development deployment at
+      `piezario-dev.dev.lan` (`scripts/deploy.sh dev`)
 
 ## Phase 1: Accounts, Catalogs & Deploy 📅
 
-Goal: members can log in at `piezario.dev.lan`, create a catalog and
-see each other in it. Deploying this early means every later phase
+Goal: members can log in at `piezario-dev.dev.lan`, create a catalog
+and see each other in it. Deploying this early means every later phase
 ships to the cluster as it lands.
 
 ### Backend
 
 - [ ] `POST /auth/login`, `GET /auth/me`, `PUT /auth/me/password` — JWT
       in an httpOnly cookie, Argon2ID (FR-002 – FR-006)
-- [ ] Default admin bootstrap from env (FR-009)
+- [x] Default admin bootstrap from env (FR-009)
 - [ ] Admin: create users, reset passwords, deactivate, change roles;
       last-admin guard (FR-010, FR-013 – FR-015, FR-282, FR-283)
 - [ ] Catalog CRUD and membership — owner / editor (FR-021 – FR-028)
 - [ ] The single membership gate every read and write goes through
       (FR-016, FR-170)
-- [ ] Audit log (FR-186)
+- [ ] Audit log (FR-186) — table and writer exist since Phase 0; every
+      Phase 1 mutation records to it
 
 ### Frontend
 
 - [ ] `/login`, `/logout`, `/settings/account`
 - [ ] Catalog list and `/{catalog}` shell, empty state; members page
 - [ ] Admin users page
-- [ ] ES/EN dictionaries wired from the start (FR-201, NFR-020)
+- [x] ES/EN dictionaries wired from the start (FR-201, NFR-020)
 
 ### Deploy
 
-- [ ] Helm chart in `helm/piezario`, modelled on colony's: backend,
-      worker, frontend, MCP, PostgreSQL, PVCs, Traefik ingress
-      ([`architecture/deployment.md`](architecture/deployment.md))
-- [ ] Images built in CI and pushed to Harbor
-- [ ] Secrets created out of band; refuse default secrets (NFR-013)
+- [x] Helm chart in `helm/piezario`, modelled on colony's: backend,
+      frontend, MCP, PostgreSQL, Traefik ingress
+      ([`architecture/deployment.md`](architecture/deployment.md)); the
+      worker and file-store PVC join in Phase 2
+- [x] Images pushed to Harbor by `scripts/deploy.sh`
+- [x] Secrets created out of band; refuse default secrets (NFR-013)
+- [ ] Production release: `values-prod.yaml`, namespace `piezario`,
+      `piezario.dev.lan` — once the migration from the desktop app is
+      done
 
 ## Phase 2: Catalog Import 📅
 
