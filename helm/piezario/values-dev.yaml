@@ -9,6 +9,9 @@
 backend:
   debug: true
 
+frontend:
+  displayTimeZone: America/Mexico_City
+
 ingress:
   hosts:
     frontend: piezario-dev.dev.lan

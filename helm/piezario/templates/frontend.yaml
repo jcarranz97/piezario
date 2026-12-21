@@ -31,6 +31,10 @@ spec:
             # Server-side only; the browser never calls the API directly.
             - name: API_URL_INTERNAL
               value: {{ printf "http://%s-backend:%v/api/v1" (include "piezario.fullname" .) .Values.backend.port | quote }}
+            - name: DISPLAY_TIMEZONE
+              value: {{ .Values.frontend.displayTimeZone | quote }}
+            - name: COOKIE_SECURE
+              value: {{ .Values.frontend.cookieSecure | quote }}
           readinessProbe:
             httpGet:
               path: /login

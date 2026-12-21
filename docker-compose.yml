@@ -55,6 +55,7 @@ services:
     container_name: piezario-frontend
     environment:
       API_URL_INTERNAL: http://backend:8000/api/v1
+      DISPLAY_TIMEZONE: America/Mexico_City
     ports:
       - "3100:3000"
     depends_on:

@@ -64,7 +64,16 @@ async def _validation_error(_request: Request, exc: Exception) -> JSONResponse:
         content=envelope(
             "VALIDATION_ERROR",
             "The request is not valid.",
-            {"errors": exc.errors()},
+            {
+                "errors": [
+                    {
+                        "field": ".".join(str(p) for p in e["loc"][1:]),
+                        "message": e["msg"].removeprefix("Value error, "),
+                        "type": e["type"],
+                    }
+                    for e in exc.errors()
+                ]
+            },
         ),
     )
 

@@ -66,3 +66,45 @@ def client(db: Session) -> Generator[TestClient]:
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as test_client:
         yield test_client
+
+
+# --- Users and sessions ------------------------------------------------------
+
+PASSWORD = "secret-pass-1"
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_limiter() -> None:
+    from app.auth.router import login_limiter
+
+    login_limiter.reset()
+
+
+@pytest.fixture
+def make_user(db: Session):
+    """Create a user directly; returns a factory."""
+    from app.users.models import User, UserRole
+    from app.users.security import hash_password
+
+    hashed = hash_password(PASSWORD)
+
+    def factory(username: str, *, admin: bool = False, active: bool = True) -> User:
+        user = User(
+            username=username,
+            email=f"{username}@example.test",
+            password_hash=hashed,
+            role=UserRole.ADMIN if admin else UserRole.USER,
+            active=active,
+        )
+        db.add(user)
+        db.flush()
+        return user
+
+    return factory
+
+
+def auth(user) -> dict[str, str]:
+    """Bearer header for ``user``, as the frontend sends it."""
+    from app.auth.tokens import create_access_token
+
+    return {"Authorization": f"Bearer {create_access_token(user.id)}"}

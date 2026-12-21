@@ -9,6 +9,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pwdlib[argon2]>=0.3",
     "pydantic-settings>=2.12",
+    "pyjwt>=2.10",
     "sqlalchemy>=2.0.44",
 ]
 
@@ -45,7 +46,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["ANN", "D", "S101", "S106", "ARG", "PLR2004"]
+"tests/**/*.py" = ["ANN", "D", "S101", "S105", "S106", "ARG", "PLR2004", "PLC0415"]
 "alembic/**/*.py" = ["D", "ANN"]
 
 [tool.ruff.lint.isort]

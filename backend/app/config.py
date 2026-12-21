@@ -3,7 +3,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Placeholders that must never reach a non-debug deployment (NFR-013).
-INSECURE_SECRET_KEY = "insecure-dev-secret-change-me"  # noqa: S105
+INSECURE_SECRET_KEY = "insecure-development-secret-change-me-please"  # noqa: S105
 INSECURE_ADMIN_PASSWORD = "piezario-admin"  # noqa: S105
 
 
@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://piezario:piezario@localhost:5433/piezario"
 
     SECRET_KEY: str = INSECURE_SECRET_KEY
+    JWT_ALGORITHM: str = "HS256"
+    # FR-004: a session lasts seven days.
+    JWT_EXPIRE_MINUTES: int = 60 * 24 * 7
+    # NFR-012: login attempts per client IP per minute.
+    LOGIN_RATE_LIMIT_PER_MINUTE: int = 10
 
     DEFAULT_ADMIN_USERNAME: str = "admin"
     DEFAULT_ADMIN_EMAIL: str = "admin@piezario.local"

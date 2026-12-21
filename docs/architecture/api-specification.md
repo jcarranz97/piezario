@@ -96,10 +96,12 @@ Exchange credentials for a token. Accepts username or email. Body is
 | `POST` | `/users/{id}/password` | `{ "new_password" }` (FR-283). **Admin.** |
 | `PUT`  | `/users/{id}/role` | `{ "role": "admin" }`. **Admin.** |
 | `POST` | `/users/{id}/deactivate` | **Admin.** Blocked for the last active admin. |
+| `POST` | `/users/{id}/activate` | Undo a deactivation. **Admin.** |
 
-**Errors:** `403 LOCKOUT_PROTECTION` when the change would leave no
-active admin (FR-015), `409 USERNAME_TAKEN`, `409 EMAIL_TAKEN`,
-`400 WEAK_PASSWORD`.
+**Errors:** `403 ADMIN_REQUIRED` for a non-admin, `403
+LOCKOUT_PROTECTION` when the change would leave no active admin
+(FR-015), `409 USERNAME_TAKEN`, `409 EMAIL_TAKEN`, `400 WEAK_PASSWORD`,
+`404 USER_NOT_FOUND`.
 
 ### 3. API Tokens
 
@@ -160,16 +162,19 @@ inventory and rates from an uploaded `catalog.yaml` (FR-126).
 }
 ```
 
-**Errors:** `409 CATALOG_SLUG_TAKEN`, `422 CATALOG_SLUG_RESERVED`
+**Errors:** `409 CATALOG_SLUG_TAKEN` (a catalog or a user has the
+name), `422 HANDLE_RESERVED`
 
 | Method | Path | Description |
 |---|---|---|
 | `GET`    | `/catalogs` | The caller's catalogs. |
 | `GET`    | `/catalogs/by-slug/{slug}` | One catalog. **Member.** |
+| `GET`    | `/catalogs/{id}` | One catalog. **Member.** |
 | `PATCH`  | `/catalogs/{id}` | Name, description, exclude/output dirs. **Member.** |
 | `DELETE` | `/catalogs/{id}` | Soft delete (FR-033). **Owner.** |
 | `GET`    | `/catalogs/{id}/members` | **Member.** |
-| `POST`   | `/catalogs/{id}/members` | `{ "username", "role": "editor" }` (FR-027). **Owner.** |
+| `GET`    | `/catalogs/{id}/member-candidates?q=` | Up to 8 active non-members matching `q`: username by prefix, display name anywhere, case-insensitive. Returns `user_id`, `username`, `display_name` — no email. Feeds the add-member field. **Owner.** |
+| `POST`   | `/catalogs/{id}/members` | `{ "username", "role": "editor" }` (FR-027). **Owner.** `404 USER_NOT_FOUND` for an unknown or deactivated user, `409 ALREADY_MEMBER`. |
 | `PATCH`  | `/catalogs/{id}/members/{user_id}` | Change role. **Owner.** |
 | `DELETE` | `/catalogs/{id}/members/{user_id}` | Remove. **Owner.** Refused for the last owner (FR-028). |
 | `POST`   | `/catalogs/{id}/inventory/import` | Import `filaments:`, `supplies:`, `cost:` from a `catalog.yaml` (FR-126). **Member.** |
@@ -521,19 +526,24 @@ carries `error` and `log_tail`.
 
 | Code | HTTP | Description |
 |---|---|---|
-| `VALIDATION_ERROR` | 422 | Request validation failed |
+| `VALIDATION_ERROR` | 422 | Request validation failed; `details.errors` lists `{ field, message, type }` |
 | `WEAK_PASSWORD` | 400 | Fails the password policy (FR-002) |
 | `INVALID_CREDENTIALS` | 401 | Bad username/email or password |
 | `INVALID_TOKEN` | 401 | Missing, malformed, expired or revoked JWT or API token |
 | `INACTIVE_USER` | 403 | Account deactivated |
+| `ADMIN_REQUIRED` | 403 | Account administration by a non-admin |
+| `WRONG_PASSWORD` | 400 | Current password wrong on a password change |
+| `USER_NOT_FOUND` | 404 | |
 | `USERNAME_TAKEN` | 409 | |
 | `EMAIL_TAKEN` | 409 | |
 | `LOCKOUT_PROTECTION` | 403 | Would leave no active admin (FR-015) |
 | `CATALOG_NOT_FOUND` | 404 | Missing **or** the caller is not a member (FR-170) |
 | `CATALOG_SLUG_TAKEN` | 409 | |
-| `CATALOG_SLUG_RESERVED` | 422 | Collides with an application route |
+| `HANDLE_RESERVED` | 422 | A username or catalog slug that is an application route or system word |
 | `NOT_CATALOG_OWNER` | 403 | Owner-only action attempted by an editor |
 | `LAST_OWNER` | 409 | Would leave the catalog with no owner (FR-028) |
+| `ALREADY_MEMBER` | 409 | |
+| `MEMBER_NOT_FOUND` | 404 | The user is not a member of the catalog |
 | `CATALOG_IS_READ_ONLY` | 409 | GitHub-backed text edited in the UI (FR-043) |
 | `NOT_A_GITHUB_CATALOG` | 409 | Sync requested on a hosted catalog |
 | `REPO_URL_INVALID` | 422 | |
@@ -564,9 +574,14 @@ customizer is limited by its queue, not by a rate.
 
 ## Data Validation Rules
 
-**Identifiers.** Usernames are 3–64 characters, `[a-z0-9_-]`,
-case-insensitively unique. Catalog slugs are 1–80 characters,
-`[a-z0-9-]`, and checked against the reserved list. Inventory keys are
+**Handles.** Usernames and catalog slugs are one namespace, because
+both may be served at `/{name}` (a catalog now, a member page later).
+A handle is 3–50 characters of lowercase letters and digits, with
+single `-` or `_` separators that are never at either end or doubled
+(`^[a-z0-9]+(?:[-_][a-z0-9]+)*$`). It must not be on the reserved list
+in `app/handles.py` — application routes and system words — and must
+not be used by any user (deactivated ones included) or any live
+catalog. Inventory keys are
 normalized to lower-kebab on write (FR-127).
 
 **Paths.** A project path is `/`-joined segments, each 1–100 characters,

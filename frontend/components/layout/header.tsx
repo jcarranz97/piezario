@@ -1,17 +1,39 @@
 import Link from "next/link";
 
-import type { Dictionary } from "@/i18n/dictionaries/en";
+import { getServerI18n } from "@/i18n/server";
+import { getCurrentUser } from "@/lib/session";
 
-export function Header({ dict }: { dict: Dictionary }) {
+import { UserMenu } from "./user-menu";
+
+export async function Header() {
+  const [{ dict }, user] = await Promise.all([getServerI18n(), getCurrentUser()]);
   return (
-    <header className="border-b border-neutral-200">
-      <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-        <Link href="/" className="text-lg font-semibold">
-          {dict.app.name}
-        </Link>
-        <Link href="/login" className="text-sm text-neutral-600 hover:underline">
-          {dict.nav.login}
-        </Link>
+    <header className="border-b border-separator bg-surface">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
+        <div className="flex items-center gap-6">
+          <Link href="/" className="text-lg font-semibold tracking-tight">
+            {dict.app.name}
+          </Link>
+          {user && (
+            <Link href="/" className="text-sm text-muted hover:text-foreground">
+              {dict.nav.catalogs}
+            </Link>
+          )}
+          {user?.role === "admin" && (
+            <Link
+              href="/admin/users"
+              className="text-sm text-muted hover:text-foreground"
+            >
+              {dict.nav.users}
+            </Link>
+          )}
+        </div>
+        {user && (
+          <UserMenu
+            username={user.username}
+            displayName={user.display_name}
+          />
+        )}
       </nav>
     </header>
   );

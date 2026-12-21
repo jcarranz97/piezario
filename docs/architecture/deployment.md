@@ -13,7 +13,7 @@ database:
 | Environment | Namespace | Values file | Hosts | Status |
 |---|---|---|---|---|
 | Development | `piezario-dev` | `values-dev.yaml` | `piezario-dev.dev.lan`, `api.…`, `mcp.…` | Live since Phase 0 |
-| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Once the migration is done |
+| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Phase 7, once the migration is done |
 
 Development is redeployed from any branch to try a change in the real
 cluster; its data is disposable. Production is deployed only from
@@ -86,9 +86,10 @@ flowchart TB
 | `mcp.piezario.dev.lan` | MCP server | An MCP client on a laptop; the bot uses the in-cluster Service |
 
 Names resolve through the network's local DNS, one record per host.
-TLS is optional on the
-LAN; when it is off, the session cookie is set without `Secure`, the
-same switch colony's chart exposes as `cookieSecure`.
+TLS is optional on the LAN; while it is off, `frontend.cookieSecure`
+stays `false` so the session cookie is set without `Secure`, or no
+browser would send it back. `frontend.displayTimeZone` sets the zone
+every date is shown in.
 
 ### Storage
 
