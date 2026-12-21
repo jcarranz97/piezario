@@ -1,10 +1,44 @@
 import { LuDownload, LuUpload } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
-import type { ProjectFile } from "@/lib/types";
+import type { ProjectFile, SliceSummary } from "@/lib/types";
 import { fileUrl, formatBytes } from "@/lib/urls";
 
 import { RemoveFileButton } from "./remove-file-button";
+
+function duration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.round((seconds % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+/** One line under a `.3mf`: grams, time, and a swatch per filament (FR-087). */
+function SliceLine({ slice, dict }: { slice: SliceSummary; dict: Dictionary }) {
+  const t = dict.project.slice;
+  if (slice.error) return <p className="px-8 text-xs text-muted">{t.unreadable}</p>;
+  if (!slice.sliced) return <p className="px-8 text-xs text-muted">{t.notSliced}</p>;
+  const facts = [
+    slice.grams !== null ? `${Number(slice.grams).toFixed(1)} g` : null,
+    slice.seconds !== null ? duration(slice.seconds) : null,
+    slice.plates > 1 ? t.plates.replace("{n}", String(slice.plates)) : null,
+    slice.supports ? t.supports : null,
+  ].filter(Boolean);
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-8 text-xs text-muted">
+      <span>{facts.join(" · ")}</span>
+      {slice.filaments.map((f) => (
+        <span key={f.slot} className="flex items-center gap-1" title={f.grams !== null ? `${f.grams.toFixed(1)} g` : undefined}>
+          <span
+            className="inline-block size-3 rounded-full border border-separator"
+            style={{ backgroundColor: f.color ?? "transparent" }}
+            aria-hidden
+          />
+          {f.type ?? `#${f.slot}`}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 const ORDER = ["print", "mesh", "cad", "script", "electronics", "firmware", "image", "doc", "other"];
 
@@ -28,7 +62,8 @@ export function FileList({ files, dict }: { files: ProjectFile[]; dict: Dictiona
           </h3>
           <ul className="flex flex-col">
             {group.files.map((f) => (
-              <li key={f.id} className="flex items-center gap-1">
+              <li key={f.id} className="flex flex-col">
+                <div className="flex items-center gap-1">
                 <a
                   href={fileUrl(f.id, { download: true })}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-default"
@@ -44,6 +79,8 @@ export function FileList({ files, dict }: { files: ProjectFile[]; dict: Dictiona
                   <span className="shrink-0 text-xs text-muted">{formatBytes(f.size_bytes)}</span>
                 </a>
                 {f.origin === "upload" && <RemoveFileButton fileId={f.id} name={f.rel_path} />}
+                </div>
+                {f.slice && <SliceLine slice={f.slice} dict={dict} />}
               </li>
             ))}
           </ul>

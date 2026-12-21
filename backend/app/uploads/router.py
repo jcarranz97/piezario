@@ -10,7 +10,7 @@ from app.config import settings
 from app.dependencies import Caller, DbSession
 from app.uploads import service
 from app.uploads.exceptions import FileTooLargeError
-from app.uploads.schemas import UploadCreate, UploadOut
+from app.uploads.schemas import CheckRequest, CheckResult, UploadCreate, UploadOut
 
 router = APIRouter(tags=["uploads"])
 
@@ -25,6 +25,14 @@ def create_upload(
 ) -> UploadOut:
     """Announce a file. Resumes the caller's open upload of the same file."""
     return service.create_upload(db, caller, project_id, body)
+
+
+@router.post("/projects/{project_id}/uploads/check", response_model=list[CheckResult])
+def check_files(
+    db: DbSession, caller: Caller, project_id: uuid.UUID, body: CheckRequest
+) -> list[CheckResult]:
+    """Before sending: is each file new, already there, or a replacement?"""
+    return service.check_files(db, caller, project_id, body)
 
 
 @router.get("/uploads/{upload_id}", response_model=UploadOut)

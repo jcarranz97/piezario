@@ -399,7 +399,8 @@ user who opened it, and anyone else gets `404`.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST`   | `/projects/{id}/uploads` | Announce a file: `{ "filename", "size_bytes", "target_dir" }`. `target_dir` is a folder inside the project, `""` (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. `201`. |
+| `POST`   | `/projects/{id}/uploads/check` | Before sending: `{ "files": [{ "filename", "target_dir", "sha256" }] }` → per file `new`, `identical` (the same bytes are already at that path; don't send) or `replaces` (different bytes are there, with their origin, size and date; ask first). |
+| `POST`   | `/projects/{id}/uploads` | Announce a file: `{ "filename", "size_bytes", "target_dir", "sha256" }`. The optional `sha256` is checked against the bytes that arrive; a mismatch fails the upload with `UPLOAD_CORRUPTED`. `target_dir` is a folder inside the project, `""` (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. `201`. |
 | `PUT`    | `/uploads/{id}/content` | Raw bytes, with an `Upload-Offset` header that must equal `received_bytes`. The last chunk moves the upload to `processing` and queues an `ingest_upload` job. |
 | `GET`    | `/uploads/{id}` | Where it stands; poll it until `done` or `failed`. |
 | `DELETE` | `/uploads/{id}` | Cancel an unfinished upload and drop its bytes. `204`. |
@@ -418,6 +419,7 @@ user who opened it, and anyone else gets `404`.
   "result": {
     "files": ["parts/leaf.stl", "out/plate.3mf"],
     "replaced": [],
+    "unchanged": [],
     "skipped": ["notes.md"]
   },
   "chunk_bytes": 8388608
@@ -426,7 +428,12 @@ user who opened it, and anyone else gets `404`.
 
 A `.zip` unpacks into the project, keeping its folders; entries whose
 type is not accepted are listed under `skipped` rather than failing the
-archive. An uploaded file at a path the repository also has replaces it
+archive. A file whose bytes are already at its path is left untouched
+and listed under `unchanged`, whether it came alone or inside a zip.
+
+The web client hashes every file before sending it, asks `/check`, sends
+nothing for an identical file, and holds a replacement until the member
+confirms it. An uploaded file at a path the repository also has replaces it
 until the upload is deleted, and the sync then warns
 `UPLOAD_SHADOWS_REPOSITORY_FILE`. Capabilities and the cover are
 recomputed from every file the project has, so a `.3mf` uploaded to a
@@ -453,21 +460,43 @@ Serve one file straight from the store. **Member.** Images and text are
 inline unless `?download=true`; everything else is an attachment. Every
 response carries `Content-Security-Policy: sandbox` and `nosniff`, so a
 hostile SVG or HTML file renders inert. The frontend proxies it at
-`/api/files/{id}` with the session's token. This is the Phase 2 route;
-the signed-URL flow below replaces it for large downloads.
+`/api/files/{id}` with the session's token for what a page shows
+inline; a download goes through a signed link instead.
 
-#### GET /files/{id}/download
+#### Download links
 
-Download one file. **Member.**
-
-**Response:** `302 Found` with a `Location` pointing at a short-lived
-signed URL bound to that one key and filename (FR-168, FR-169).
+A download is authorized when its link is issued (FR-167) and the link
+carries that decision for five minutes (FR-169). Following a link needs
+no session, which is what lets a browser or the bot fetch the bytes
+straight from the API's own host instead of through the frontend
+(FR-168).
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`    | `/files/{id}/inline` | Inline-served images, fonts, text (FR-086). **Member.** |
-| `GET`    | `/files/signed/{token}` | Serves a local-disk file for a valid signature. No other auth. |
-| `GET`    | `/projects/{id}/archive` | Zip of the project's files (FR-171). **Member.** |
+| `POST` | `/files/{id}/link` | A signed link to one file. **Member.** |
+| `GET`  | `/files/signed/{token}` | Follow a file link. Always an attachment. No other auth. |
+| `POST` | `/projects/{id}/archive/link` | A signed link to every file of the project as one `.zip` (FR-171). **Member.** |
+| `GET`  | `/projects/archive/{token}` | Follow an archive link; the zip is built while it streams. No other auth. |
+
+```json
+{
+  "url": "http://api.piezario.dev.lan/api/v1/files/signed/eyJ0Ijoi….Qx3…",
+  "expires_at": "2026-12-21T06:15:00Z",
+  "filename": "plate.3mf",
+  "size_bytes": 4823311
+}
+```
+
+The URL is absolute when the backend knows its public address
+(`PUBLIC_API_URL`), and relative otherwise; the frontend then relays it
+under `/api/signed/…`. A file link is bound to the file **and its
+content hash**, an archive link to the project **and its last content
+change**, so a link issued before a file was replaced does not serve
+the new bytes. A link that has expired, was altered, or has gone stale
+answers `410 DOWNLOAD_LINK_INVALID`.
+
+An archive over the ceiling is refused when its link is asked for, not
+after the click: `413 ARCHIVE_TOO_LARGE` (FR-175).
 
 ### 8. Inventory & Cost
 
@@ -638,6 +667,9 @@ carries `error` and `log_tail`.
 | `UPLOAD_OFFSET_MISMATCH` | 409 | The chunk does not continue the upload; `details.received_bytes` |
 | `UPLOAD_NOT_RECEIVING` | 409 | The upload is complete, processing or cancelled |
 | `FILE_NOT_DELETABLE` | 409 | A repository file; remove it in git |
+| `UPLOAD_CORRUPTED` | 422 | The bytes that arrived do not match the announced sha256 |
+| `DOWNLOAD_LINK_INVALID` | 410 | Expired, altered, or the file has changed since |
+| `ARCHIVE_TOO_LARGE` | 413 | Over the per-archive size or file-count ceiling |
 | `SUPPLY_NOT_FOUND` | 404 | |
 | `FILAMENT_NOT_FOUND` | 404 | |
 | `CUSTOMIZER_PARAM_INVALID` | 422 | (FR-273) |

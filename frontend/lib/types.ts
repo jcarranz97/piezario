@@ -187,6 +187,33 @@ export type ProjectFile = {
   is_output: boolean;
   size_bytes: number;
   origin: "upload" | "github" | "generated";
+  /** What a `.3mf`'s slicer recorded; null until the worker reads it. */
+  slice: SliceSummary | null;
+};
+
+export type SliceSummary = {
+  sliced: boolean;
+  plates: number;
+  grams: string | null;
+  seconds: number | null;
+  printer: string | null;
+  nozzle: string | null;
+  supports: boolean | null;
+  filaments: {
+    slot: number;
+    type: string | null;
+    color: string | null;
+    grams: number | null;
+    metres: number | null;
+  }[];
+  error: string | null;
+};
+
+export type DownloadLink = {
+  url: string;
+  expires_at: string;
+  filename: string;
+  size_bytes: number;
 };
 
 export type ProjectDetail = ProjectCard & {
@@ -224,10 +251,21 @@ export type Upload = {
   filename: string;
   target_dir: string;
   size_bytes: number;
+  sha256: string | null;
   received_bytes: number;
   status: UploadStatus;
   error_code: string | null;
   error: string | null;
-  result: { files?: string[]; replaced?: string[]; skipped?: string[] };
+  result: { files?: string[]; replaced?: string[]; skipped?: string[]; unchanged?: string[] };
   chunk_bytes: number;
+};
+
+export type UploadCheck = {
+  filename: string;
+  target_dir: string;
+  rel_path: string;
+  status: "new" | "identical" | "replaces";
+  existing_origin: "upload" | "github" | "generated" | null;
+  existing_size_bytes: number | null;
+  existing_updated_at: string | null;
 };

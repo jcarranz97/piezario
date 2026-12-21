@@ -44,12 +44,13 @@ from app.uploads.exceptions import (
     ExtensionNotAllowedError,
     FileTooLargeError,
     InvalidUploadPathError,
+    UploadCorruptedError,
     UploadNotFoundError,
     UploadNotReceivingError,
     UploadOffsetMismatchError,
 )
 from app.uploads.models import Upload, UploadStatus
-from app.uploads.schemas import UploadCreate, UploadOut
+from app.uploads.schemas import CheckRequest, CheckResult, UploadCreate, UploadOut
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,7 @@ def _out(upload: Upload) -> UploadOut:
         filename=upload.filename,
         target_dir=upload.target_dir,
         size_bytes=upload.size_bytes,
+        sha256=upload.sha256,
         received_bytes=upload.received_bytes,
         status=upload.status,
         error_code=upload.error_code,
@@ -145,6 +147,7 @@ def create_upload(
 ) -> UploadOut:
     """Open an upload, or resume the caller's open one for the same file."""
     project, catalog = _project_for(db, caller, project_id)
+    sha = body.sha256.lower() if body.sha256 else None
     filename = clean_filename(body.filename)
     target_dir = clean_dir(body.target_dir)
     if not allowed_extension(filename):
@@ -167,6 +170,7 @@ def create_upload(
             Upload.filename == filename,
             Upload.target_dir == target_dir,
             Upload.size_bytes == body.size_bytes,
+            Upload.sha256.is_not_distinct_from(sha),
         )
     )
     if existing is not None:
@@ -178,6 +182,7 @@ def create_upload(
         filename=filename,
         target_dir=target_dir,
         size_bytes=body.size_bytes,
+        sha256=sha,
         received_bytes=0,
         status=UploadStatus.RECEIVING,
         result={},
@@ -189,6 +194,53 @@ def create_upload(
         _complete(db, upload)
     db.commit()
     return _out(upload)
+
+
+def check_files(
+    db: Session, caller: CallerInfo, project_id: uuid.UUID, body: CheckRequest
+) -> list[CheckResult]:
+    """What sending each file would do, before any byte is sent."""
+    project, _catalog = _project_for(db, caller, project_id)
+    current = {
+        f.rel_path: f
+        for f in db.scalars(
+            select(ProjectFile).where(
+                ProjectFile.project_id == project.id,
+                ProjectFile.active,
+                ProjectFile.origin != FileOrigin.GENERATED,
+            )
+        )
+    }
+    out: list[CheckResult] = []
+    for item in body.files:
+        target = clean_dir(item.target_dir)
+        name = clean_filename(item.filename)
+        rel = f"{target}/{name}" if target else name
+        existing = current.get(rel)
+        if existing is None:
+            out.append(
+                CheckResult(
+                    filename=item.filename,
+                    target_dir=target,
+                    rel_path=rel,
+                    status="new",
+                )
+            )
+            continue
+        out.append(
+            CheckResult(
+                filename=item.filename,
+                target_dir=target,
+                rel_path=rel,
+                status="identical"
+                if existing.content_hash == item.sha256.lower()
+                else "replaces",
+                existing_origin=existing.origin,
+                existing_size_bytes=existing.size_bytes,
+                existing_updated_at=existing.updated_at,
+            )
+        )
+    return out
 
 
 def _own_upload(
@@ -290,7 +342,7 @@ def _attach(
     files: list[tuple[str, Path]],
 ) -> dict[str, list[str]]:
     """Store each file and point the project at it. No commit."""
-    result: dict[str, list[str]] = {"files": [], "replaced": []}
+    result: dict[str, list[str]] = {"files": [], "replaced": [], "unchanged": []}
     current = {
         f.rel_path: f
         for f in db.scalars(
@@ -309,6 +361,9 @@ def _attach(
         kind = classify(rel_path)
         is_output = _is_output(project, rel_path, catalog.output_dirs)
         existing = current.get(rel_path)
+        if existing is not None and existing.content_hash == sha:
+            result["unchanged"].append(rel_path)  # the same bytes: leave it be
+            continue
         if existing is not None and existing.origin is FileOrigin.UPLOAD:
             existing.kind, existing.is_output = kind, is_output
             existing.size_bytes, existing.content_hash, existing.storage_key = (
@@ -378,6 +433,8 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
             or not catalog.active
         ):
             raise ProjectNotFoundError
+        if upload.sha256 and storage.sha256_file(staging) != upload.sha256:
+            raise UploadCorruptedError
         files, skipped = _gather(upload, catalog, staging, work)
         result: dict[str, Any] = {
             **_attach(db, upload, project, catalog, files),
@@ -462,6 +519,7 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
     if f.origin is not FileOrigin.UPLOAD:
         raise FileNotDeletableError
     f.active = False
+    project.content_updated_at = utcnow()
     if project.cover_file_id == f.id:
         project.cover_file_id = None
     db.flush()

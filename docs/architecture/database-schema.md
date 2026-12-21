@@ -463,27 +463,34 @@ per-material breakdown — is extracted once from each uploaded `.3mf`
 and lives here; the file itself is never re-opened to render a page
 (NFR-004).
 
+A row exists once a file has been read, whatever it held: `sliced`
+false is a project saved before slicing, `error` set is a file that
+could not be read. Either way it is not read again. Rows are per file,
+but identical bytes are read once — a file whose `content_hash` already
+has a summary copies it. The worker queues the reading for any active
+`.3mf` without a row, whatever brought it in.
+
 ```sql
 CREATE TABLE slice_summaries (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID NOT NULL REFERENCES projects(id),
-    project_file_id UUID NOT NULL REFERENCES project_files(id),
-    rel_path VARCHAR(700) NOT NULL,
-    grams NUMERIC(12, 4),
+    project_file_id UUID NOT NULL UNIQUE REFERENCES project_files(id),
+    content_hash VARCHAR(64) NOT NULL,
+    sliced BOOLEAN NOT NULL,
+    plates INTEGER NOT NULL DEFAULT 0,
+    grams NUMERIC(12, 4),                 -- summed across plates
     seconds INTEGER,
-    -- [{ "type": "PLA", "grams": 12.4, "color": "#f5c542" }, ...]
-    filaments JSONB NOT NULL DEFAULT '[]'::jsonb,
-    printer VARCHAR(200),
+    printer VARCHAR(200),                 -- printer_model_id, e.g. 'C12'
     nozzle VARCHAR(60),
-    active BOOLEAN NOT NULL DEFAULT TRUE,
+    supports BOOLEAN,
+    -- [{ "slot": 1, "type": "PLA", "color": "#EC008C", "grams": 10.75, "metres": 3.55 }]
+    filaments JSONB NOT NULL DEFAULT '[]'::jsonb,
+    error TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
 
     CONSTRAINT slice_seconds_non_negative CHECK (seconds IS NULL OR seconds >= 0)
 );
 
-CREATE UNIQUE INDEX slice_summary_path_active
-    ON slice_summaries(project_id, rel_path) WHERE active;
+CREATE INDEX ix_slice_summaries_content_hash ON slice_summaries(content_hash);
 ```
 
 ### Project Components
@@ -640,7 +647,7 @@ there is no broker.
 ```sql
 CREATE TABLE jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    kind VARCHAR(60) NOT NULL,           -- 'sync_catalog_source', 'ingest_upload'
+    kind VARCHAR(60) NOT NULL,           -- 'sync_catalog_source', 'ingest_upload', 'summarize_slices'
     payload JSONB NOT NULL,
     status run_status NOT NULL DEFAULT 'queued',
     attempts INTEGER NOT NULL DEFAULT 0,
@@ -675,11 +682,12 @@ CREATE TABLE uploads (
     filename VARCHAR(255) NOT NULL,
     target_dir VARCHAR(500) NOT NULL,     -- inside the project; '' = root
     size_bytes BIGINT NOT NULL,
+    sha256 VARCHAR(64),                   -- the client's hash, checked on arrival
     received_bytes BIGINT NOT NULL,
     status upload_status NOT NULL,
     error_code VARCHAR(60),
     error TEXT,
-    result JSONB NOT NULL,                -- {files, replaced, skipped}
+    result JSONB NOT NULL,                -- {files, replaced, unchanged, skipped}
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     active BOOLEAN NOT NULL DEFAULT TRUE

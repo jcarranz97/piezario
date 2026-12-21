@@ -5,11 +5,25 @@ import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { LuCircleAlert, LuCircleCheck, LuUpload, LuX } from "react-icons/lu";
 
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+
 import { useI18n } from "@/i18n/provider";
-import type { Upload } from "@/lib/types";
+import { formatDate } from "@/lib/format";
+import type { Upload, UploadCheck } from "@/lib/types";
 import { formatBytes } from "@/lib/urls";
 
-type Phase = "queued" | "sending" | "processing" | "done" | "failed" | "cancelled";
+type Phase =
+  | "queued"
+  | "hashing"
+  | "confirm" // same path, different bytes: waiting for Replace or Skip
+  | "sending"
+  | "processing"
+  | "done"
+  | "unchanged" // same path, same bytes: never sent
+  | "skipped"
+  | "failed"
+  | "cancelled";
 
 type Item = {
   key: string;
@@ -20,6 +34,9 @@ type Item = {
   resumed: boolean;
   error: string | null;
   result: Upload["result"] | null;
+  sha256: string | null;
+  check: UploadCheck | null;
+  confirmed: boolean;
 };
 
 type ApiFailure = { code: string; message: string; details: Record<string, unknown> };
@@ -31,6 +48,21 @@ class UploadError extends Error {
 }
 
 const RETRIES = 5;
+const HASH_CHUNK = 8 * 1024 * 1024;
+
+/**
+ * The file's sha256, read in slices so a large file neither fills
+ * memory nor freezes the page. Not crypto.subtle: it needs HTTPS.
+ */
+async function hashFile(file: File, progress: (done: number) => void, signal: AbortSignal) {
+  const hash = sha256.create();
+  for (let offset = 0; offset < file.size; offset += HASH_CHUNK) {
+    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+    hash.update(new Uint8Array(await file.slice(offset, offset + HASH_CHUNK).arrayBuffer()));
+    progress(Math.min(offset + HASH_CHUNK, file.size));
+  }
+  return bytesToHex(hash.digest());
+}
 // Not crypto.randomUUID: it only exists on HTTPS, and the LAN site is HTTP.
 let nextKey = 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -51,7 +83,7 @@ async function call(url: string, init: RequestInit): Promise<Upload> {
  * same file again after a reload resumes where the server stands.
  */
 export function UploadPanel({ projectId, github }: { projectId: string; github: boolean }) {
-  const { dict } = useI18n();
+  const { dict, locale, timeZone } = useI18n();
   const t = dict.project.upload;
   const router = useRouter();
   const [items, setItems] = useState<Item[]>([]);
@@ -76,10 +108,42 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
   );
 
   const send = useCallback(
-    async (item: Item) => {
+    async (item: Item): Promise<boolean> => {
       const abort = new AbortController();
       aborts.current.set(item.key, abort);
-      patch(item.key, { phase: "sending", error: null });
+      let digest = item.sha256;
+      if (!digest) {
+        patch(item.key, { phase: "hashing", error: null, sent: 0 });
+        digest = await hashFile(item.file, (n) => patch(item.key, { sent: n }), abort.signal);
+        item.sha256 = digest;
+        patch(item.key, { sha256: digest });
+      }
+      // A zip's contents are compared when it unpacks; a single file is
+      // compared now, before a byte of it is sent.
+      if (!item.confirmed && !item.file.name.toLowerCase().endsWith(".zip")) {
+        const res = await fetch(`/api/projects/${projectId}/uploads/check`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            files: [{ filename: item.file.name, target_dir: item.folder, sha256: digest }],
+          }),
+          signal: abort.signal,
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new UploadError(body?.error ?? { code: "HTTP_ERROR", message: res.statusText, details: {} });
+        }
+        const check = (body as UploadCheck[])[0];
+        if (check.status === "identical") {
+          patch(item.key, { phase: "unchanged", check });
+          return false;
+        }
+        if (check.status === "replaces") {
+          patch(item.key, { phase: "confirm", check });
+          return false;
+        }
+      }
+      patch(item.key, { phase: "sending", error: null, sent: 0 });
       let upload = await call(`/api/projects/${projectId}/uploads`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -87,6 +151,7 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
           filename: item.file.name,
           size_bytes: item.file.size,
           target_dir: item.folder,
+          sha256: digest,
         }),
         signal: abort.signal,
       });
@@ -122,13 +187,15 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
         upload = await call(`/api/uploads/${upload.id}`, { method: "GET", signal: abort.signal });
       }
       if (upload.status === "done") {
-        patch(item.key, { phase: "done", result: upload.result });
+        const nothingNew = !upload.result.files?.length && !!upload.result.unchanged?.length;
+        patch(item.key, { phase: nothingNew ? "unchanged" : "done", result: upload.result });
       } else {
         patch(item.key, {
           phase: "failed",
           error: dict.errors.codes[upload.error_code ?? ""] ?? upload.error ?? dict.errors.generic,
         });
       }
+      return upload.status === "done";
     },
     [dict, patch, projectId],
   );
@@ -140,8 +207,7 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
     while (queue.current.length) {
       const item = queue.current.shift()!;
       try {
-        await send(item);
-        changed = true;
+        if (await send(item)) changed = true;
       } catch (error) {
         const cancelled = aborts.current.get(item.key)?.signal.aborted;
         patch(item.key, cancelled ? { phase: "cancelled" } : { phase: "failed", error: message(error) });
@@ -164,6 +230,9 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
         resumed: false,
         error: null,
         result: null,
+        sha256: null,
+        check: null,
+        confirmed: false,
       }));
       setItems((list) => [...list, ...added]);
       queue.current.push(...added);
@@ -180,13 +249,21 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
     patch(item.key, { phase: "cancelled" });
   };
 
+  const replace = (item: Item) => {
+    const next = { ...item, phase: "queued" as const, confirmed: true };
+    patch(item.key, { phase: "queued", confirmed: true });
+    queue.current.push(next);
+    void drain();
+  };
+
   const retry = (item: Item) => {
     patch(item.key, { phase: "queued", error: null });
     queue.current.push(item);
     void drain();
   };
 
-  const finished = items.some((i) => ["done", "cancelled"].includes(i.phase));
+  const FINISHED = ["done", "cancelled", "unchanged", "skipped"];
+  const finished = items.some((i) => FINISHED.includes(i.phase));
 
   return (
     <div className="flex flex-col gap-3">
@@ -232,25 +309,37 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
         <ul className="flex flex-col gap-2">
           {items.map((item) => {
             const pct = item.file.size ? Math.floor((item.sent / item.file.size) * 100) : 100;
-            const busy = item.phase === "queued" || item.phase === "sending" || item.phase === "processing";
-            const label =
-              item.phase === "sending"
-                ? `${t.sending} ${pct}%${item.resumed ? ` · ${t.resumed}` : ""}`
-                : item.phase === "processing"
-                  ? t.processing
-                  : item.phase === "done"
-                    ? t.done
-                    : item.phase === "failed"
-                      ? t.failed
-                      : item.phase === "cancelled"
-                        ? t.cancel
-                        : "";
+            const busy = ["queued", "hashing", "sending", "processing"].includes(item.phase);
+            const labels: Partial<Record<Phase, string>> = {
+              hashing: `${t.hashing} ${pct}%`,
+              sending: `${t.sending} ${pct}%${item.resumed ? ` · ${t.resumed}` : ""}`,
+              processing: t.processing,
+              done: t.done,
+              unchanged: t.unchanged,
+              skipped: t.skippedByYou,
+              failed: t.failed,
+              cancelled: t.cancel,
+            };
+            const label = labels[item.phase] ?? "";
+            const check = item.check;
+            const warning =
+              item.phase === "confirm" && check
+                ? (check.existing_origin === "github" ? t.replacesRepository : t.replacesUpload)
+                    .replace("{name}", check.rel_path)
+                    .replace("{size}", formatBytes(check.existing_size_bytes ?? 0))
+                    .replace(
+                      "{date}",
+                      check.existing_updated_at
+                        ? formatDate(check.existing_updated_at, { locale, timeZone })
+                        : "",
+                    )
+                : null;
             return (
               <li key={item.key} className="flex flex-col gap-1 text-sm">
                 <div className="flex items-center gap-2">
-                  {item.phase === "done" ? (
+                  {item.phase === "done" || item.phase === "unchanged" ? (
                     <LuCircleCheck className="size-4 shrink-0 text-success" aria-hidden />
-                  ) : item.phase === "failed" ? (
+                  ) : item.phase === "failed" || item.phase === "confirm" ? (
                     <LuCircleAlert className="size-4 shrink-0 text-danger" aria-hidden />
                   ) : null}
                   <span className="min-w-0 flex-1 truncate" title={item.file.name}>
@@ -264,7 +353,7 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
                     </button>
                   )}
                 </div>
-                {(item.phase === "sending" || item.phase === "processing") && (
+                {(item.phase === "hashing" || item.phase === "sending" || item.phase === "processing") && (
                   <div className="h-1.5 overflow-hidden rounded-full bg-default">
                     <div
                       className={`h-full bg-accent transition-[width] ${item.phase === "processing" ? "animate-pulse" : ""}`}
@@ -272,7 +361,20 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
                     />
                   </div>
                 )}
-                <span className="text-xs text-muted">{label}</span>
+                {label && <span className="text-xs text-muted">{label}</span>}
+                {warning && (
+                  <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs">
+                    <span>{warning}</span>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="danger" onPress={() => replace(item)}>
+                        {t.replace}
+                      </Button>
+                      <Button size="sm" variant="ghost" onPress={() => patch(item.key, { phase: "skipped" })}>
+                        {t.skip}
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {item.error && (
                   <span className="flex items-center gap-2 text-xs text-danger">
                     {item.error}
@@ -284,6 +386,11 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
                 {item.result?.replaced?.length ? (
                   <span className="text-xs text-muted">
                     {t.replaced.replace("{names}", item.result.replaced.join(", "))}
+                  </span>
+                ) : null}
+                {item.result?.unchanged?.length && item.result.files?.length ? (
+                  <span className="text-xs text-muted">
+                    {t.unchangedInZip.replace("{names}", item.result.unchanged.join(", "))}
                   </span>
                 ) : null}
                 {item.result?.skipped?.length ? (
@@ -301,7 +408,7 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
           size="sm"
           variant="ghost"
           className="self-start"
-          onPress={() => setItems((list) => list.filter((i) => !["done", "cancelled"].includes(i.phase)))}
+          onPress={() => setItems((list) => list.filter((i) => !FINISHED.includes(i.phase)))}
         >
           {t.clear}
         </Button>

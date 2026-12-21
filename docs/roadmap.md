@@ -128,7 +128,7 @@ files, and browse and download them.
 - [x] Unknown-key preservation (FR-074)
 - [x] Derivation rules: title, description, cover, categories, kinds,
       capabilities (FR-063 – FR-066, FR-076, FR-081)
-- [ ] `.3mf` slice-summary extraction as a background job (FR-087,
+- [x] `.3mf` slice-summary extraction as a background job (FR-087,
       NFR-003)
 - [x] Content-hash dedupe on stored files (FR-084)
 - [x] **Shared invariant fixture corpus** — pathological trees plus the
@@ -142,8 +142,8 @@ files, and browse and download them.
 - [x] Resumable, chunked multi-file upload into a project, and `.zip`
       expansion into it (FR-052, FR-054)
 - [ ] A `.zip` uploaded to a hosted catalog walked into new projects
-      (FR-053) — with hosted-catalog editing, which has no projects to
-      upload into before then
+      (FR-053) — under server-only projects below, which bring the
+      project creation it needs
 - [x] Archive hardening: traversal, absolute paths, symlinks, bombs
       (NFR-009)
 - [x] Extension allowlist and per-file cap (FR-060)
@@ -167,7 +167,7 @@ files, and browse and download them.
 
 ### Downloads and pages
 
-- [ ] Signed, short-lived download URLs; project archive (FR-167 –
+- [x] Signed, short-lived download URLs; project archive (FR-167 –
       FR-171, FR-175)
 - [x] Catalog grid: cover, categories, capability filter, tag filter,
       search (FR-030, FR-031, FR-078)
@@ -182,7 +182,19 @@ files, and browse and download them.
 
 - [ ] Scheduled PostgreSQL dump and file-store copy off the node, with a
       tested restore (NFR-024). Here, not later: from this phase on the
-      uploaded files exist nowhere else.
+      uploaded files exist nowhere else. Next after the downloads PR.
+
+### Server-only projects
+
+- [ ] Create a project in a GitHub-backed catalog that lives only on the
+      server; edit its README and frontmatter, add images, rename, move,
+      delete (FR-293, FR-055)
+- [ ] Download it as a folder to commit (FR-294)
+- [ ] A sync adopts it when its folder appears in the repository, keeping
+      its URL and uploads, and reports a README that differs (FR-295)
+- [ ] Never marked removed by a sync (FR-045)
+- [ ] The same editing for hosted catalogs, and a `.zip` uploaded to a
+      hosted catalog walked into new projects (FR-053, FR-055)
 
 ## Phase 3: Inventory & Cost Model 📅
 

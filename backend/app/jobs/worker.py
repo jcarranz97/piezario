@@ -23,6 +23,7 @@ from app.config import settings
 from app.database import SessionLocal, engine
 from app.jobs import service as jobs
 from app.jobs.models import Job
+from app.slices import service as slices
 from app.sources import scheduler
 from app.sources.sync import run_sync
 from app.uploads import service as uploads
@@ -40,9 +41,14 @@ def _ingest(db: Session, job: Job) -> None:
     uploads.ingest(db, uuid.UUID(str(job.payload["upload_id"])))
 
 
+def _slices(db: Session, _job: Job) -> None:
+    slices.run_batch(db)
+
+
 HANDLERS: dict[str, Handler] = {
     jobs.SYNC_CATALOG_SOURCE: _sync,
     jobs.INGEST_UPLOAD: _ingest,
+    jobs.SUMMARIZE_SLICES: _slices,
 }
 
 
@@ -123,6 +129,7 @@ def main() -> None:
             if time.monotonic() >= next_tick:
                 scheduler.enqueue_due(db)
                 uploads.expire_abandoned(db)
+                slices.queue_if_pending(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:
