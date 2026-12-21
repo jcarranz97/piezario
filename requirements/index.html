@@ -665,6 +665,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#server-only-projects-in-a-github-backed-catalog" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Server-only projects in a GitHub-backed catalog
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#hosted-catalogs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1774,12 +1785,14 @@ neither.</p>
 <li><strong>FR-043</strong>: Imported text — README, frontmatter, scripts — must be
   read-only in the web UI for a GitHub-backed catalog. Editing it is done
   in the repository; the UI must say so rather than silently discarding
-  the edit on next sync.</li>
+  the edit on next sync. The one exception is a <strong>server-only project</strong>
+  (FR-293), whose text has no repository to come from.</li>
 <li><strong>FR-044</strong>: A sync that fails must leave the previously imported state
   intact and show the error to the catalog's members.</li>
 <li><strong>FR-045</strong>: A sync must detect a project whose folder disappeared and
   mark it removed rather than deleting its row, so its uploaded files
-  and every kit reference survive.</li>
+  and every kit reference survive. A server-only project (FR-293) was
+  never in the repository and must never be marked removed by a sync.</li>
 <li><strong>FR-220</strong>: A sync must <strong>detect a moved or renamed project</strong> rather
   than reporting it as a removal plus an unrelated creation. Matching is
   by the set of file content hashes, with path similarity as a
@@ -1819,6 +1832,27 @@ neither.</p>
   catalog must remain intact.</li>
 <li><strong>FR-213</strong>: A public repository must remain usable with <strong>no token at
   all</strong> — an anonymous clone.</li>
+</ul>
+<h4 id="server-only-projects-in-a-github-backed-catalog">Server-only projects in a GitHub-backed catalog</h4>
+<p>A project sometimes arrives as nothing but a <code>.3mf</code> or a <code>.zip</code>, with no
+folder in the repository yet. Waiting for a commit before it can be
+shared is the wrong order of work.</p>
+<ul>
+<li><strong>FR-293</strong>: A member must be able to create a project in a
+  GitHub-backed catalog that exists only on the server, and edit its
+  README and every frontmatter field (§3.5), add images and files, and
+  rename, move or delete it, as in a hosted catalog (FR-055). Its page
+  must say plainly that it lives only on the server and is not in the
+  repository.</li>
+<li><strong>FR-294</strong>: A member must be able to download a server-only project as
+  a folder — its README with frontmatter, and its files at their paths —
+  ready to commit to the repository at the project's path.</li>
+<li><strong>FR-295</strong>: When a sync finds a repository folder at the path of a
+  server-only project, it must <strong>adopt</strong> that project rather than create
+  a second one: same row, same URL, uploads and kit references kept. From
+  then on the repository owns its text (FR-043), and the sync must report
+  the adoption, including whether the README the repository brought
+  differs from the one on the server.</li>
 </ul>
 <h4 id="hosted-catalogs">Hosted catalogs</h4>
 <ul>

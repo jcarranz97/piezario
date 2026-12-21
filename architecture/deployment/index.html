@@ -1139,6 +1139,11 @@ development one has the same shape.</p>
 </tbody>
 </table>
 <p>Names resolve through the network's local DNS, one record per host.
+Download links are built from the <code>api.</code> host: the chart passes
+<code>http://&lt;ingress.hosts.backend&gt;/api/v1</code> to the backend as
+<code>PUBLIC_API_URL</code>. With TLS on, or the API behind another address, set
+<code>backend.publicUrl</code> instead. With no backend host at all, links stay
+relative and the frontend relays the bytes.
 TLS is optional on the LAN; while it is off, <code>frontend.cookieSecure</code>
 stays <code>false</code> so the session cookie is set without <code>Secure</code>, or no
 browser would send it back. <code>frontend.displayTimeZone</code> sets the zone

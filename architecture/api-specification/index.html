@@ -1000,10 +1000,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#get-filesiddownload" class="md-nav__link">
+  <a href="#download-links" class="md-nav__link">
     <span class="md-ellipsis">
       
-        GET /files/{id}/download
+        Download links
       
     </span>
   </a>
@@ -1876,8 +1876,13 @@ user who opened it, and anyone else gets <code>404</code>.</p>
 <tbody>
 <tr>
 <td><code>POST</code></td>
+<td><code>/projects/{id}/uploads/check</code></td>
+<td>Before sending: <code>{ "files": [{ "filename", "target_dir", "sha256" }] }</code> → per file <code>new</code>, <code>identical</code> (the same bytes are already at that path; don't send) or <code>replaces</code> (different bytes are there, with their origin, size and date; ask first).</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
 <td><code>/projects/{id}/uploads</code></td>
-<td>Announce a file: <code>{ "filename", "size_bytes", "target_dir" }</code>. <code>target_dir</code> is a folder inside the project, <code>""</code> (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. <code>201</code>.</td>
+<td>Announce a file: <code>{ "filename", "size_bytes", "target_dir", "sha256" }</code>. The optional <code>sha256</code> is checked against the bytes that arrive; a mismatch fails the upload with <code>UPLOAD_CORRUPTED</code>. <code>target_dir</code> is a folder inside the project, <code>""</code> (the default) for its root. Announcing the same file again while it is unfinished returns the open upload, which is how a reload resumes. <code>201</code>.</td>
 </tr>
 <tr>
 <td><code>PUT</code></td>
@@ -1909,14 +1914,19 @@ user who opened it, and anyone else gets <code>404</code>.</p>
 <a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="w">  </span><span class="nt">"result"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a><span class="w">    </span><span class="nt">"files"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parts/leaf.stl"</span><span class="p">,</span><span class="w"> </span><span class="s2">"out/plate.3mf"</span><span class="p">],</span>
 <a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="w">    </span><span class="nt">"replaced"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a><span class="w">    </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.md"</span><span class="p">]</span>
-<a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="w">  </span><span class="p">},</span>
-<a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a><span class="w">  </span><span class="nt">"chunk_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">8388608</span>
-<a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a><span class="p">}</span>
+<a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a><span class="w">    </span><span class="nt">"unchanged"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="w">    </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"notes.md"</span><span class="p">]</span>
+<a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a><span class="w">  </span><span class="nt">"chunk_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">8388608</span>
+<a id="__codelineno-12-18" name="__codelineno-12-18" href="#__codelineno-12-18"></a><span class="p">}</span>
 </code></pre></div>
 <p>A <code>.zip</code> unpacks into the project, keeping its folders; entries whose
 type is not accepted are listed under <code>skipped</code> rather than failing the
-archive. An uploaded file at a path the repository also has replaces it
+archive. A file whose bytes are already at its path is left untouched
+and listed under <code>unchanged</code>, whether it came alone or inside a zip.</p>
+<p>The web client hashes every file before sending it, asks <code>/check</code>, sends
+nothing for an identical file, and holds a replacement until the member
+confirms it. An uploaded file at a path the repository also has replaces it
 until the upload is deleted, and the sync then warns
 <code>UPLOAD_SHADOWS_REPOSITORY_FILE</code>. Capabilities and the cover are
 recomputed from every file the project has, so a <code>.3mf</code> uploaded to a
@@ -1937,12 +1947,14 @@ with <code>error_code: "ARCHIVE_UNSAFE"</code>.</p>
 inline unless <code>?download=true</code>; everything else is an attachment. Every
 response carries <code>Content-Security-Policy: sandbox</code> and <code>nosniff</code>, so a
 hostile SVG or HTML file renders inert. The frontend proxies it at
-<code>/api/files/{id}</code> with the session's token. This is the Phase 2 route;
-the signed-URL flow below replaces it for large downloads.</p>
-<h4 id="get-filesiddownload">GET /files/{id}/download</h4>
-<p>Download one file. <strong>Member.</strong></p>
-<p><strong>Response:</strong> <code>302 Found</code> with a <code>Location</code> pointing at a short-lived
-signed URL bound to that one key and filename (FR-168, FR-169).</p>
+<code>/api/files/{id}</code> with the session's token for what a page shows
+inline; a download goes through a signed link instead.</p>
+<h4 id="download-links">Download links</h4>
+<p>A download is authorized when its link is issued (FR-167) and the link
+carries that decision for five minutes (FR-169). Following a link needs
+no session, which is what lets a browser or the bot fetch the bytes
+straight from the API's own host instead of through the frontend
+(FR-168).</p>
 <table>
 <thead>
 <tr>
@@ -1953,22 +1965,43 @@ signed URL bound to that one key and filename (FR-168, FR-169).</p>
 </thead>
 <tbody>
 <tr>
-<td><code>GET</code></td>
-<td><code>/files/{id}/inline</code></td>
-<td>Inline-served images, fonts, text (FR-086). <strong>Member.</strong></td>
+<td><code>POST</code></td>
+<td><code>/files/{id}/link</code></td>
+<td>A signed link to one file. <strong>Member.</strong></td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/files/signed/{token}</code></td>
-<td>Serves a local-disk file for a valid signature. No other auth.</td>
+<td>Follow a file link. Always an attachment. No other auth.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/projects/{id}/archive/link</code></td>
+<td>A signed link to every file of the project as one <code>.zip</code> (FR-171). <strong>Member.</strong></td>
 </tr>
 <tr>
 <td><code>GET</code></td>
-<td><code>/projects/{id}/archive</code></td>
-<td>Zip of the project's files (FR-171). <strong>Member.</strong></td>
+<td><code>/projects/archive/{token}</code></td>
+<td>Follow an archive link; the zip is built while it streams. No other auth.</td>
 </tr>
 </tbody>
 </table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://api.piezario.dev.lan/api/v1/files/signed/eyJ0Ijoi….Qx3…"</span><span class="p">,</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">"expires_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-21T06:15:00Z"</span><span class="p">,</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"plate.3mf"</span><span class="p">,</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span><span class="nt">"size_bytes"</span><span class="p">:</span><span class="w"> </span><span class="mi">4823311</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="p">}</span>
+</code></pre></div>
+<p>The URL is absolute when the backend knows its public address
+(<code>PUBLIC_API_URL</code>), and relative otherwise; the frontend then relays it
+under <code>/api/signed/…</code>. A file link is bound to the file <strong>and its
+content hash</strong>, an archive link to the project <strong>and its last content
+change</strong>, so a link issued before a file was replaced does not serve
+the new bytes. A link that has expired, was altered, or has gone stale
+answers <code>410 DOWNLOAD_LINK_INVALID</code>.</p>
+<p>An archive over the ceiling is refused when its link is asked for, not
+after the click: <code>413 ARCHIVE_TOO_LARGE</code> (FR-175).</p>
 <h3 id="8-inventory-cost">8. Inventory &amp; Cost</h3>
 <p>All of it belongs to the catalog and is shared by its members.</p>
 <table>
@@ -2021,37 +2054,37 @@ signed URL bound to that one key and filename (FR-168, FR-169).</p>
 <p>Compute the cost card. <strong>Member.</strong></p>
 <p><strong>Query:</strong> <code>filament_key</code> (override the project's preferred filament)</p>
 <p><strong>Response:</strong> <code>200 OK</code></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">"currency"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$"</span><span class="p">,</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">"groups"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">    </span><span class="p">{</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Estimate"</span><span class="p">,</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="w">      </span><span class="nt">"file_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="w">      </span><span class="nt">"yield_units"</span><span class="p">:</span><span class="w"> </span><span class="mi">52</span><span class="p">,</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="w">      </span><span class="nt">"rows"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="w">        </span><span class="nt">"components"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="w">        </span><span class="nt">"filament"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0142</span><span class="p">,</span>
-<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="w">        </span><span class="nt">"machine"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0091</span><span class="p">,</span>
-<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a><span class="w">        </span><span class="nt">"supplies"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.1421</span><span class="p">,</span>
-<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a><span class="w">        </span><span class="nt">"packaging"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.04</span><span class="p">,</span>
-<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a><span class="w">        </span><span class="nt">"shipping"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a><span class="w">        </span><span class="nt">"labor"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0321</span>
-<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a><span class="w">      </span><span class="p">},</span>
-<a id="__codelineno-13-17" name="__codelineno-13-17" href="#__codelineno-13-17"></a><span class="w">      </span><span class="nt">"landed"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2375</span><span class="p">,</span>
-<a id="__codelineno-13-18" name="__codelineno-13-18" href="#__codelineno-13-18"></a><span class="w">      </span><span class="nt">"markup_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">70</span><span class="p">,</span>
-<a id="__codelineno-13-19" name="__codelineno-13-19" href="#__codelineno-13-19"></a><span class="w">      </span><span class="nt">"profit"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.1663</span><span class="p">,</span>
-<a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a><span class="w">      </span><span class="nt">"discount_percent"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<a id="__codelineno-13-21" name="__codelineno-13-21" href="#__codelineno-13-21"></a><span class="w">      </span><span class="nt">"discount"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<a id="__codelineno-13-22" name="__codelineno-13-22" href="#__codelineno-13-22"></a><span class="w">      </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.4038</span><span class="p">,</span>
-<a id="__codelineno-13-23" name="__codelineno-13-23" href="#__codelineno-13-23"></a><span class="w">      </span><span class="nt">"tax_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
-<a id="__codelineno-13-24" name="__codelineno-13-24" href="#__codelineno-13-24"></a><span class="w">      </span><span class="nt">"tax"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0323</span><span class="p">,</span>
-<a id="__codelineno-13-25" name="__codelineno-13-25" href="#__codelineno-13-25"></a><span class="w">      </span><span class="nt">"price"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.4361</span><span class="p">,</span>
-<a id="__codelineno-13-26" name="__codelineno-13-26" href="#__codelineno-13-26"></a><span class="w">      </span><span class="nt">"effective_markup_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">70</span><span class="p">,</span>
-<a id="__codelineno-13-27" name="__codelineno-13-27" href="#__codelineno-13-27"></a><span class="w">      </span><span class="nt">"unresolved_supplies"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"kit-de-placa-de-retroiluminacion-led"</span><span class="p">]</span>
-<a id="__codelineno-13-28" name="__codelineno-13-28" href="#__codelineno-13-28"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-13-29" name="__codelineno-13-29" href="#__codelineno-13-29"></a><span class="w">  </span><span class="p">],</span>
-<a id="__codelineno-13-30" name="__codelineno-13-30" href="#__codelineno-13-30"></a><span class="w">  </span><span class="nt">"notes"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
-<a id="__codelineno-13-31" name="__codelineno-13-31" href="#__codelineno-13-31"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">"currency"</span><span class="p">:</span><span class="w"> </span><span class="s2">"$"</span><span class="p">,</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">"groups"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="p">{</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Estimate"</span><span class="p">,</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">      </span><span class="nt">"file_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">      </span><span class="nt">"yield_units"</span><span class="p">:</span><span class="w"> </span><span class="mi">52</span><span class="p">,</span>
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="w">      </span><span class="nt">"rows"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="w">        </span><span class="nt">"components"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="w">        </span><span class="nt">"filament"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0142</span><span class="p">,</span>
+<a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a><span class="w">        </span><span class="nt">"machine"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0091</span><span class="p">,</span>
+<a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a><span class="w">        </span><span class="nt">"supplies"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.1421</span><span class="p">,</span>
+<a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a><span class="w">        </span><span class="nt">"packaging"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.04</span><span class="p">,</span>
+<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="w">        </span><span class="nt">"shipping"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a><span class="w">        </span><span class="nt">"labor"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0321</span>
+<a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a><span class="w">      </span><span class="p">},</span>
+<a id="__codelineno-14-17" name="__codelineno-14-17" href="#__codelineno-14-17"></a><span class="w">      </span><span class="nt">"landed"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2375</span><span class="p">,</span>
+<a id="__codelineno-14-18" name="__codelineno-14-18" href="#__codelineno-14-18"></a><span class="w">      </span><span class="nt">"markup_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">70</span><span class="p">,</span>
+<a id="__codelineno-14-19" name="__codelineno-14-19" href="#__codelineno-14-19"></a><span class="w">      </span><span class="nt">"profit"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.1663</span><span class="p">,</span>
+<a id="__codelineno-14-20" name="__codelineno-14-20" href="#__codelineno-14-20"></a><span class="w">      </span><span class="nt">"discount_percent"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<a id="__codelineno-14-21" name="__codelineno-14-21" href="#__codelineno-14-21"></a><span class="w">      </span><span class="nt">"discount"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-14-22" name="__codelineno-14-22" href="#__codelineno-14-22"></a><span class="w">      </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.4038</span><span class="p">,</span>
+<a id="__codelineno-14-23" name="__codelineno-14-23" href="#__codelineno-14-23"></a><span class="w">      </span><span class="nt">"tax_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<a id="__codelineno-14-24" name="__codelineno-14-24" href="#__codelineno-14-24"></a><span class="w">      </span><span class="nt">"tax"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0323</span><span class="p">,</span>
+<a id="__codelineno-14-25" name="__codelineno-14-25" href="#__codelineno-14-25"></a><span class="w">      </span><span class="nt">"price"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.4361</span><span class="p">,</span>
+<a id="__codelineno-14-26" name="__codelineno-14-26" href="#__codelineno-14-26"></a><span class="w">      </span><span class="nt">"effective_markup_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">70</span><span class="p">,</span>
+<a id="__codelineno-14-27" name="__codelineno-14-27" href="#__codelineno-14-27"></a><span class="w">      </span><span class="nt">"unresolved_supplies"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"kit-de-placa-de-retroiluminacion-led"</span><span class="p">]</span>
+<a id="__codelineno-14-28" name="__codelineno-14-28" href="#__codelineno-14-28"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-14-29" name="__codelineno-14-29" href="#__codelineno-14-29"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-14-30" name="__codelineno-14-30" href="#__codelineno-14-30"></a><span class="w">  </span><span class="nt">"notes"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+<a id="__codelineno-14-31" name="__codelineno-14-31" href="#__codelineno-14-31"></a><span class="p">}</span>
 </code></pre></div>
 <p>A row is <code>null</code> when its input is missing, and the UI hides it rather
 than showing a zero (FR-144). <code>unresolved_supplies</code> lists identifiers
@@ -2102,16 +2135,16 @@ profit and the resulting markup in <code>details</code>; repeating it with
 </tbody>
 </table>
 <h4 id="post-projectsidcustomizerruns">POST /projects/{id}/customizer/runs</h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"params"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"name_text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Sofia"</span><span class="p">,</span><span class="w"> </span><span class="nt">"font_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"font:Lobster/Lobster-Regular"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name_style"</span><span class="p">:</span><span class="w"> </span><span class="s2">"part"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"params"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"name_text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Sofia"</span><span class="p">,</span><span class="w"> </span><span class="nt">"font_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"font:Lobster/Lobster-Regular"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name_style"</span><span class="p">:</span><span class="w"> </span><span class="s2">"part"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
 <p><strong>Response:</strong> <code>202 Accepted</code> for a new run, or <code>200 OK</code> with the
 finished run when the same parameters were already generated (FR-276).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p">{</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"run1-…"</span><span class="p">,</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"queued"</span><span class="p">,</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span><span class="nt">"cache_hit"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">  </span><span class="nt">"position"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="p">{</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"run1-…"</span><span class="p">,</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"queued"</span><span class="p">,</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">  </span><span class="nt">"cache_hit"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">  </span><span class="nt">"position"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="p">}</span>
 </code></pre></div>
 <p><strong>Errors:</strong> <code>422 CUSTOMIZER_PARAM_INVALID</code> with the field and reason
 (FR-273), <code>409 CUSTOMIZER_DISABLED</code>, <code>409 CUSTOMIZER_UNAVAILABLE</code> when
@@ -2390,6 +2423,21 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td>A repository file; remove it in git</td>
 </tr>
 <tr>
+<td><code>UPLOAD_CORRUPTED</code></td>
+<td>422</td>
+<td>The bytes that arrived do not match the announced sha256</td>
+</tr>
+<tr>
+<td><code>DOWNLOAD_LINK_INVALID</code></td>
+<td>410</td>
+<td>Expired, altered, or the file has changed since</td>
+</tr>
+<tr>
+<td><code>ARCHIVE_TOO_LARGE</code></td>
+<td>413</td>
+<td>Over the per-archive size or file-count ceiling</td>
+</tr>
+<tr>
 <td><code>SUPPLY_NOT_FOUND</code></td>
 <td>404</td>
 <td></td>
@@ -2456,40 +2504,40 @@ decimals ≥ 0 and are not capped — a 300% markup is legitimate.</p>
 <h3 id="an-order-with-a-name-on-it">An order with a name on it</h3>
 <p>A customer orders the pencil with "Sofia" on the storefront. A member
 generates and downloads the file:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="err">POST /api/v1/projects/prj1-…/customizer/runs</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="err">{ "params": { "name_text": "Sofia", "name_style": "part" } }</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="err">→ 202 { "id": "run7-…", "status": "queued", "cache_hit": false }</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="err">GET /api/v1/customizer-runs/run7-…</span>
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="err">→ 200 {</span>
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="err">    "status": "done",</span>
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="err">    "files": [</span>
-<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="err">      { "rel_path": "pencil-name.3mf", "size_bytes": 4831022,</span>
-<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="err">        "download_url": "/api/v1/files/fil42-…/download" }</span>
-<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="err">    ],</span>
-<a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="err">    "cost_estimate": { "price": 7.85, "estimated": true }</span>
-<a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a><span class="err">  }</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="err">POST /api/v1/projects/prj1-…/customizer/runs</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="err">{ "params": { "name_text": "Sofia", "name_style": "part" } }</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="err">→ 202 { "id": "run7-…", "status": "queued", "cache_hit": false }</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="err">GET /api/v1/customizer-runs/run7-…</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="err">→ 200 {</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="err">    "status": "done",</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="err">    "files": [</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="err">      { "rel_path": "pencil-name.3mf", "size_bytes": 4831022,</span>
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="err">        "download_url": "/api/v1/files/fil42-…/download" }</span>
+<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a><span class="err">    ],</span>
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a><span class="err">    "cost_estimate": { "price": 7.85, "estimated": true }</span>
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a><span class="err">  }</span>
 </code></pre></div>
 <h3 id="recording-a-purchase-from-the-bot">Recording a purchase from the bot</h3>
 <p>The MCP server's <code>record_purchase</code> tool, called with an API token:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="err">POST /api/v1/catalogs/cat1-…/supplies/argolla-25mm/purchases</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="err">Authorization: Bearer pz_4f2a9c…</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="err">{ "package_price": 85, "package_quantity": 100, "purchased_on": "2026-12-20" }</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="err">→ 201 { "id": "pur9-…", "supply_unit_price": 0.83, … }</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="err">POST /api/v1/catalogs/cat1-…/supplies/argolla-25mm/purchases</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="err">Authorization: Bearer pz_4f2a9c…</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="err">{ "package_price": 85, "package_quantity": 100, "purchased_on": "2026-12-20" }</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="err">→ 201 { "id": "pur9-…", "supply_unit_price": 0.83, … }</span>
 </code></pre></div>
 <p>The audit entry records channel <code>mcp</code> (FR-186).</p>
 <h3 id="linking-the-catalog-repository">Linking the catalog repository</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="err">POST /api/v1/catalogs</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="err">{ "slug": "piezas", "name": "Piezas", "source_type": "github" }</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="err">PUT /api/v1/catalogs/cat1-…/source</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="err">{ "repo_url": "https://github.com/owner/3d-catalog", "branch": "main",</span>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="err">  "token": "github_pat_…", "sync_interval_minutes": 60 }</span>
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="err">POST /api/v1/catalogs/cat1-…/inventory/import    (multipart: catalog.yaml)</span>
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="err">POST /api/v1/catalogs/cat1-…/sync</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="err">POST /api/v1/catalogs</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="err">{ "slug": "piezas", "name": "Piezas", "source_type": "github" }</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="err">PUT /api/v1/catalogs/cat1-…/source</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="err">{ "repo_url": "https://github.com/owner/3d-catalog", "branch": "main",</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="err">  "token": "github_pat_…", "sync_interval_minutes": 60 }</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="err">POST /api/v1/catalogs/cat1-…/inventory/import    (multipart: catalog.yaml)</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="err">POST /api/v1/catalogs/cat1-…/sync</span>
 </code></pre></div>
 <p>Then upload each project's printable files with
 <code>POST /projects/{id}/uploads</code>.</p>
