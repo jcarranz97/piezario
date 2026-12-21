@@ -19,11 +19,13 @@ flowchart LR
     P4["Phase 4<br/>Customizer"]
     P5["Phase 5<br/>MCP Server"]
     P6["Phase 6<br/>Polish"]
+    P7["Phase 7<br/>Production"]
 
     P0 --> P1 --> P2
     P2 --> P3 --> P5
     P2 --> P4 --> P5
     P5 --> P6
+    P5 --> P7
 
     classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
@@ -35,7 +37,8 @@ flowchart LR
 
 Phases 3 and 4 depend only on Phase 2 and can run in either order. The
 MCP server comes after both, because its useful tools are prices and
-customizer runs.
+customizer runs. Production needs the MCP server, because remote use
+goes through the bot, but not the polish.
 
 ## Guiding Constraints
 
@@ -107,9 +110,6 @@ ships to the cluster as it lands.
       worker and file-store PVC join in Phase 2
 - [x] Images pushed to Harbor by `scripts/deploy.sh`
 - [x] Secrets created out of band; refuse default secrets (NFR-013)
-- [ ] Production release: `values-prod.yaml`, namespace `piezario`,
-      `piezario.dev.lan` — once the migration from the desktop app is
-      done
 
 ## Phase 2: Catalog Import 📅
 
@@ -249,6 +249,26 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] Slicer profiles as a first-class entity, replacing the free-text
       `profiles` list
 - [ ] Cross-catalog kits, if a second catalog ever appears
+
+## Phase 7: Production 📅
+
+Goal: the real catalog moves off the desktop app onto
+`piezario.dev.lan`. Until then everything runs in `piezario-dev`,
+whose data is disposable.
+
+- [ ] `values-prod.yaml`: namespace `piezario`, release `piezario`,
+      hosts `piezario.dev.lan`, `api.…` and `mcp.…`
+- [ ] The production Secret, created out of band, and DNS records for
+      the three hosts
+- [ ] Deployed only from `main` (`scripts/deploy.sh prod`)
+- [ ] Backups running and one restore rehearsed before real data goes
+      in (NFR-024)
+- [ ] The catalog imported, every project's files uploaded, and the
+      inventory and rates imported from `catalog.yaml`; prices checked
+      against the desktop app for a sample of projects
+- [ ] The bot pointed at the production MCP server
+- [ ] The desktop app kept as a read-only fallback until the hosted
+      prices and files have been trusted for a while
 
 ---
 

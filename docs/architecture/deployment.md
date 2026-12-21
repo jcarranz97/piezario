@@ -13,7 +13,7 @@ database:
 | Environment | Namespace | Values file | Hosts | Status |
 |---|---|---|---|---|
 | Development | `piezario-dev` | `values-dev.yaml` | `piezario-dev.dev.lan`, `api.…`, `mcp.…` | Live since Phase 0 |
-| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Once the migration is done |
+| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Phase 7, once the migration is done |
 
 Development is redeployed from any branch to try a change in the real
 cluster; its data is disposable. Production is deployed only from
