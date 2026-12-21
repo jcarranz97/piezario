@@ -1337,11 +1337,16 @@ the run every two seconds until it is <code>done</code> or <code>failed</code>, 
 3MF preview and download links of its files. Recent runs of the project
 are listed underneath with who started them and from where (web or bot).</p>
 <h2 id="cost-cards">Cost cards</h2>
-<p>The cost card is fetched from <code>/projects/{id}/cost</code> on the server. Rows
-with <code>null</code> are
-not rendered (FR-144); rows expand to their per-file breakdown; the
-price is an editable field that posts a <code>target_price</code> and re-renders
-with the back-solved markup (FR-142).</p>
+<p>The cost card (<code>components/costing/cost-card.tsx</code>) is fetched from
+<code>/projects/{id}/cost</code> on the server, at the filament in the page's
+<code>?filament=</code> parameter; the filament picker only rewrites that
+parameter. Rows with <code>null</code> are not rendered (FR-144); rows expand to
+their per-file, per-material and per-line breakdown (FR-143); the price
+is an editable field that posts a <code>target_price</code> and renders the card
+the API answers with, back-solved markup included (FR-142).</p>
+<p>The pricing action does not revalidate the page: the API already
+returns the repriced card, and re-rendering the whole project page
+inside the action left the card's transition pending now and then.</p>
 <p>A cost card depends on the catalog's current rates and purchases, so it
 is never cached at the route level; editing a rate or recording a
 purchase revalidates the catalog's paths.</p>

@@ -1322,8 +1322,9 @@ failure is the reason project identity is a surrogate key here.</p>
 <p>Makers do not think in markup percentages. They think "this sells for
 $8." So the price field is editable: type a target and the markup is
 back-solved and saved (FR-142).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>markup_percent = (target_pre_tax − landed) / landed × 100
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>markup_percent = (target_pre_tax / (1 − discount) − landed) / landed × 100
 </code></pre></div>
+<p>A part's own discount, if it has one, stays: the markup absorbs it.</p>
 <p>For a kit, the target is measured against the sum of its components,
 whose own margins are not the kit's to rewrite:</p>
 <ul>
@@ -1342,6 +1343,14 @@ whose own margins are not the kit's to rewrite:</p>
 <p>Values are rounded to two decimals, which is why real catalog
 frontmatter contains lines like <code>markup_percent: 143.61</code> — the artefact
 of someone typing a round price.</p>
+<p><strong>Where the value goes.</strong> A README the server owns (a hosted catalog,
+a server-only project) gets the new <code>markup_percent</code> or
+<code>discount_percent</code> written into its frontmatter. A repository project's
+README is read-only on the web, so the value is kept on the project
+(<code>web_pricing</code>) and overrides the README's until the README says the
+same; a sync never overwrites it. The Sync tab lists those projects
+beside the inventory's differences, each with a way back to the
+README's values.</p>
 <hr />
 <h2 id="rendering-the-card">Rendering the card</h2>
 <p>Row order, each shown only when it has a value:</p>
