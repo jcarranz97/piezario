@@ -125,8 +125,19 @@ dependencies at run time. Instead the platform ships a small set of
 
 ```yaml
 customize:
-  runtime: freecad           # omitted: cad-py312
+  runtime: freecad           # usually left out; see below
 ```
+
+Left out, the runtime follows the scripts: a project whose Python files
+import `FreeCAD` or start `freecadcmd` gets `freecad`, anything else
+`cad-py312`.
+
+Besides the project's own files and its declared `inputs`, a run gets
+the `.py` files of the projects beside it in the same folder. Generators
+reach next door for shared modules (`../mx-keycap/mx_keycap.py`), as they
+could when run in place on the desktop. Files in a category folder
+itself are not imported, so a module kept there has to move into a
+project and be named in `inputs`.
 
 | Runtime | Carries |
 |---|---|

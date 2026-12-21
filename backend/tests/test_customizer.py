@@ -84,7 +84,8 @@ def test_a_changed_script_is_read_again(db, gh_catalog, custom):
     introspect.run_batch(db)
     write(custom, "models/names/tag/tag.py", GENERATOR.replace("--depth", "--height"))
     do_sync(db, gh_catalog, custom)
-    assert [p.path for p in introspect.pending(db)] == ["names/tag"]
+    # The neighbour too: a sibling's script may be one it imports.
+    assert [p.path for p in introspect.pending(db)] == ["names/broken", "names/tag"]
     introspect.run_batch(db)
     schema = live(db, gh_catalog)["names/tag"].customize_schema
     assert schema is not None
@@ -95,8 +96,31 @@ def test_inputs_outside_the_catalog_are_reported(db, gh_catalog, custom):
     do_sync(db, gh_catalog, custom)
     broken = live(db, gh_catalog)["names/broken"]
     placed, missing = rundir.resolve_inputs(db, broken)
-    assert placed == []
     assert missing == ["../../../etc/passwd"]
+    # Its siblings' scripts come along, and nothing else of theirs.
+    assert [p.rel for p in placed] == ["models/names/tag/tag.py"]
+
+
+def test_a_freecad_generator_gets_the_freecad_runtime(db, gh_catalog, custom):
+    write(
+        custom,
+        "models/names/knot/README.md",
+        "---\ncustomize:\n  script: knot_cli.py\n---\n",
+    )
+    write(custom, "models/names/knot/knot_cli.py", "import click\n")
+    write(custom, "models/names/knot/knot.py", "import FreeCAD\nimport Part\n")
+    write(
+        custom,
+        "models/names/pinned/README.md",
+        "---\ncustomize:\n  script: p.py\n  runtime: cad-py312\n---\n",
+    )
+    write(custom, "models/names/pinned/p.py", "# calls freecadcmd\n")
+    do_sync(db, gh_catalog, custom)
+    projects = live(db, gh_catalog)
+    assert introspect.runtime_of(db, projects["names/knot"]) == "freecad"
+    assert introspect.runtime_of(db, projects["names/tag"]) == "cad-py312"
+    # What the README names wins.
+    assert introspect.runtime_of(db, projects["names/pinned"]) == "cad-py312"
 
 
 def test_parse_reads_only_the_marked_line():

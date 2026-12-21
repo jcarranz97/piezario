@@ -11,11 +11,13 @@ downloadable and the reason on ``customize_error`` (FR-280).
 import hashlib
 import json
 import logging
+import re
 import uuid
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from app import storage
 from app.config import settings
 from app.customizer import rundir
 from app.customizer.runner import Command, RunnerError, get_runner
@@ -30,10 +32,41 @@ MARKER = "PIEZARIO-SCHEMA "
 BATCH = 5
 
 
-def runtime_of(project: Project) -> str:
-    """The runtime the README names, else the default (FR-275)."""
+FREECAD = re.compile(rb"^\s*(import|from)\s+FreeCAD\b|freecadcmd", re.MULTILINE)
+FREECAD_RUNTIME = "freecad"
+# Script hashes -> whether they drive FreeCAD; a project's scripts are
+# read again only when one of them changes.
+_drives_freecad: dict[tuple[str, ...], bool] = {}
+
+
+def _uses_freecad(db: Session, project: Project) -> bool:
+    scripts = [
+        f for f in rundir.project_files(db, project) if f.rel_path.endswith(".py")
+    ]
+    key = tuple(sorted(f.content_hash for f in scripts))
+    if key not in _drives_freecad:
+        found = False
+        for f in scripts:
+            with storage.open_blob(f.storage_key) as handle:
+                if FREECAD.search(handle.read(2 * 1024 * 1024)):
+                    found = True
+                    break
+        _drives_freecad[key] = found
+    return _drives_freecad[key]
+
+
+def runtime_of(db: Session, project: Project) -> str:
+    """The runtime the README names, else the one its scripts need (FR-275).
+
+    A project whose scripts import FreeCAD or start ``freecadcmd`` runs
+    in the FreeCAD image; everything else in the default one.
+    """
     name = (project.customize or {}).get("runtime")
-    return str(name) if name else settings.CUSTOMIZER_DEFAULT_RUNTIME
+    if name:
+        return str(name)
+    if _uses_freecad(db, project):
+        return FREECAD_RUNTIME
+    return settings.CUSTOMIZER_DEFAULT_RUNTIME
 
 
 def script_of(project: Project) -> str | None:
@@ -46,7 +79,7 @@ def revision(db: Session, project: Project) -> str:
     """What the stored schema depends on, as one hash."""
     files = rundir.project_files(db, project)
     inputs, missing = rundir.resolve_inputs(db, project)
-    runtime = runtime_of(project)
+    runtime = runtime_of(db, project)
     data = {
         "files": [(f.rel_path, f.content_hash) for f in files],
         "inputs": [(i.rel, i.content_hash) for i in inputs],
@@ -135,7 +168,7 @@ def introspect(db: Session, project: Project) -> None:
                 root,
                 Command(
                     run_id=str(run_id),
-                    runtime=runtime_of(project),
+                    runtime=runtime_of(db, project),
                     workdir=rundir.workdir(project),
                     script=script,
                     describe=True,

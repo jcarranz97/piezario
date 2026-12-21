@@ -88,7 +88,7 @@ def get_form(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Customiz
         available=built is not None,
         error=error,
         script=introspect.script_of(project),
-        runtime=introspect.runtime_of(project),
+        runtime=introspect.runtime_of(db, project),
         help=built.help if built else "",
         basic=built.basic if built else [],
         advanced=built.advanced if built else [],
@@ -118,17 +118,17 @@ def set_enabled(
 # --- starting a run ---------------------------------------------------------
 
 
-def _image(project: Project) -> str:
-    runtime = introspect.runtime_of(project)
+def _image(db: Session, project: Project) -> str:
+    runtime = introspect.runtime_of(db, project)
     return settings.CUSTOMIZER_RUNTIMES.get(runtime, runtime)
 
 
-def cache_key(project: Project, argv: forms.Argv) -> str:
+def cache_key(db: Session, project: Project, argv: forms.Argv) -> str:
     """What decides the output, as one hash (FR-276)."""
     data = [
         project.id.hex,
         project.customize_rev,
-        _image(project),
+        _image(db, project),
         sorted((p.rel, p.content_hash) for p in argv.placed),
         argv.argv,
     ]
@@ -229,7 +229,7 @@ def start(
     """
     project = _member_project(db, caller, project_id)
     argv = _prepare(db, project, body.params)
-    key = cache_key(project, argv)
+    key = cache_key(db, project, argv)
     reusable = db.scalars(
         select(CustomizerRun)
         .where(
@@ -250,7 +250,7 @@ def start(
         cache_key=key,
         params=argv.params,
         argv=argv.argv,
-        runtime=_image(project),
+        runtime=_image(db, project),
         status=JobStatus.QUEUED,
     )
     db.add(run)
@@ -375,7 +375,7 @@ def execute(db: Session, run_id: uuid.UUID) -> None:
             root,
             Command(
                 run_id=str(run.id),
-                runtime=introspect.runtime_of(project),
+                runtime=introspect.runtime_of(db, project),
                 workdir=workdir,
                 script=introspect.script_of(project) or "",
                 args=run.argv,

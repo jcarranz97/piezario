@@ -26,4 +26,7 @@ COPY backend/app/customizer/describe.py /opt/piezario/describe.py
 # anything that wants a cache or a home gets /tmp.
 # Unbuffered, so the page shows what a script prints while it runs.
 ENV HOME=/tmp MPLCONFIGDIR=/tmp XDG_CACHE_HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# The file store's owner, as a real account: FreeCAD crashes on start
+# when its uid has no passwd entry.
+RUN groupadd -g 10001 piezario && useradd -u 10001 -g 10001 -d /tmp -M -s /usr/sbin/nologin piezario
 USER 10001:10001

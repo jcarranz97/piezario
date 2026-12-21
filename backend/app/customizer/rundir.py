@@ -68,13 +68,57 @@ def _declared_inputs(project: Project) -> list[str]:
     return [str(v).strip() for v in raw if str(v).strip()]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
 
 
-def resolve_inputs(db: Session, project: Project) -> tuple[list[Placed], list[str]]:
-    """The declared inputs as files to place, and the ones that are missing.
+def sibling_scripts(db: Session, project: Project) -> list[Placed]:
+    """The Python files of the projects beside this one.
 
-    A path that leaves the catalog, or names no file any project holds,
-    is reported rather than guessed (FR-274).
+    Generators reach next door by path (``../mx-keycap``) for shared
+    modules, as they could when run in place on the desktop; giving a
+    run its siblings' scripts keeps those working without an ``inputs:``
+    line for each. Scripts only: models and outputs stay out.
     """
-    placed: list[Placed] = []
+    parent = posixpath.dirname(project.path)
+    siblings = {
+        p.id: p
+        for p in db.scalars(
+            select(Project).where(
+                Project.catalog_id == project.catalog_id,
+                Project.active,
+                Project.id != project.id,
+            )
+        )
+        if posixpath.dirname(p.path) == parent
+    }
+    if not siblings:
+        return []
+    files = db.scalars(
+        select(ProjectFile)
+        .where(
+            ProjectFile.project_id.in_(siblings),
+            ProjectFile.active,
+            ProjectFile.origin != FileOrigin.GENERATED,
+            ProjectFile.is_output.is_(False),
+            ProjectFile.rel_path.ilike("%.py"),
+        )
+        .order_by(ProjectFile.rel_path)
+    )
+    return [
+        Placed(
+            f"{MODELS}/{siblings[f.project_id].path}/{f.rel_path}",
+            f.storage_key,
+            f.content_hash,
+        )
+        for f in files
+    ]
+
+
+def resolve_inputs(db: Session, project: Project) -> tuple[list[Placed], list[str]]:
+    """Files a run needs from elsewhere, and declared ones that are missing.
+
+    The sibling projects' scripts, plus the declared ``customize.inputs``.
+    A declared path that leaves the catalog, or names no file any project
+    holds, is reported rather than guessed (FR-274).
+    """
+    placed: list[Placed] = sibling_scripts(db, project)
     missing: list[str] = []
     for raw in _declared_inputs(project):
         target = posixpath.normpath(posixpath.join(project.path, raw))
