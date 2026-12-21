@@ -18,6 +18,7 @@ const es: Dictionary = {
     you: "tú",
   },
   nav: {
+    myCatalogs: "Mis catálogos",
     catalogs: "Catálogos",
     account: "Cuenta",
     users: "Usuarios",
@@ -41,14 +42,16 @@ const es: Dictionary = {
     noAccount: "¿Sin cuenta? Pide a un administrador que te cree una.",
   },
   catalogs: {
-    heading: "Catálogos",
+    heading: "Mis catálogos",
     subheading: "Los catálogos de los que eres miembro.",
     new: "Nuevo catálogo",
     emptyTitle: "Aún no hay catálogos",
     emptyBody:
       "Crea uno para empezar, o pide a quien administra un catálogo que te agregue.",
     projects: "proyectos",
+    projectOne: "proyecto",
     members: "miembros",
+    memberOne: "miembro",
     roles: { owner: "Propietario", editor: "Editor" },
     sources: { github: "GitHub", hosted: "Subidos" },
     form: {

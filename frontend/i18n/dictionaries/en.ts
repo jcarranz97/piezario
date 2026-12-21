@@ -16,6 +16,7 @@ const en = {
     you: "you",
   },
   nav: {
+    myCatalogs: "Your catalogs",
     catalogs: "Catalogs",
     account: "Account",
     users: "Users",
@@ -39,14 +40,16 @@ const en = {
     noAccount: "No account? Ask an administrator to create one.",
   },
   catalogs: {
-    heading: "Catalogs",
+    heading: "Your catalogs",
     subheading: "The catalogs you belong to.",
     new: "New catalog",
     emptyTitle: "No catalogs yet",
     emptyBody:
       "Create one to start, or ask a catalog owner to add you to theirs.",
     projects: "projects",
+    projectOne: "project",
     members: "members",
+    memberOne: "member",
     roles: { owner: "Owner", editor: "Editor" },
     sources: { github: "GitHub", hosted: "Uploads" },
     form: {

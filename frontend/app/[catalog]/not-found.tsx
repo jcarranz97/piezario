@@ -7,7 +7,7 @@ export default async function CatalogNotFound() {
   return (
     <div className="py-16 text-center">
       <p className="text-lg font-medium">404</p>
-      <Link href="/" className="text-sm text-muted underline">
+      <Link href="/catalogs" className="text-sm text-muted underline">
         {dict.nav.catalogs}
       </Link>
     </div>
