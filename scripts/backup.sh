@@ -74,7 +74,7 @@ restore)
   helm get values "$release" -n "$namespace" -a -o yaml >"$values"
   manifest=$(helm template "$release" "$root/helm/piezario" -n "$namespace" -f "$values" \
     --set backup.restore.render=true --set-string backup.restore.dump="$dump" \
-    --show-only templates/backup.yaml --show-only templates/backup-restore.yaml)
+    --show-only templates/backup-script.yaml --show-only templates/backup-restore.yaml)
 
   declare -A replicas
   for d in backend worker mcp; do

@@ -180,9 +180,9 @@ files, and browse and download them.
 
 ### Backups
 
-- [ ] Scheduled PostgreSQL dump and file-store copy off the node, with a
-      tested restore (NFR-024). Here, not later: from this phase on the
-      uploaded files exist nowhere else. Next after the downloads PR.
+- [x] Scheduled PostgreSQL dump and file-store copy off the node, with a
+      tested restore (NFR-024): an rclone remote of any kind, encrypted
+      with `crypt`, run and restored by `scripts/backup.sh`
 
 ### Server-only projects
 
