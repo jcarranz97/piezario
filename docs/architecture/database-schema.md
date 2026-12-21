@@ -26,7 +26,6 @@ erDiagram
 
     projects ||--o{ project_files : "holds"
     projects ||--o{ slice_summaries : "priced from"
-    projects ||--o{ project_supply_lines : "consumes"
     projects ||--o{ project_path_history : "was at"
     projects ||--o{ project_components : "assembles"
     projects }o--o{ projects : "is a component of"
@@ -95,7 +94,6 @@ CREATE TYPE file_kind AS ENUM (
 CREATE TYPE file_origin AS ENUM ('upload', 'github', 'generated');
 CREATE TYPE failure_risk AS ENUM ('low', 'medium', 'high');              -- FR-070
 CREATE TYPE labor_basis AS ENUM ('part', 'plate');                       -- FR-071
-CREATE TYPE supply_line_kind AS ENUM ('supply', 'packaging');
 
 -- ======================================================================
 -- Operations
@@ -365,6 +363,11 @@ CREATE TABLE projects (
     discount_percent NUMERIC(9, 4),
     yield_units INTEGER NOT NULL DEFAULT 1,
     preferred_filament_key VARCHAR(120),
+    -- A price set on the web for a project whose README the repository
+    -- owns: {"markup_percent": "143.61"}. A key present overrides the
+    -- README's value, null included; a sync never writes it and drops a
+    -- key once the README agrees (FR-142).
+    web_pricing JSONB NOT NULL DEFAULT '{}'::jsonb,
 
     customize JSONB,                     -- the README's customize: block
     -- Introspected click parameters, refreshed on every sync (FR-272).
@@ -568,26 +571,16 @@ during resolution, before the memo lookup, with a per-line note
 
 ### Project Supply Lines
 
-```sql
-CREATE TABLE project_supply_lines (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID NOT NULL REFERENCES projects(id),
-    -- NOT a foreign key. Resolved against the catalog's supplies by key,
-    -- so a README naming a supply nobody has recorded yet imports as an
-    -- unresolved line instead of failing (FR-128).
-    supply_key VARCHAR(120) NOT NULL,
-    quantity NUMERIC(12, 4) NOT NULL,
-    line_kind supply_line_kind NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-
-    CONSTRAINT supply_line_quantity_positive CHECK (quantity > 0)
-);
-
-CREATE UNIQUE INDEX supply_line_unique_active
-    ON project_supply_lines(project_id, supply_key, line_kind) WHERE active;
-```
+There is no table. A project's `supplies:` and `packaging:` lines stay
+in `extra_frontmatter`, exactly as the README wrote them, and the cost
+card reads them when it prices (FR-128): `item` (or `name`/`id`) names
+the supply by key, normalized like the inventory's, and `qty` (or
+`count`) is the quantity, 1 when absent; repeated keys add up. A line
+naming a supply nobody has recorded yet prices as unresolved instead of
+failing anything. A second copy in its own table would only be one more
+thing a sync and the README editor had to keep in step; a catalog's few
+hundred projects are scanned in one query when a supply's page lists
+its users (FR-122).
 
 ### Cost Settings
 
@@ -867,10 +860,11 @@ against silently broken kits and orphaned uploads.
 
 ### 3. Supply lines reference a key, not a row
 
-`project_supply_lines.supply_key` is a string. Frontmatter names supplies
-by key, a sync imports it before anyone has necessarily recorded that
-supply, and the line must then price as unresolved rather than fail the
-import (FR-128). It resolves against `supplies(catalog_id, key)`.
+A project's supply line is a key inside its frontmatter, not a foreign
+key. Frontmatter names supplies by key, a sync imports it before anyone
+has necessarily recorded that supply, and the line must then price as
+unresolved rather than fail the import (FR-128). It resolves against
+`supplies(catalog_id, key)` when the card is computed.
 
 ### 4. Generated files are project files with a run
 

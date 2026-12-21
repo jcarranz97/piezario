@@ -417,3 +417,101 @@ export type InventoryReview = {
 };
 
 export type InventoryImported = { imported: boolean; differences: number; warnings: string[] };
+
+// ---------------------------------------------------------------- costing
+
+export type CostRows = {
+  components: string | null;
+  filament: string | null;
+  machine: string | null;
+  supplies: string | null;
+  packaging: string | null;
+  shipping: string | null;
+  labor: string | null;
+};
+
+export type CostFile = {
+  file_id: string;
+  rel_path: string;
+  grams: string | null;
+  seconds: string | null;
+  filament: string | null;
+  machine: string | null;
+  per_material: boolean;
+  materials: { type: string | null; grams: string; rate: string; cost: string }[];
+};
+
+export type CostGroup = {
+  name: string;
+  is_estimate: boolean;
+  file_count: number;
+  files: CostFile[];
+  rows: CostRows;
+  own_landed: string;
+  landed: string;
+  markup_percent: string | null;
+  profit: string | null;
+  components_profit: string;
+  discount_percent: string | null;
+  discount: string;
+  total: string;
+  tax_percent: string | null;
+  tax: string | null;
+  price: string;
+  effective_markup_percent: string | null;
+};
+
+export type CostLine = {
+  kind: "supply" | "packaging";
+  key: string;
+  name: string | null;
+  unit: string | null;
+  quantity: string;
+  unit_price: string | null;
+  line_total: string | null;
+};
+
+export type CostCard = {
+  currency: string;
+  filament_key: string | null;
+  filament_options: { key: string; name: string; material: string | null; price_per_kg: string | null }[];
+  groups: CostGroup[];
+  lines: CostLine[];
+  unresolved_supplies: string[];
+  rates: {
+    risk_level: string;
+    risk_factor: string;
+    machine: { depreciation: string; electricity: string; risk: string; per_hour: string } | null;
+    labor_per_hour: string;
+    labor_minutes: string | null;
+    labor_basis: string;
+    yield_units: number;
+    filament_per_kg: string | null;
+    filament_per_kg_by_type: Record<string, string>;
+  };
+  pricing: {
+    markup: "web" | "readme" | "catalog" | "none";
+    discount: "web" | "readme" | "none";
+    readme_markup_percent: string | null;
+    readme_discount_percent: string | null;
+    editable_readme: boolean;
+  };
+  notes: string[];
+};
+
+export type SupplyUse = {
+  project_id: string;
+  path: string;
+  title: string;
+  kind: "supply" | "packaging";
+  quantity: string;
+};
+
+export type PricingDifference = {
+  project_id: string;
+  path: string;
+  title: string;
+  field: "markup_percent" | "discount_percent";
+  readme_value: string | null;
+  web_value: string | null;
+};

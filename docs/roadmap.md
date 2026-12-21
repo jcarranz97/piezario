@@ -212,18 +212,26 @@ members.
       from the file* or *keep the web's value* (FR-291)
 - [x] Download a `catalog.yaml` carrying the web's values, comments and
       other keys preserved, to commit when there is time (FR-292)
-- [ ] A supply's page lists the projects that use it, from their
+- [x] A supply's page lists the projects that use it, from their
       supply and packaging lines (FR-122)
-- [ ] Per-file costing: per-material filament pricing, machine rate,
+- [x] Per-file costing: per-material filament pricing, machine rate,
       risk buffer, yield division (FR-132 – FR-135)
-- [ ] Output-group batching — Estimate vs named batches (FR-136)
+- [x] Output-group batching — Estimate vs named batches (FR-136)
+- [x] Project supply and packaging lines priced from the inventory;
+      lines it cannot price listed by name (FR-128)
 - [ ] Kits: component resolution by ID, include-sets, cycle/depth/count
       caps, per-line explanatory notes (FR-095 – FR-102)
-- [ ] Landed → profit → discount → tax, in that order (FR-137 –
+- [x] Landed → profit → discount → tax, in that order (FR-137 –
       FR-140)
-- [ ] Back-solved price: markup for a part; discount below the parts and
-      kit markup above them, with confirmation (FR-142)
-- [ ] Expandable per-row breakdowns; blended kit markup (FR-143, FR-146)
+- [x] Per-project markup, discount and shipping overrides (FR-141)
+- [x] Back-solved price for a part, saved to the README the server owns
+      or kept on the web for a repository project and listed on the Sync
+      tab until the README agrees (FR-142)
+- [ ] Back-solved price for a kit: discount below the parts and kit
+      markup above them, with confirmation (FR-142)
+- [x] Expandable per-row breakdowns; missing inputs hide their rows
+      (FR-143, FR-144)
+- [ ] Blended kit markup (FR-146)
 
 ## Phase 4: Customizer 📅
 

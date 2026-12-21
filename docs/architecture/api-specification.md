@@ -535,6 +535,10 @@ All of it belongs to the catalog and is shared by its members.
 | `POST` | `/inventory-diffs/{id}/keep-web` | Keep the web's value; it stays listed until the two agree. |
 | `POST` | `/catalogs/{id}/inventory/import` | A hosted catalog's `catalog.yaml` as the raw body: imported while unseeded, compared after (FR-126). |
 | `GET` | `/catalogs/{id}/inventory/catalog.yaml` | The repository's file with the three sections replaced by the web's values, every other key and comment kept (FR-292). |
+| `GET` | `/catalogs/{id}/supplies/{key}/uses` | The projects whose `supplies:` or `packaging:` name the supply, with the quantity (FR-122). |
+| `GET` | `/projects/{id}/cost` | The cost card (FR-132 – FR-144). |
+| `PUT` | `/projects/{id}/pricing` | Set a markup, a discount or a target price (FR-141, FR-142). |
+| `GET` | `/catalogs/{id}/pricing-differences` | Projects priced on the web differently from their README. |
 
 Every value is a member's to change; there is no owner-only setting
 here. Money travels as decimal strings (`"27.99"`), never floats.
@@ -580,57 +584,113 @@ the two agree. `compared` is false when no file has been read yet.
 
 Compute the cost card. **Member.**
 
-**Query:** `filament_key` (override the project's preferred filament)
+**Query:** `filament_key` — price at this filament instead of the
+project's preferred one; a key that names no filament (the UI sends
+`-`) prices each material by the rate table.
 
 **Response:** `200 OK`
 
 ```json
 {
   "currency": "$",
+  "filament_key": "pla-basic",
+  "filament_options": [
+    { "key": "pla-basic", "name": "PLA Basic", "material": "PLA", "price_per_kg": "12.99" }
+  ],
   "groups": [
     {
       "name": "Estimate",
+      "is_estimate": true,
       "file_count": 1,
-      "yield_units": 52,
+      "files": [
+        {
+          "file_id": "f1-…",
+          "rel_path": "out/plate.3mf",
+          "grams": "5.1",
+          "seconds": "312",
+          "filament": "0.0142",
+          "machine": "0.0091",
+          "per_material": true,
+          "materials": [{ "type": "PLA", "grams": "5.1", "rate": "12.99", "cost": "0.0142" }]
+        }
+      ],
       "rows": {
         "components": null,
-        "filament": 0.0142,
-        "machine": 0.0091,
-        "supplies": 0.1421,
-        "packaging": 0.04,
-        "shipping": 0,
-        "labor": 0.0321
+        "filament": "0.0142",
+        "machine": "0.0091",
+        "supplies": "0.1421",
+        "packaging": "0.04",
+        "shipping": null,
+        "labor": "0.0321"
       },
-      "landed": 0.2375,
-      "markup_percent": 70,
-      "profit": 0.1663,
+      "own_landed": "0.2375",
+      "landed": "0.2375",
+      "markup_percent": "70",
+      "profit": "0.1663",
+      "components_profit": "0",
       "discount_percent": null,
-      "discount": 0,
-      "total": 0.4038,
-      "tax_percent": 8,
-      "tax": 0.0323,
-      "price": 0.4361,
-      "effective_markup_percent": 70,
-      "unresolved_supplies": ["kit-de-placa-de-retroiluminacion-led"]
+      "discount": "0",
+      "total": "0.4038",
+      "tax_percent": "8",
+      "tax": "0.0323",
+      "price": "0.4361",
+      "effective_markup_percent": "70"
     }
   ],
+  "lines": [
+    { "kind": "supply", "key": "jump-ring", "name": "Jump ring", "unit": "piece",
+      "quantity": "1", "unit_price": "0.1421", "line_total": "0.1421" }
+  ],
+  "unresolved_supplies": ["kit-de-placa-de-retroiluminacion-led"],
+  "rates": { "risk_level": "medium", "risk_factor": "1.3", "machine": { "…": "…" },
+             "labor_per_hour": "20", "labor_minutes": "5", "labor_basis": "plate",
+             "yield_units": 52, "…": "…" },
+  "pricing": { "markup": "web", "discount": "none",
+               "readme_markup_percent": "60", "readme_discount_percent": null,
+               "editable_readme": false },
   "notes": []
 }
 ```
 
-A row is `null` when its input is missing, and the UI hides it rather
-than showing a zero (FR-144). `unresolved_supplies` lists identifiers
-the project references that the catalog has no supply for (FR-119,
-FR-128). `204 No Content` when there is nothing to price at all.
+Every figure is per unit and unrounded; the UI rounds. A row is `null`
+when its input is missing, and the UI hides it rather than showing a
+zero (FR-144). Only sliced `.3mf` files inside an output folder count
+(FR-089): files directly in it are the Estimate, each subfolder its own
+batch (FR-136). `unresolved_supplies` lists the lines with no price —
+no such supply in the inventory, or no counted purchase (FR-119,
+FR-128). `notes` may hold `NO_SLICED_OUTPUT` and `BELOW_COST`.
+`204 No Content` when there is nothing to price at all.
 
 #### PUT /projects/{id}/pricing
 
-`{ "markup_percent" }`, `{ "discount_percent" }` or
-`{ "target_price" }`. **Member.** A target back-solves and saves
-(FR-142). For a kit priced above its components the first call returns
-`409 PRICE_ABOVE_PARTS_NEEDS_CONFIRM` with the new price, the extra
-profit and the resulting markup in `details`; repeating it with
-`"confirm": true` writes it and clears the kit discount.
+`{ "markup_percent" }`, `{ "discount_percent" }`, `{ "target_price",
+"group"? }` or `{ "reset": true }`, each with an optional
+`filament_key` as on the card. **Member.** Answers with the repriced
+card (or `204`).
+
+A target back-solves at the shown filament and the named group (the
+Estimate by default) and saves (FR-142): for a part the markup, keeping
+its discount; a part that costs nothing on its own answers
+`409 NOTHING_TO_PRICE`. For a kit priced above its components the first
+call returns `409 PRICE_ABOVE_PARTS_NEEDS_CONFIRM` with the new price,
+the extra profit and the resulting markup in `details`; repeating it
+with `"confirm": true` writes it and clears the kit discount. A kit that
+adds no cost of its own answers `409 KIT_ADDS_NOTHING`.
+
+**Where it is saved.** A project whose README the server owns (hosted
+catalogs, server-only projects) gets it written into the README's
+frontmatter. A repository project's README is read-only on the web, so
+the value goes to `projects.web_pricing` instead and overrides the
+README's — a sync never overwrites it, and drops it once the README
+says the same. `reset` clears it. Those projects are listed by
+`GET /catalogs/{id}/pricing-differences` and on the Sync tab:
+
+```json
+[
+  { "project_id": "p1-…", "path": "keychains/ysisi", "title": "Ysisi nametag",
+    "field": "markup_percent", "readme_value": "60", "web_value": "143.61" }
+]
+```
 
 ### 9. Customizer
 

@@ -1,0 +1,483 @@
+"use client";
+
+import { Button, Card, Chip, ListBox, Select } from "@heroui/react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { type ReactNode, useRef, useState, useTransition } from "react";
+import { LuChevronDown, LuChevronRight } from "react-icons/lu";
+
+import { type PricingBody, setPricingAction } from "@/actions/costing.action";
+import { money, quantity } from "@/components/inventory/format";
+import { FormAlert } from "@/components/ui/form-alert";
+import { useI18n } from "@/i18n/provider";
+import type { CostCard as Card_, CostGroup, CostLine } from "@/lib/types";
+
+const BY_TABLE = "__table__";
+
+/** Run a pricing action, keep its error, and hand the repriced card on. */
+function usePricing(onCard: (card: Card_ | null) => void) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const run = (body: PricingBody, projectId: string) =>
+    start(async () => {
+      setError(null);
+      const state = await setPricingAction(projectId, body);
+      if (!state.ok) setError(state.error);
+      else if (state.card !== undefined) onCard(state.card);
+    });
+  return { pending, error, run };
+}
+
+function pct(value: string | null): string {
+  if (value === null) return "—";
+  const n = Number(value);
+  return `${Number.isFinite(n) ? Number(n.toFixed(2)) : value}%`;
+}
+
+function minutes(seconds: string | null): string {
+  if (seconds === null) return "—";
+  const m = Number(seconds) / 60;
+  return m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${Number(m.toFixed(1))} min`;
+}
+
+/** One line of the card; with children it expands to its breakdown (FR-143). */
+function Row({
+  label,
+  value,
+  strong = false,
+  muted = false,
+  children,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  strong?: boolean;
+  muted?: boolean;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const head = (
+    <>
+      <span className="flex items-center gap-1">
+        {children ? (
+          open ? (
+            <LuChevronDown className="size-3.5" aria-hidden />
+          ) : (
+            <LuChevronRight className="size-3.5" aria-hidden />
+          )
+        ) : (
+          <span className="w-3.5" aria-hidden />
+        )}
+        {label}
+      </span>
+      <span className="ml-auto tabular-nums">{value}</span>
+    </>
+  );
+  const cls = `flex w-full items-center gap-2 py-0.5 text-left ${strong ? "font-semibold" : ""} ${muted ? "text-muted" : ""}`;
+  return (
+    <div>
+      {children ? (
+        <button
+          type="button"
+          className={`${cls} hover:text-accent`}
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+        >
+          {head}
+        </button>
+      ) : (
+        <div className={cls}>{head}</div>
+      )}
+      {children && open && (
+        <div className="mb-1 ml-5 border-l border-separator pl-3 text-xs text-muted">{children}</div>
+      )}
+    </div>
+  );
+}
+
+function Detail({ left, right }: { left: ReactNode; right: ReactNode }) {
+  return (
+    <div className="flex items-baseline gap-2 py-0.5">
+      <span className="min-w-0 break-all">{left}</span>
+      <span className="ml-auto shrink-0 tabular-nums">{right}</span>
+    </div>
+  );
+}
+
+function Lines({ lines, currency }: { lines: CostLine[]; currency: string }) {
+  const { dict } = useI18n();
+  return (
+    <>
+      {lines.map((ln) => (
+        <Detail
+          key={`${ln.kind}-${ln.key}`}
+          left={
+            <>
+              {quantity(ln.quantity)} × {ln.name ?? ln.key}
+              {ln.unit_price !== null ? ` @ ${money(currency, ln.unit_price)}` : ""}
+              {ln.name === null && <span className="text-warning"> · {dict.costing.notInInventory}</span>}
+              {ln.name !== null && ln.unit_price === null && (
+                <span className="text-warning"> · {dict.costing.noPrice}</span>
+              )}
+            </>
+          }
+          right={money(currency, ln.line_total)}
+        />
+      ))}
+    </>
+  );
+}
+
+/** The Price line: click to type a target price; the markup is back-solved (FR-142). */
+function PriceRow({
+  group,
+  currency,
+  projectId,
+  filamentKey,
+  onCard,
+}: {
+  group: CostGroup;
+  currency: string;
+  projectId: string;
+  filamentKey: string;
+  onCard: (card: Card_ | null) => void;
+}) {
+  const { dict } = useI18n();
+  const t = dict.costing;
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const { pending, error, run } = usePricing(onCard);
+  const adjustable = Number(group.own_landed) > 0;
+
+  // Enter commits, and the input's blur as it unmounts must not commit
+  // again: both run in the same render, so state cannot tell them apart.
+  const open = useRef(false);
+  const commit = () => {
+    if (!open.current) return;
+    open.current = false;
+    setEditing(false);
+    const target = value.trim().replace(",", ".");
+    if (!target || !(Number(target) > 0)) return;
+    run({ target_price: target, group: group.name, filament_key: filamentKey }, projectId);
+  };
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 py-0.5 text-base font-semibold">
+        <span className="w-3.5" aria-hidden />
+        {t.price}
+        <span className="ml-auto">
+          {editing ? (
+            <span className="flex items-center gap-1">
+              <span className="text-muted">{currency}</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                aria-label={t.targetPrice}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commit();
+                  if (e.key === "Escape") {
+                    open.current = false;
+                    setEditing(false);
+                  }
+                }}
+                className="w-24 rounded border border-separator bg-transparent px-1 text-right tabular-nums"
+              />
+            </span>
+          ) : adjustable ? (
+            <button
+              type="button"
+              disabled={pending}
+              title={t.targetHelp}
+              className="tabular-nums underline decoration-dotted underline-offset-4 hover:text-accent"
+              onClick={() => {
+                setValue(Number(group.price).toFixed(2));
+                open.current = true;
+                setEditing(true);
+              }}
+            >
+              {money(currency, group.price)}
+            </button>
+          ) : (
+            <span className="tabular-nums">{money(currency, group.price)}</span>
+          )}
+        </span>
+      </div>
+      <FormAlert error={error} />
+    </div>
+  );
+}
+
+function GroupRows({
+  card,
+  group,
+  projectId,
+  onCard,
+}: {
+  card: Card_;
+  group: CostGroup;
+  projectId: string;
+  onCard: (card: Card_ | null) => void;
+}) {
+  const { dict } = useI18n();
+  const t = dict.costing;
+  const c = card.currency;
+  const r = group.rows;
+  const rates = card.rates;
+  const units = rates.yield_units;
+  const perUnit = units > 1 ? ` ${t.perUnit.replace("{n}", String(units))}` : "";
+  const supplies = card.lines.filter((l) => l.kind === "supply");
+  const packaging = card.lines.filter((l) => l.kind === "packaging");
+
+  return (
+    <div className="flex flex-col text-sm">
+      {r.components !== null && <Row label={t.rows.components} value={money(c, r.components)} />}
+      {r.filament !== null && (
+        <Row label={t.rows.filament} value={money(c, r.filament)}>
+          <p className="pb-1">
+            {t.riskNote
+              .replace("{level}", (t.risk as Record<string, string>)[rates.risk_level] ?? rates.risk_level)
+              .replace("{factor}", rates.risk_factor)}
+            {perUnit}
+          </p>
+          {group.files.map((f) => (
+            <div key={f.file_id}>
+              <Detail
+                left={`${f.rel_path} · ${f.grams !== null ? `${Number(Number(f.grams).toFixed(2))} g` : "—"}`}
+                right={money(c, f.filament)}
+              />
+              {f.materials.length > 1 &&
+                f.materials.map((m, i) => (
+                  <Detail
+                    key={i}
+                    left={
+                      <span className="pl-3">{`${m.type ?? "?"} · ${Number(Number(m.grams).toFixed(2))} g @ ${money(c, m.rate)}/kg`}</span>
+                    }
+                    right={money(c, m.cost)}
+                  />
+                ))}
+            </div>
+          ))}
+        </Row>
+      )}
+      {r.machine !== null && (
+        <Row label={t.rows.machine} value={money(c, r.machine)}>
+          {rates.machine && (
+            <p className="pb-1">
+              {t.machineNote
+                .replace("{depreciation}", money(c, rates.machine.depreciation))
+                .replace("{electricity}", money(c, rates.machine.electricity))
+                .replace("{factor}", rates.machine.risk)
+                .replace("{rate}", money(c, rates.machine.per_hour))}
+              {perUnit}
+            </p>
+          )}
+          {group.files.map((f) => (
+            <Detail key={f.file_id} left={`${f.rel_path} · ${minutes(f.seconds)}`} right={money(c, f.machine)} />
+          ))}
+        </Row>
+      )}
+      {r.supplies !== null && (
+        <Row label={t.rows.supplies} value={money(c, r.supplies)}>
+          <Lines lines={supplies} currency={c} />
+        </Row>
+      )}
+      {r.packaging !== null && (
+        <Row label={t.rows.packaging} value={money(c, r.packaging)}>
+          <Lines lines={packaging} currency={c} />
+        </Row>
+      )}
+      {r.shipping !== null && <Row label={t.rows.shipping} value={money(c, r.shipping)} />}
+      {r.labor !== null && (
+        <Row label={t.rows.labor} value={money(c, r.labor)}>
+          <p>
+            {t.laborNote
+              .replace("{minutes}", quantity(rates.labor_minutes))
+              .replace("{rate}", money(c, rates.labor_per_hour))}
+            {rates.labor_basis === "plate" && units > 1 ? ` ${t.laborPlate.replace("{n}", String(units))}` : ""}
+          </p>
+        </Row>
+      )}
+      <div className="my-1 border-t border-separator" />
+      <Row label={t.landed} value={money(c, group.landed)} strong />
+      {group.profit !== null && (
+        <Row
+          label={
+            <>
+              {t.profit}
+              {group.markup_percent !== null && <span className="text-muted"> ({pct(group.markup_percent)})</span>}
+            </>
+          }
+          value={money(c, group.profit)}
+        />
+      )}
+      {Number(group.discount) !== 0 && (
+        <Row
+          label={
+            <>
+              {t.discount} <span className="text-muted">({pct(group.discount_percent)})</span>
+            </>
+          }
+          value={`−${money(c, group.discount)}`}
+          muted
+        />
+      )}
+      {group.tax !== null && (
+        <Row
+          label={
+            <>
+              {t.tax} <span className="text-muted">({pct(group.tax_percent)})</span>
+            </>
+          }
+          value={money(c, group.tax)}
+          muted
+        />
+      )}
+      <div className="my-1 border-t border-separator" />
+      <PriceRow
+        key={group.name}
+        group={group}
+        currency={c}
+        projectId={projectId}
+        filamentKey={card.filament_key ?? "-"}
+        onCard={onCard}
+      />
+      {group.effective_markup_percent !== null &&
+        group.markup_percent !== null &&
+        Math.abs(Number(group.effective_markup_percent) - Number(group.markup_percent)) > 0.005 && (
+          <p className="pl-5 text-xs text-muted">{t.effective.replace("{pct}", pct(group.effective_markup_percent))}</p>
+        )}
+    </div>
+  );
+}
+
+/** Where the markup came from, and the way back to the README's. */
+function PricingNote({
+  card,
+  projectId,
+  onCard,
+}: {
+  card: Card_;
+  projectId: string;
+  onCard: (card: Card_ | null) => void;
+}) {
+  const { dict } = useI18n();
+  const t = dict.costing;
+  const { pending, error, run } = usePricing(onCard);
+  const p = card.pricing;
+  if (p.markup !== "web" && p.discount !== "web") {
+    return <p className="text-xs text-muted">{t.source[p.markup]}</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-separator p-2 text-xs">
+      <p>
+        {t.webPricing
+          .replace("{markup}", pct(p.readme_markup_percent))
+          .replace("{discount}", pct(p.readme_discount_percent))}
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="self-start"
+        isDisabled={pending}
+        onPress={() => run({ reset: true, filament_key: card.filament_key ?? "-" }, projectId)}
+      >
+        {t.useReadme}
+      </Button>
+      <FormAlert error={error} />
+    </div>
+  );
+}
+
+/** The project's cost card (FR-132 to FR-144). */
+export function CostCard({ card: fromPage, projectId }: { card: Card_; projectId: string }) {
+  // The page's card, until a price set here answers with a newer one.
+  const [card, setCard] = useState<Card_ | null>(fromPage);
+  const [seen, setSeen] = useState(fromPage);
+  if (fromPage !== seen) {
+    setSeen(fromPage);
+    setCard(fromPage);
+  }
+  const { dict } = useI18n();
+  const t = dict.costing;
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [, start] = useTransition();
+  const [groupName, setGroupName] = useState(fromPage.groups[0]?.name ?? "");
+
+  const pickFilament = (key: string) => {
+    const next = new URLSearchParams(params.toString());
+    // "-" names no filament, so the card prices by the rate table.
+    next.set("filament", key === BY_TABLE ? "-" : key);
+    start(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
+  };
+
+  if (!card) return null; // repriced to nothing (FR-144)
+  const group = card.groups.find((g) => g.name === groupName) ?? card.groups[0];
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>{t.title}</Card.Title>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        {card.filament_options.length > 0 && (
+          <Select
+            aria-label={t.filament}
+            selectedKey={card.filament_key ?? BY_TABLE}
+            onSelectionChange={(key) => pickFilament(String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {card.filament_options.map((f) => (
+                  <ListBox.Item key={f.key} id={f.key} textValue={f.name}>
+                    {f.name}
+                    {f.price_per_kg !== null && (
+                      <span className="text-muted"> · {money(card.currency, f.price_per_kg)}/kg</span>
+                    )}
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                ))}
+                <ListBox.Item id={BY_TABLE} textValue={t.byTable}>
+                  {t.byTable}
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        )}
+        {card.groups.length > 1 && (
+          <div className="flex flex-wrap gap-1">
+            {card.groups.map((g) => (
+              <Button
+                key={g.name}
+                size="sm"
+                variant={g.name === group.name ? "primary" : "ghost"}
+                onPress={() => setGroupName(g.name)}
+              >
+                {g.is_estimate ? t.estimate : g.name}
+              </Button>
+            ))}
+          </div>
+        )}
+        {group && <GroupRows card={card} group={group} projectId={projectId} onCard={setCard} />}
+        {card.notes.includes("NO_SLICED_OUTPUT") && <p className="text-xs text-muted">{t.noSliced}</p>}
+        {card.notes.includes("BELOW_COST") && (
+          <Chip size="sm" color="danger" variant="soft">
+            {t.belowCost}
+          </Chip>
+        )}
+        {card.unresolved_supplies.length > 0 && (
+          <p className="text-xs text-warning">{t.unresolved.replace("{keys}", card.unresolved_supplies.join(", "))}</p>
+        )}
+        <PricingNote card={card} projectId={projectId} onCard={setCard} />
+      </Card.Content>
+    </Card>
+  );
+}

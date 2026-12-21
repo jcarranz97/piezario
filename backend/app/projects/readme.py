@@ -115,3 +115,23 @@ def join_readme(fields: dict[str, Any], other_yaml: str, body: str) -> str:
     return (
         f"---\n{_dump(data)}\n---\n\n{body}\n" if body else f"---\n{_dump(data)}\n---\n"
     )
+
+
+def set_frontmatter(text: str, changes: dict[str, Any]) -> str:
+    """Set or remove (``None``) frontmatter keys, keeping the rest and the body.
+
+    How a price set on the web reaches a README the server owns.
+    """
+    yaml_text, body = frontmatter.split(text)
+    data = _load(yaml_text)
+    for key, value in changes.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+    body = body.strip()
+    if not data:
+        return f"{body}\n" if body else ""
+    return (
+        f"---\n{_dump(data)}\n---\n\n{body}\n" if body else f"---\n{_dump(data)}\n---\n"
+    )

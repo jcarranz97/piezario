@@ -307,8 +307,10 @@ $8." So the price field is editable: type a target and the markup is
 back-solved and saved (FR-142).
 
 ```text
-markup_percent = (target_pre_tax − landed) / landed × 100
+markup_percent = (target_pre_tax / (1 − discount) − landed) / landed × 100
 ```
+
+A part's own discount, if it has one, stays: the markup absorbs it.
 
 For a kit, the target is measured against the sum of its components,
 whose own margins are not the kit's to rewrite:
@@ -328,6 +330,15 @@ whose own margins are not the kit's to rewrite:
 Values are rounded to two decimals, which is why real catalog
 frontmatter contains lines like `markup_percent: 143.61` — the artefact
 of someone typing a round price.
+
+**Where the value goes.** A README the server owns (a hosted catalog,
+a server-only project) gets the new `markup_percent` or
+`discount_percent` written into its frontmatter. A repository project's
+README is read-only on the web, so the value is kept on the project
+(`web_pricing`) and overrides the README's until the README says the
+same; a sync never overwrites it. The Sync tab lists those projects
+beside the inventory's differences, each with a way back to the
+README's values.
 
 ---
 
