@@ -827,6 +827,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#fonts-and-icons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fonts and icons
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#server-only-projects" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1438,6 +1449,15 @@ catalog (NFR-017).</p>
 <li><strong>adopted</strong> — the folder of a server-only project arrived (see below).</li>
 </ul>
 <p>The sync review lists all six for the last sync (FR-223).</p>
+<h3 id="fonts-and-icons">Fonts and icons</h3>
+<p>A sync also imports the repository's <code>fonts_dir</code> and <code>icons_dir</code> trees,
+with the same exclusions as projects (FR-297). Members can add fonts and
+icons on the server too, in either kind of catalog (FR-296); those are
+listed beside the repository's, marked as added on the server, and a
+sync never removes them. When a commit brings the same file at the same
+path, the repository takes it over quietly; a different file at that
+path leaves the server's copy in place and the sync warns
+<code>ASSET_UPLOAD_SHADOWS_REPOSITORY_FILE</code>.</p>
 <h3 id="server-only-projects">Server-only projects</h3>
 <p>Sometimes a project starts as nothing but a <code>.3mf</code> or a <code>.zip</code> from
 somewhere else, and nobody wants to open the repository just to give it
@@ -1591,6 +1611,11 @@ stored once (FR-084).</p>
 <td>Rename a project without breaking kits</td>
 <td>Rename the folder in git</td>
 <td>The sync detects the move (FR-220)</td>
+</tr>
+<tr>
+<td>Add a font or icon without a commit</td>
+<td>Catalog → <strong>Fonts</strong> / <strong>Icons</strong></td>
+<td><strong>Add fonts</strong> / <strong>Add icons</strong>, or <strong>Search online</strong> and <strong>Save</strong></td>
 </tr>
 </tbody>
 </table>

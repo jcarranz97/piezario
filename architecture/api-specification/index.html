@@ -2184,6 +2184,10 @@ input has no file (FR-274).</p>
 <p>A finished run lists its files with <code>download_url</code>s. A <code>failed</code> run
 carries <code>error</code> and <code>log_tail</code>.</p>
 <h3 id="10-fonts-icons">10. Fonts &amp; Icons</h3>
+<p>A catalog's <code>fonts/</code> and <code>icons/</code> trees come from two places: a sync
+imports the repository's (FR-297), and members add files directly on the
+server in either kind of catalog (FR-296). Every file carries <code>origin</code>:
+<code>github</code> or <code>upload</code>. Only uploads can be removed here.</p>
 <table>
 <thead>
 <tr>
@@ -2196,25 +2200,51 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/catalogs/{id}/fonts</code></td>
-<td>Specimen list with family, style, format (FR-103). <strong>Member.</strong></td>
+<td>Every font with <code>family</code>, <code>style</code>, <code>format</code>, <code>css_id</code>, <code>categories</code> (single-font folders flattened, FR-105) and its folder's <code>license</code>. <strong>Member.</strong></td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/catalogs/{id}/icons</code></td>
-<td>Icon list with per-folder group metadata (FR-107). <strong>Member.</strong></td>
-</tr>
-<tr>
-<td><code>GET</code></td>
-<td><code>/icons/search</code></td>
-<td>Proxy an external public-domain library (FR-109).</td>
+<td>Every icon, and every folder with its README's <code>description</code>, <code>tags</code>, <code>source</code>, <code>license</code> (FR-108). <strong>Member.</strong></td>
 </tr>
 <tr>
 <td><code>POST</code></td>
-<td><code>/catalogs/{id}/icons</code></td>
-<td>Save a searched icon into a folder (FR-110). <strong>Member.</strong></td>
+<td><code>/catalogs/{id}/assets/{fonts\|icons}?path=social/x.svg</code></td>
+<td>Add one file; the body is its bytes. <code>replace=true</code> replaces a file added on the server. Returns <code>{ asset, outcome }</code>, <code>outcome</code> being <code>created</code>, <code>replaced</code> or <code>unchanged</code>. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/assets/{id}</code></td>
+<td>Remove a file added on the server. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/assets/{id}/content</code></td>
+<td>The bytes, inline, for <code>@font-face</code> and <code>&lt;img&gt;</code> (FR-106). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/icons/search?term=&amp;start=</code></td>
+<td>One page of svgapi.com's public-domain library (FR-109). The API key (<code>SVGAPI_KEY</code>) stays on the server.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/catalogs/{id}/icons/import</code></td>
+<td><code>{ "url": "https://cdn.svgapi.com/…", "folder": "social" }</code>: download from that CDN only and save under a new name, never overwriting (FR-110). <strong>Member.</strong></td>
 </tr>
 </tbody>
 </table>
+<p>The fonts tree keeps <code>.ttf</code>, <code>.otf</code>, <code>.woff</code>, <code>.woff2</code> and <code>LICENSE</code>
+files; the icons tree keeps <code>.svg</code>, a folder's <code>README.md</code> and
+<code>LICENSE</code> files. A font must start with a font's magic number and an SVG
+must contain <code>&lt;svg</code> (FR-298). Content is served with
+<code>Content-Security-Policy: default-src 'none'</code>, so a script inside an
+SVG cannot run even when the file is opened directly.</p>
+<p><strong>Errors:</strong> <code>409 ASSET_EXISTS</code> (different content at that path; resend
+with <code>replace=true</code>), <code>409 ASSET_FROM_REPOSITORY</code> (the repository owns
+it), <code>415 ASSET_TYPE_NOT_ALLOWED</code>, <code>422 ASSET_CONTENT_INVALID</code>,
+<code>422 INVALID_UPLOAD_PATH</code>, <code>413 FILE_TOO_LARGE</code> (20 MB for a font, 2 MB
+for anything else), <code>502 ICON_SOURCE_FAILED</code>.</p>
 <h3 id="11-system">11. System</h3>
 <table>
 <thead>
@@ -2412,6 +2442,36 @@ carries <code>error</code> and <code>log_tail</code>.</p>
 <td><code>PROJECT_IS_READ_ONLY</code></td>
 <td>409</td>
 <td>Its text comes from the repository (FR-043)</td>
+</tr>
+<tr>
+<td><code>ASSET_NOT_FOUND</code></td>
+<td>404</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ASSET_EXISTS</code></td>
+<td>409</td>
+<td>A different font or icon is at that path</td>
+</tr>
+<tr>
+<td><code>ASSET_FROM_REPOSITORY</code></td>
+<td>409</td>
+<td>The repository owns that font or icon</td>
+</tr>
+<tr>
+<td><code>ASSET_TYPE_NOT_ALLOWED</code></td>
+<td>415</td>
+<td>Not a file the fonts or icons tree keeps</td>
+</tr>
+<tr>
+<td><code>ASSET_CONTENT_INVALID</code></td>
+<td>422</td>
+<td>The bytes are not what the name says (FR-298)</td>
+</tr>
+<tr>
+<td><code>ICON_SOURCE_FAILED</code></td>
+<td>502</td>
+<td>The online icon library could not be used</td>
 </tr>
 <tr>
 <td><code>INVALID_PROJECT_PATH</code></td>

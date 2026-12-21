@@ -1300,8 +1300,12 @@ injects the token and follows the redirect:</p>
 </code></pre></div>
 <p>A relative URL is also what makes <code>&lt;a download&gt;</code> work at all — browsers
 ignore the attribute cross-origin.</p>
-<p>Inline assets (covers, gallery images, fonts for the specimen browser)
-go through a <code>next.config.ts</code> rewrite instead, so <code>&lt;img&gt;</code> and
+<p>Fonts and icons are relayed by <code>/api/assets/[id]</code>, which adds the
+session's token; the URL carries <code>?v=&lt;hash&gt;</code>, so the browser caches each
+file for good and a changed file is a new URL. The specimen browser's
+<code>@font-face</code> rules are written per request from the font list.</p>
+<p>Other inline assets (covers, gallery images) go through a
+<code>next.config.ts</code> rewrite instead, so <code>&lt;img&gt;</code> and
 <code>@font-face</code> see same-origin URLs:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">async</span><span class="w"> </span><span class="nx">rewrites</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="p">[</span>

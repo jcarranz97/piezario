@@ -2054,17 +2054,26 @@ project identity had to stop being a path.</p>
 <li><strong>FR-109</strong>: The icons browser must be able to search a third-party
   public-domain SVG library and save a chosen icon into a folder of the
   catalog.</li>
-<li>
-<p><strong>FR-110</strong>: An icon imported from an external library must be fetched
+<li><strong>FR-110</strong>: An icon imported from an external library must be fetched
   only from that library's own CDN over HTTPS, must be verified to
-  contain SVG markup, must land inside the target catalog's icons root,
+  contain SVG markup, must land inside the target catalog's icons tree,
   and must be given a unique filename rather than overwriting an
-  existing icon.</p>
-</li>
-<li>
-<p><strong>FR-112</strong>: Fonts and icons must be readable only by the catalog's
-  members.</p>
-</li>
+  existing icon.</li>
+<li><strong>FR-112</strong>: Fonts and icons must be readable only by the catalog's
+  members.</li>
+<li><strong>FR-296</strong>: In any catalog, GitHub-backed or hosted, a member must be
+  able to add fonts and icons directly on the server: upload font files,
+  SVGs, a folder's <code>README.md</code> or a <code>LICENSE</code> into a folder of the fonts
+  or icons tree, and delete what was added that way. Files added on the
+  server are listed together with the repository's, marked as such.</li>
+<li><strong>FR-297</strong>: A sync must import the repository's fonts and icons trees
+  with the same exclusions as projects. It must never remove a file
+  added on the server. When the repository brings a file at the path of
+  one added on the server, identical content makes it the repository's;
+  different content keeps the server's copy and the sync reports it.</li>
+<li><strong>FR-298</strong>: Uploaded fonts must be verified to be font files and
+  uploaded icons to contain SVG markup, and icons must be served so that
+  any script inside them cannot run.</li>
 </ul>
 <h3 id="39-inventory-filaments-supplies">3.9 Inventory: Filaments &amp; Supplies</h3>
 <p>Inventory belongs to the <strong>catalog</strong>, not to a user. The spools on the
