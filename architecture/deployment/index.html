@@ -892,6 +892,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#backups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Backups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Backups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choosing-a-remote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing a remote
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#operating" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Operating
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#restoring-somewhere-new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restoring somewhere new
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#local-development" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1247,7 +1297,7 @@ database password lives only in the Secret.</p>
 </tr>
 <tr>
 <td><code>secret-key</code></td>
-<td>Backend: JWT signing</td>
+<td>Backend: JWT signing; download links sign under a key derived from it</td>
 <td>Phase 0</td>
 </tr>
 <tr>
@@ -1256,18 +1306,13 @@ database password lives only in the Secret.</p>
 <td>Phase 0</td>
 </tr>
 <tr>
-<td><code>signed-url-secret</code></td>
-<td>Backend: download link signatures</td>
-<td>Phase 2</td>
-</tr>
-<tr>
 <td><code>source-token-key</code></td>
 <td>Backend, worker: GitHub token encryption</td>
 <td>Phase 2</td>
 </tr>
 <tr>
 <td><code>backup-remote</code></td>
-<td>Backup CronJob: rclone destination</td>
+<td>Backup CronJob: an <code>rclone.conf</code> naming the destination</td>
 <td>Phase 2</td>
 </tr>
 </tbody>
@@ -1292,6 +1337,67 @@ password back with:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>kubectl<span class="w"> </span>-n<span class="w"> </span>piezario-dev<span class="w"> </span>get<span class="w"> </span>secret<span class="w"> </span>piezario-secrets<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-o<span class="w"> </span><span class="nv">jsonpath</span><span class="o">=</span><span class="s1">'{.data.admin-password}'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>base64<span class="w"> </span>-d
 </code></pre></div>
+<h2 id="backups">Backups</h2>
+<p>Every night a CronJob dumps PostgreSQL and copies the dump and the file
+store to an rclone remote off the cluster (NFR-024). The dump goes first
+and the files second: blobs are written before the rows that point at
+them, so every file a dump references is already on disk when the copy
+runs. The store is content-addressed and a blob never changes, so the
+copy only ever adds — a damaged store cannot overwrite a good copy, and
+after the first run a night costs seconds.</p>
+<p>On the remote:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>&lt;remote&gt;/
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>├── db/piezario-20261221T033000Z.dump   # one per night, kept keepDays
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>├── files/catalogs/…/blobs/…            # the store, added to, never pruned
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>└── last-success                        # the stamp of the last good run
+</code></pre></div>
+<h3 id="choosing-a-remote">Choosing a remote</h3>
+<p>Anything rclone speaks works — Google Drive, Backblaze B2, S3, a NAS
+over SFTP. Off the house beats off the node: the point is surviving the
+loss of the machines, not one disk. Whatever the provider, <strong>wrap it in
+rclone's <code>crypt</code></strong> so the provider stores ciphertext; the dump holds
+password hashes and the encrypted repository tokens.</p>
+<p>Build the config on any machine with rclone:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>rclone<span class="w"> </span>config<span class="w">            </span><span class="c1"># 1. the provider, e.g. "gdrive"</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>rclone<span class="w"> </span>config<span class="w">            </span><span class="c1"># 2. a crypt remote "piezario-crypt" over gdrive:piezario-backups</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>rclone<span class="w"> </span>config<span class="w"> </span>file<span class="w">       </span><span class="c1"># where the result was written</span>
+</code></pre></div>
+<p>Store the crypt password and salt in a password manager. <strong>Without them
+the backups cannot be read</strong>, and they are not in the cluster anywhere
+except this Secret.</p>
+<p>Then hand the config to the cluster and turn backups on:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>kubectl<span class="w"> </span>-n<span class="w"> </span>piezario-dev<span class="w"> </span>patch<span class="w"> </span>secret<span class="w"> </span>piezario-secrets<span class="w"> </span>--type<span class="w"> </span>merge<span class="w"> </span>-p<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="s2">"{\"data\":{\"backup-remote\":\"</span><span class="k">$(</span>base64<span class="w"> </span>-w0<span class="w"> </span>&lt;<span class="w"> </span>~/.config/rclone/rclone.conf<span class="k">)</span><span class="s2">\"}}"</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># values-&lt;env&gt;.local.yaml</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nt">backup</span><span class="p">:</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nt">remote</span><span class="p">:</span><span class="w"> </span><span class="s">"piezario-crypt:dev"</span><span class="w">   </span><span class="c1"># one folder per environment</span>
+</code></pre></div>
+<p>A remote that uses OAuth (Google Drive, Dropbox) refreshes its token
+while running; the job works on a copy of the config for that reason,
+so the token in the Secret ages. If a run fails with an auth error,
+re-run <code>rclone config reconnect</code> and patch the Secret again.</p>
+<h3 id="operating">Operating</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>scripts/backup.sh<span class="w"> </span>dev<span class="w"> </span>now<span class="w">        </span><span class="c1"># run one now and follow its logs</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>scripts/backup.sh<span class="w"> </span>dev<span class="w"> </span>status<span class="w">     </span><span class="c1"># the schedule and the last runs</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>scripts/backup.sh<span class="w"> </span>dev<span class="w"> </span>list<span class="w">       </span><span class="c1"># the dumps, and the last success</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>scripts/backup.sh<span class="w"> </span>dev<span class="w"> </span>restore<span class="w">    </span><span class="c1"># restore the latest; or name a dump</span>
+</code></pre></div>
+<p>A <strong>restore</strong> asks for the namespace as confirmation, stops the API, the
+worker and the MCP server, renders a restore Job from the release's own
+values, replaces the database with the dump in one transaction, copies
+back any file the store is missing, and starts everything again. Files
+are never deleted by a restore.</p>
+<h3 id="restoring-somewhere-new">Restoring somewhere new</h3>
+<p>The backup holds the data, not the Secret. To rebuild on another
+cluster: create the Secret with the <strong>same</strong> <code>source-token-key</code> (or
+re-paste every repository token) and the same <code>backup-remote</code>, deploy
+with <code>backup.enabled</code> off, then run <code>scripts/backup.sh &lt;env&gt; restore</code>.
+A different <code>secret-key</code> only signs everyone out.</p>
+<p>Tested: a full round trip into an empty database and an empty volume
+gave identical rows and every file at its hash, and a restore of the
+development cluster from its own backup came back identical.</p>
 <h2 id="local-development">Local development</h2>
 <p><code>docker compose up</code> runs the same pieces: <code>postgres</code>, a one-shot
 <code>migrate</code>, <code>backend</code>, <code>frontend</code> and <code>mcp-server</code>, with <code>docs</code> behind a
@@ -1323,20 +1429,24 @@ all of it is already in place.</p>
 <li>
 <p><strong>Local values.</strong> <code>helm/piezario/values-&lt;env&gt;.local.yaml</code>,
    gitignored, for whatever names this particular cluster:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">image</span><span class="p">:</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">registry</span><span class="p">:</span><span class="w"> </span><span class="s">"registry.example.lan:30002"</span><span class="w">   </span><span class="c1"># if not the chart default</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">files</span><span class="p">:</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span><span class="nt">persistence</span><span class="p">:</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">    </span><span class="nt">size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">25Gi</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">    </span><span class="nt">local</span><span class="p">:</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="nt">node</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;node name from `kubectl get nodes`&gt;</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">      </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/srv/piezario/files</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">image</span><span class="p">:</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">registry</span><span class="p">:</span><span class="w"> </span><span class="s">"registry.example.lan:30002"</span><span class="w">   </span><span class="c1"># if not the chart default</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nt">files</span><span class="p">:</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span><span class="nt">persistence</span><span class="p">:</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="nt">size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">25Gi</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">    </span><span class="nt">local</span><span class="p">:</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">      </span><span class="nt">node</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;node name from `kubectl get nodes`&gt;</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">      </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/srv/piezario/files</span>
 </code></pre></div>
 <p>Pass the same registry to the script with <code>PIEZARIO_REGISTRY</code>.
 7. <strong>Deploy.</strong> <code>scripts/deploy.sh dev</code>, then read the admin password
    back (under <a href="#secrets">Secrets</a>) and sign in. A first sync of a
    GitHub catalog checks the rest: the worker, the file store, and
-   egress to GitHub.</p>
+   egress to GitHub.
+8. <strong>Backups.</strong> An encrypted rclone remote in the Secret's
+   <code>backup-remote</code>, <code>backup.enabled</code> and <code>backup.remote</code> in the local
+   values, then <code>scripts/backup.sh &lt;env&gt; now</code> once to see it work
+   (under <a href="#backups">Backups</a>).</p>
 </li>
 </ol>
 <h2 id="releasing">Releasing</h2>

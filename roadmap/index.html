@@ -1217,9 +1217,9 @@ files, and browse and download them.</p>
 </ul>
 <h3 id="backups">Backups</h3>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Scheduled PostgreSQL dump and file-store copy off the node, with a
-      tested restore (NFR-024). Here, not later: from this phase on the
-      uploaded files exist nowhere else. Next after the downloads PR.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Scheduled PostgreSQL dump and file-store copy off the node, with a
+      tested restore (NFR-024): an rclone remote of any kind, encrypted
+      with <code>crypt</code>, run and restored by <code>scripts/backup.sh</code></li>
 </ul>
 <h3 id="server-only-projects">Server-only projects</h3>
 <ul class="task-list">
