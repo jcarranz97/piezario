@@ -1,0 +1,22 @@
+{{- /*
+Rendered only by `scripts/backup.sh <env> restore`, never by an
+install: it overwrites the database and adds files to the store.
+*/ -}}
+{{- if .Values.backup.restore.render }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "piezario.fullname" . }}-restore
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "piezario.selector" (dict "root" . "component" "restore") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "piezario.backupPod" (dict "root" . "phases" (list "download" "restore") "filesReadOnly" false) | nindent 6 }}
+{{- end }}

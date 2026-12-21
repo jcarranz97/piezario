@@ -199,11 +199,10 @@ database password lives only in the Secret.
 | Key | Used by | Since |
 |---|---|---|
 | `postgres-password` | Postgres, backend, migrations | Phase 0 |
-| `secret-key` | Backend: JWT signing | Phase 0 |
+| `secret-key` | Backend: JWT signing; download links sign under a key derived from it | Phase 0 |
 | `admin-password` | Backend: first-start admin | Phase 0 |
-| `signed-url-secret` | Backend: download link signatures | Phase 2 |
 | `source-token-key` | Backend, worker: GitHub token encryption | Phase 2 |
-| `backup-remote` | Backup CronJob: rclone destination | Phase 2 |
+| `backup-remote` | Backup CronJob: an `rclone.conf` naming the destination | Phase 2 |
 
 ```bash
 kubectl create namespace piezario-dev
@@ -233,6 +232,91 @@ password back with:
 kubectl -n piezario-dev get secret piezario-secrets \
   -o jsonpath='{.data.admin-password}' | base64 -d
 ```
+
+## Backups
+
+Every night a CronJob dumps PostgreSQL and copies the dump and the file
+store to an rclone remote off the cluster (NFR-024). The dump goes first
+and the files second: blobs are written before the rows that point at
+them, so every file a dump references is already on disk when the copy
+runs. The store is content-addressed and a blob never changes, so the
+copy only ever adds — a damaged store cannot overwrite a good copy, and
+after the first run a night costs seconds.
+
+On the remote:
+
+```text
+<remote>/
+├── db/piezario-20261221T033000Z.dump   # one per night, kept keepDays
+├── files/catalogs/…/blobs/…            # the store, added to, never pruned
+└── last-success                        # the stamp of the last good run
+```
+
+### Choosing a remote
+
+Anything rclone speaks works — Google Drive, Backblaze B2, S3, a NAS
+over SFTP. Off the house beats off the node: the point is surviving the
+loss of the machines, not one disk. Whatever the provider, **wrap it in
+rclone's `crypt`** so the provider stores ciphertext; the dump holds
+password hashes and the encrypted repository tokens.
+
+Build the config on any machine with rclone:
+
+```bash
+rclone config            # 1. the provider, e.g. "gdrive"
+rclone config            # 2. a crypt remote "piezario-crypt" over gdrive:piezario-backups
+rclone config file       # where the result was written
+```
+
+Store the crypt password and salt in a password manager. **Without them
+the backups cannot be read**, and they are not in the cluster anywhere
+except this Secret.
+
+Then hand the config to the cluster and turn backups on:
+
+```bash
+kubectl -n piezario-dev patch secret piezario-secrets --type merge -p \
+  "{\"data\":{\"backup-remote\":\"$(base64 -w0 < ~/.config/rclone/rclone.conf)\"}}"
+```
+
+```yaml
+# values-<env>.local.yaml
+backup:
+  enabled: true
+  remote: "piezario-crypt:dev"   # one folder per environment
+```
+
+A remote that uses OAuth (Google Drive, Dropbox) refreshes its token
+while running; the job works on a copy of the config for that reason,
+so the token in the Secret ages. If a run fails with an auth error,
+re-run `rclone config reconnect` and patch the Secret again.
+
+### Operating
+
+```bash
+scripts/backup.sh dev now        # run one now and follow its logs
+scripts/backup.sh dev status     # the schedule and the last runs
+scripts/backup.sh dev list       # the dumps, and the last success
+scripts/backup.sh dev restore    # restore the latest; or name a dump
+```
+
+A **restore** asks for the namespace as confirmation, stops the API, the
+worker and the MCP server, renders a restore Job from the release's own
+values, replaces the database with the dump in one transaction, copies
+back any file the store is missing, and starts everything again. Files
+are never deleted by a restore.
+
+### Restoring somewhere new
+
+The backup holds the data, not the Secret. To rebuild on another
+cluster: create the Secret with the **same** `source-token-key` (or
+re-paste every repository token) and the same `backup-remote`, deploy
+with `backup.enabled` off, then run `scripts/backup.sh <env> restore`.
+A different `secret-key` only signs everyone out.
+
+Tested: a full round trip into an empty database and an empty volume
+gave identical rows and every file at its hash, and a restore of the
+development cluster from its own backup came back identical.
 
 ## Local development
 
@@ -284,6 +368,10 @@ all of it is already in place.
    back (under [Secrets](#secrets)) and sign in. A first sync of a
    GitHub catalog checks the rest: the worker, the file store, and
    egress to GitHub.
+8. **Backups.** An encrypted rclone remote in the Secret's
+   `backup-remote`, `backup.enabled` and `backup.remote` in the local
+   values, then `scripts/backup.sh <env> now` once to see it work
+   (under [Backups](#backups)).
 
 ## Releasing
 
