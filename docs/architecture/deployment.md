@@ -86,6 +86,11 @@ flowchart TB
 | `mcp.piezario.dev.lan` | MCP server | An MCP client on a laptop; the bot uses the in-cluster Service |
 
 Names resolve through the network's local DNS, one record per host.
+Download links are built from the `api.` host: the chart passes
+`http://<ingress.hosts.backend>/api/v1` to the backend as
+`PUBLIC_API_URL`. With TLS on, or the API behind another address, set
+`backend.publicUrl` instead. With no backend host at all, links stay
+relative and the frontend relays the bytes.
 TLS is optional on the LAN; while it is off, `frontend.cookieSecure`
 stays `false` so the session cookie is set without `Secure`, or no
 browser would send it back. `frontend.displayTimeZone` sets the zone

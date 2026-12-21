@@ -462,6 +462,7 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
     if f.origin is not FileOrigin.UPLOAD:
         raise FileNotDeletableError
     f.active = False
+    project.content_updated_at = utcnow()
     if project.cover_file_id == f.id:
         project.cover_file_id = None
     db.flush()

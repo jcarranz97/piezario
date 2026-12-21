@@ -161,6 +161,13 @@ const es: Dictionary = {
     fromRepository: "Del repositorio",
     uploaded: "Subido",
     warnings: "Avisos de la importación",
+    downloadAll: "Descargar todo",
+    slice: {
+      notSliced: "Guardado sin laminar",
+      unreadable: "No se pudo leer",
+      plates: "{n} placas",
+      supports: "soportes",
+    },
     remove: "Quitar",
     removeConfirm: "¿Quitar {name} de este proyecto?",
     upload: {
@@ -344,6 +351,7 @@ const es: Dictionary = {
     codes: {
       INVALID_CREDENTIALS: "Usuario o contraseña incorrectos.",
       FILE_TOO_LARGE: "El archivo supera el límite de subida.",
+      ARCHIVE_TOO_LARGE: "El proyecto es demasiado grande para un solo archivo. Descarga sus archivos uno por uno.",
       EXTENSION_NOT_ALLOWED: "Piezario no acepta ese tipo de archivo.",
       CATALOG_IS_READ_ONLY: "Ese archivo va en el repositorio: los README y scripts vienen de GitHub.",
       INVALID_UPLOAD_PATH: "Ese nombre de archivo o carpeta no es válido.",

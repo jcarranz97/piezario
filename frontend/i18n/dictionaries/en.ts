@@ -158,6 +158,13 @@ const en = {
     fromRepository: "From the repository",
     uploaded: "Uploaded",
     warnings: "Import warnings",
+    downloadAll: "Download all",
+    slice: {
+      notSliced: "Saved before slicing",
+      unreadable: "Could not be read",
+      plates: "{n} plates",
+      supports: "supports",
+    },
     remove: "Remove",
     removeConfirm: "Remove {name} from this project?",
     upload: {
@@ -340,6 +347,7 @@ const en = {
     codes: {
       INVALID_CREDENTIALS: "Wrong username or password.",
       FILE_TOO_LARGE: "The file is larger than the upload limit.",
+      ARCHIVE_TOO_LARGE: "The project is too large to download as one archive. Download its files one by one.",
       EXTENSION_NOT_ALLOWED: "Piezario does not accept that file type.",
       CATALOG_IS_READ_ONLY: "That file belongs in the repository: READMEs and scripts come from GitHub.",
       INVALID_UPLOAD_PATH: "That file or folder name is not valid.",

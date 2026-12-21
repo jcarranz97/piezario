@@ -37,3 +37,42 @@ export async function forward(
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
   });
 }
+
+/**
+ * Where the browser should go for a signed link. Absolute when the API
+ * has a public address (the bytes then skip this server); otherwise the
+ * relative link is relayed by /api/signed/….
+ */
+export function browserUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  if (url.startsWith("/files/signed/")) return `/api/signed/files/${url.slice(14)}`;
+  if (url.startsWith("/projects/archive/")) return `/api/signed/archive/${url.slice(18)}`;
+  throw new Error(`Unexpected download link ${url}`);
+}
+
+/** Response headers worth handing on from a streamed backend reply. */
+export const STREAM_HEADERS = [
+  "content-type",
+  "content-length",
+  "content-disposition",
+  "content-security-policy",
+  "x-content-type-options",
+  "cache-control",
+  "etag",
+  "referrer-policy",
+];
+
+/** Relay a backend stream to the browser with its own headers. */
+export function relay(upstream: Response): Response {
+  if (!upstream.ok || !upstream.body) {
+    return new Response(upstream.status === 410 ? "This link has expired." : "Not found", {
+      status: upstream.status === 410 ? 410 : upstream.status === 404 ? 404 : 502,
+    });
+  }
+  const headers = new Headers();
+  for (const name of STREAM_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new Response(upstream.body, { status: 200, headers });
+}

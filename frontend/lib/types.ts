@@ -187,6 +187,33 @@ export type ProjectFile = {
   is_output: boolean;
   size_bytes: number;
   origin: "upload" | "github" | "generated";
+  /** What a `.3mf`'s slicer recorded; null until the worker reads it. */
+  slice: SliceSummary | null;
+};
+
+export type SliceSummary = {
+  sliced: boolean;
+  plates: number;
+  grams: string | null;
+  seconds: number | null;
+  printer: string | null;
+  nozzle: string | null;
+  supports: boolean | null;
+  filaments: {
+    slot: number;
+    type: string | null;
+    color: string | null;
+    grams: number | null;
+    metres: number | null;
+  }[];
+  error: string | null;
+};
+
+export type DownloadLink = {
+  url: string;
+  expires_at: string;
+  filename: string;
+  size_bytes: number;
 };
 
 export type ProjectDetail = ProjectCard & {

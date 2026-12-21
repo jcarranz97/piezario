@@ -60,6 +60,17 @@ class Settings(BaseSettings):
     # An upload nobody finished is dropped after this long.
     UPLOAD_ABANDONED_AFTER_SECONDS: int = 24 * 3600
 
+    # Downloads (FR-168, FR-169). A link is signed, bound to one file or
+    # one project archive, and expires.
+    DOWNLOAD_LINK_TTL_SECONDS: int = 300
+    # Where a browser reaches this API, e.g. http://api.piezario.lan/api/v1.
+    # Set, a download link points straight here and the bytes skip the
+    # frontend; empty, links are relative and the frontend relays them.
+    PUBLIC_API_URL: str = ""
+    # FR-175: a project archive is refused, not truncated, past these.
+    MAX_ARCHIVE_DOWNLOAD_BYTES: int = 4 * 1024**3
+    MAX_ARCHIVE_DOWNLOAD_FILES: int = 2000
+
     DEFAULT_ADMIN_USERNAME: str = "admin"
     DEFAULT_ADMIN_EMAIL: str = "admin@piezario.local"
     DEFAULT_ADMIN_PASSWORD: str = INSECURE_ADMIN_PASSWORD

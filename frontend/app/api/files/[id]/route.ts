@@ -1,53 +1,44 @@
-import { getSessionToken } from "@/lib/session";
 import { apiBaseUrl } from "@/lib/api";
+import { browserUrl, isUuid, relay } from "@/lib/api-proxy";
+import { getSessionToken } from "@/lib/session";
+import type { DownloadLink } from "@/lib/types";
 
 /**
- * Streams a project file from the backend with the session's token, so
- * the browser never needs the API's address or the JWT (FR-085). The
- * backend's headers — type, disposition, the sandboxing CSP — pass
- * through unchanged.
+ * A project file. Shown inline (images, text), it streams through here
+ * with the session's token (FR-085). Downloaded, it redirects to a
+ * short-lived signed link instead, so a large file is not relayed by
+ * this server when the API has a public address (FR-168).
  */
-const PASS_THROUGH = [
-  "content-type",
-  "content-length",
-  "content-disposition",
-  "content-security-policy",
-  "x-content-type-options",
-  "cache-control",
-  "etag",
-];
-
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) {
-    return new Response("Not found", { status: 404 });
-  }
+  if (!isUuid(id)) return new Response("Not found", { status: 404 });
   const token = await getSessionToken();
   if (!token) return new Response("Not found", { status: 404 });
+  const auth = { Authorization: `Bearer ${token}` };
 
-  const download = new URL(request.url).searchParams.has("download");
-  const upstream = await fetch(
-    `${apiBaseUrl()}/files/${id}/content${download ? "?download=true" : ""}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(request.headers.get("if-none-match")
-          ? { "If-None-Match": request.headers.get("if-none-match")! }
-          : {}),
-      },
+  if (new URL(request.url).searchParams.has("download")) {
+    const res = await fetch(`${apiBaseUrl()}/files/${id}/link`, {
+      method: "POST",
+      headers: auth,
       cache: "no-store",
-    },
-  );
-  if (!upstream.ok || !upstream.body) {
-    return new Response("Not found", { status: upstream.status === 404 ? 404 : 502 });
+    });
+    if (!res.ok) return new Response("Not found", { status: res.status === 404 ? 404 : 502 });
+    const link = (await res.json()) as DownloadLink;
+    // A relative Location: behind a proxy, request.url carries the
+    // server's own bind address, not the one the browser used.
+    return new Response(null, {
+      status: 302,
+      headers: { Location: browserUrl(link.url), "Cache-Control": "no-store" },
+    });
   }
-  const headers = new Headers();
-  for (const name of PASS_THROUGH) {
-    const value = upstream.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  return new Response(upstream.body, { status: 200, headers });
+
+  const inm = request.headers.get("if-none-match");
+  const upstream = await fetch(`${apiBaseUrl()}/files/${id}/content`, {
+    headers: { ...auth, ...(inm ? { "If-None-Match": inm } : {}) },
+    cache: "no-store",
+  });
+  return relay(upstream);
 }

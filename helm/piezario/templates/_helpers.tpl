@@ -84,3 +84,14 @@ allowPrivilegeEscalation: false
 capabilities:
   drop: ["ALL"]
 {{- end }}
+
+{{/*
+The API's browser-facing address, for download links (FR-168).
+*/}}
+{{- define "piezario.publicApiUrl" -}}
+{{- if .Values.backend.publicUrl -}}
+{{- .Values.backend.publicUrl -}}
+{{- else if and .Values.ingress.enabled .Values.ingress.hosts.backend -}}
+{{- printf "http://%s/api/v1" .Values.ingress.hosts.backend -}}
+{{- end -}}
+{{- end }}

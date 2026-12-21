@@ -29,6 +29,11 @@ backend:
   debug: false
   adminUsername: admin
   adminEmail: admin@piezario.local
+  # Where a browser reaches the API, ending in /api/v1. Download links
+  # point here so the bytes skip the frontend. Empty: derived from
+  # ingress.hosts.backend over http; no backend host: links stay
+  # relative and the frontend relays them.
+  publicUrl: ""
   resources:
     requests: { cpu: 100m, memory: 192Mi }
     limits: { cpu: "1", memory: 512Mi }

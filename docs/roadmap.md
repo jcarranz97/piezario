@@ -128,7 +128,7 @@ files, and browse and download them.
 - [x] Unknown-key preservation (FR-074)
 - [x] Derivation rules: title, description, cover, categories, kinds,
       capabilities (FR-063 – FR-066, FR-076, FR-081)
-- [ ] `.3mf` slice-summary extraction as a background job (FR-087,
+- [x] `.3mf` slice-summary extraction as a background job (FR-087,
       NFR-003)
 - [x] Content-hash dedupe on stored files (FR-084)
 - [x] **Shared invariant fixture corpus** — pathological trees plus the
@@ -167,7 +167,7 @@ files, and browse and download them.
 
 ### Downloads and pages
 
-- [ ] Signed, short-lived download URLs; project archive (FR-167 –
+- [x] Signed, short-lived download URLs; project archive (FR-167 –
       FR-171, FR-175)
 - [x] Catalog grid: cover, categories, capability filter, tag filter,
       search (FR-030, FR-031, FR-078)

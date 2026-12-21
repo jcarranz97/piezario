@@ -20,7 +20,10 @@ from app.projects.schemas import (
     ProjectFacets,
     ProjectLookup,
     ProjectPage,
+    SliceFilament,
+    SliceOut,
 )
+from app.slices.models import SliceSummary
 
 PRINTABLE = (FileKind.PRINT, FileKind.MESH)
 
@@ -157,6 +160,14 @@ def _files(db: Session, project_id: uuid.UUID) -> list[FileOut]:
     order = {k: i for i, k in enumerate(KIND_ORDER)}
     # FR-083: by kind, output files trailing, then by path.
     rows = sorted(rows, key=lambda f: (f.is_output, order[f.kind], f.rel_path.lower()))
+    summaries = {
+        s.project_file_id: s
+        for s in db.scalars(
+            select(SliceSummary).where(
+                SliceSummary.project_file_id.in_([f.id for f in rows])
+            )
+        )
+    }
     return [
         FileOut(
             id=f.id,
@@ -166,9 +177,26 @@ def _files(db: Session, project_id: uuid.UUID) -> list[FileOut]:
             is_output=f.is_output,
             size_bytes=f.size_bytes,
             origin=f.origin,
+            slice=_slice(summaries.get(f.id)),
         )
         for f in rows
     ]
+
+
+def _slice(s: SliceSummary | None) -> SliceOut | None:
+    if s is None:
+        return None
+    return SliceOut(
+        sliced=s.sliced,
+        plates=s.plates,
+        grams=s.grams,
+        seconds=s.seconds,
+        printer=s.printer,
+        nozzle=s.nozzle,
+        supports=s.supports,
+        filaments=[SliceFilament.model_validate(x) for x in s.filaments],
+        error=s.error,
+    )
 
 
 def _detail(db: Session, p: Project) -> ProjectDetail:

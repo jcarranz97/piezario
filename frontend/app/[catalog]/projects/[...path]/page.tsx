@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { LuArrowLeft } from "react-icons/lu";
 
+import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
 import { UploadPanel } from "@/components/projects/upload-panel";
@@ -163,7 +164,15 @@ export default async function ProjectPage({
               <Card.Title>{t.files}</Card.Title>
             </Card.Header>
             <Card.Content>
-              <FileList files={project.files} dict={dict} />
+              <div className="flex flex-col gap-4">
+                {project.files.length > 1 && (
+                  <DownloadAllButton
+                    projectId={project.id}
+                    totalBytes={project.files.reduce((sum, f) => sum + f.size_bytes, 0)}
+                  />
+                )}
+                <FileList files={project.files} dict={dict} />
+              </div>
             </Card.Content>
           </Card>
           <Card>

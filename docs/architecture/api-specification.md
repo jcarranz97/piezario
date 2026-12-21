@@ -453,21 +453,43 @@ Serve one file straight from the store. **Member.** Images and text are
 inline unless `?download=true`; everything else is an attachment. Every
 response carries `Content-Security-Policy: sandbox` and `nosniff`, so a
 hostile SVG or HTML file renders inert. The frontend proxies it at
-`/api/files/{id}` with the session's token. This is the Phase 2 route;
-the signed-URL flow below replaces it for large downloads.
+`/api/files/{id}` with the session's token for what a page shows
+inline; a download goes through a signed link instead.
 
-#### GET /files/{id}/download
+#### Download links
 
-Download one file. **Member.**
-
-**Response:** `302 Found` with a `Location` pointing at a short-lived
-signed URL bound to that one key and filename (FR-168, FR-169).
+A download is authorized when its link is issued (FR-167) and the link
+carries that decision for five minutes (FR-169). Following a link needs
+no session, which is what lets a browser or the bot fetch the bytes
+straight from the API's own host instead of through the frontend
+(FR-168).
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`    | `/files/{id}/inline` | Inline-served images, fonts, text (FR-086). **Member.** |
-| `GET`    | `/files/signed/{token}` | Serves a local-disk file for a valid signature. No other auth. |
-| `GET`    | `/projects/{id}/archive` | Zip of the project's files (FR-171). **Member.** |
+| `POST` | `/files/{id}/link` | A signed link to one file. **Member.** |
+| `GET`  | `/files/signed/{token}` | Follow a file link. Always an attachment. No other auth. |
+| `POST` | `/projects/{id}/archive/link` | A signed link to every file of the project as one `.zip` (FR-171). **Member.** |
+| `GET`  | `/projects/archive/{token}` | Follow an archive link; the zip is built while it streams. No other auth. |
+
+```json
+{
+  "url": "http://api.piezario.dev.lan/api/v1/files/signed/eyJ0Ijoi….Qx3…",
+  "expires_at": "2026-12-21T06:15:00Z",
+  "filename": "plate.3mf",
+  "size_bytes": 4823311
+}
+```
+
+The URL is absolute when the backend knows its public address
+(`PUBLIC_API_URL`), and relative otherwise; the frontend then relays it
+under `/api/signed/…`. A file link is bound to the file **and its
+content hash**, an archive link to the project **and its last content
+change**, so a link issued before a file was replaced does not serve
+the new bytes. A link that has expired, was altered, or has gone stale
+answers `410 DOWNLOAD_LINK_INVALID`.
+
+An archive over the ceiling is refused when its link is asked for, not
+after the click: `413 ARCHIVE_TOO_LARGE` (FR-175).
 
 ### 8. Inventory & Cost
 
@@ -638,6 +660,8 @@ carries `error` and `log_tail`.
 | `UPLOAD_OFFSET_MISMATCH` | 409 | The chunk does not continue the upload; `details.received_bytes` |
 | `UPLOAD_NOT_RECEIVING` | 409 | The upload is complete, processing or cancelled |
 | `FILE_NOT_DELETABLE` | 409 | A repository file; remove it in git |
+| `DOWNLOAD_LINK_INVALID` | 410 | Expired, altered, or the file has changed since |
+| `ARCHIVE_TOO_LARGE` | 413 | Over the per-archive size or file-count ceiling |
 | `SUPPLY_NOT_FOUND` | 404 | |
 | `FILAMENT_NOT_FOUND` | 404 | |
 | `CUSTOMIZER_PARAM_INVALID` | 422 | (FR-273) |

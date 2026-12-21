@@ -51,6 +51,8 @@ spec:
             - containerPort: {{ .Values.backend.port }}
           env:
             {{- include "piezario.appEnv" . | nindent 12 }}
+            - name: PUBLIC_API_URL
+              value: {{ include "piezario.publicApiUrl" . | quote }}
             - name: DEFAULT_ADMIN_USERNAME
               value: {{ .Values.backend.adminUsername | quote }}
             - name: DEFAULT_ADMIN_EMAIL

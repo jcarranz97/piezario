@@ -53,8 +53,32 @@ class ProjectPage(BaseModel):
     facets: ProjectFacets
 
 
+class SliceFilament(BaseModel):
+    """One filament slot a sliced plate uses."""
+
+    slot: int
+    type: str | None
+    color: str | None
+    grams: float | None
+    metres: float | None
+
+
+class SliceOut(BaseModel):
+    """What a ``.3mf``'s slicer recorded (FR-087). ``sliced`` false: nothing."""
+
+    sliced: bool
+    plates: int
+    grams: Decimal | None
+    seconds: int | None
+    printer: str | None
+    nozzle: str | None
+    supports: bool | None
+    filaments: list[SliceFilament]
+    error: str | None
+
+
 class FileOut(BaseModel):
-    """One file of a project."""
+    """One file of a project. ``slice`` is null until a ``.3mf`` is read."""
 
     id: uuid.UUID
     rel_path: str
@@ -63,6 +87,7 @@ class FileOut(BaseModel):
     is_output: bool
     size_bytes: int
     origin: FileOrigin
+    slice: SliceOut | None = None
 
 
 class ProjectDetail(ProjectCard):
