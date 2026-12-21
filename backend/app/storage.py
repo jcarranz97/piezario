@@ -38,6 +38,13 @@ def _path(key: str) -> Path:
     return path
 
 
+def staging_path(name: str) -> Path:
+    """Where an upload's bytes collect before they are hashed and stored."""
+    path = _path(f"staging/{name}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def sha256_file(path: Path) -> str:
     """The hex sha256 of a file, read in chunks."""
     digest = hashlib.sha256()

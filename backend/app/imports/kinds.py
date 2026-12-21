@@ -43,6 +43,12 @@ _EXTENSIONS: dict[str, FileKind] = {
     **dict.fromkeys((".md", ".txt", ".pdf", ".csv"), FileKind.DOC),
 }
 
+
+def known_extensions() -> frozenset[str]:
+    """Every extension a kind is known for, lowercase with the dot."""
+    return frozenset(_EXTENSIONS)
+
+
 # FR-083: the order file listings are grouped in.
 KIND_ORDER = [
     FileKind.PRINT,

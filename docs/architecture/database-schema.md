@@ -640,7 +640,7 @@ there is no broker.
 ```sql
 CREATE TABLE jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    kind VARCHAR(60) NOT NULL,           -- 'sync_catalog_source', …
+    kind VARCHAR(60) NOT NULL,           -- 'sync_catalog_source', 'ingest_upload'
     payload JSONB NOT NULL,
     status run_status NOT NULL DEFAULT 'queued',
     attempts INTEGER NOT NULL DEFAULT 0,
@@ -652,6 +652,41 @@ CREATE TABLE jobs (
 );
 
 CREATE INDEX idx_jobs_queued ON jobs(run_after) WHERE status = 'queued';
+```
+
+### Uploads
+
+A transfer into a project, in progress or finished (FR-050, FR-054).
+The bytes collect in a staging file named by the row's id under the file
+store, so a dropped connection resumes from `received_bytes`; the
+`ingest_upload` job hashes them into the content-addressed store and
+adds `project_files` rows with `origin = 'upload'`. An upload nobody
+sends a byte to for a day is cancelled by the worker.
+
+```sql
+CREATE TYPE upload_status AS ENUM
+    ('receiving', 'processing', 'done', 'failed', 'cancelled');
+
+CREATE TABLE uploads (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    catalog_id UUID NOT NULL REFERENCES catalogs(id),
+    project_id UUID NOT NULL REFERENCES projects(id),
+    created_by_user_id UUID NOT NULL REFERENCES users(id),
+    filename VARCHAR(255) NOT NULL,
+    target_dir VARCHAR(500) NOT NULL,     -- inside the project; '' = root
+    size_bytes BIGINT NOT NULL,
+    received_bytes BIGINT NOT NULL,
+    status upload_status NOT NULL,
+    error_code VARCHAR(60),
+    error TEXT,
+    result JSONB NOT NULL,                -- {files, replaced, skipped}
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE INDEX idx_uploads_receiving ON uploads(project_id, created_by_user_id)
+    WHERE status = 'receiving';
 ```
 
 ### Customizer Runs

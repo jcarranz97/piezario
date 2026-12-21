@@ -44,6 +44,22 @@ class Settings(BaseSettings):
     # How often the worker looks for scheduled syncs that are due.
     SCHEDULER_TICK_SECONDS: int = 60
 
+    # Uploads (FR-054, FR-060). A file is sent in chunks so a dropped
+    # connection resumes rather than restarts.
+    MAX_UPLOAD_FILE_BYTES: int = 512 * 1024**2
+    MAX_UPLOAD_CHUNK_BYTES: int = 32 * 1024**2
+    # NFR-009: an archive is capped on the wire, unpacked, and in entries;
+    # an entry that expands more than this ratio is treated as a bomb.
+    MAX_ARCHIVE_BYTES: int = 1024**3
+    MAX_ARCHIVE_UNPACKED_BYTES: int = 2 * 1024**3
+    MAX_ARCHIVE_ENTRIES: int = 2000
+    MAX_ARCHIVE_RATIO: int = 100
+    # Extensions accepted on upload, beyond every kind the importer knows
+    # (app/imports/kinds.py). Empty means exactly those plus .zip.
+    UPLOAD_EXTRA_EXTENSIONS: list[str] = []
+    # An upload nobody finished is dropped after this long.
+    UPLOAD_ABANDONED_AFTER_SECONDS: int = 24 * 3600
+
     DEFAULT_ADMIN_USERNAME: str = "admin"
     DEFAULT_ADMIN_EMAIL: str = "admin@piezario.local"
     DEFAULT_ADMIN_PASSWORD: str = INSECURE_ADMIN_PASSWORD

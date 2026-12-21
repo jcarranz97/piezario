@@ -11,6 +11,7 @@ from app.dependencies import CallerInfo
 from app.jobs import service as jobs
 from app.models import utcnow
 from app.permissions import require_member, require_owner
+from app.projects.derived import refresh_from_files
 from app.projects.models import Project, ProjectFile, ProjectPathHistory
 from app.sources import crypto, git
 from app.sources.exceptions import (
@@ -326,6 +327,8 @@ def confirm_move(
         if column not in {"id", "catalog_id", "created_at", "updated_at", "active"}:
             setattr(old, column, getattr(new, column))
     db.add(ProjectPathHistory(project_id=old.id, catalog_id=catalog.id, path=previous))
+    db.flush()
+    refresh_from_files(db, old)
     change.kind = SyncChangeKind.MOVED
     change.project_id = old.id
     change.resolved_at = utcnow()

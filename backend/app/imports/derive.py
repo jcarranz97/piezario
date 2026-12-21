@@ -49,7 +49,12 @@ def description_from_body(body: str) -> str | None:
 
 def pick_cover(files: list[WalkedFile], declared: str | None) -> str | None:
     """Declared → ``cover.*``/``*preview*``/``*_render*`` → first image (FR-066)."""
-    images = [f.rel_path for f in files if classify(f.rel_path) is FileKind.IMAGE]
+    return pick_cover_path([f.rel_path for f in files], declared)
+
+
+def pick_cover_path(paths: list[str], declared: str | None) -> str | None:
+    """:func:`pick_cover` over bare relative paths."""
+    images = [p for p in paths if classify(p) is FileKind.IMAGE]
     if declared and declared in images:
         return declared
     preferred = next(

@@ -213,3 +213,21 @@ export type ProjectLookup = {
   project: ProjectDetail | null;
   redirect_to: string | null;
 };
+
+// --- Uploads -----------------------------------------------------------------
+
+export type UploadStatus = "receiving" | "processing" | "done" | "failed" | "cancelled";
+
+export type Upload = {
+  id: string;
+  project_id: string;
+  filename: string;
+  target_dir: string;
+  size_bytes: number;
+  received_bytes: number;
+  status: UploadStatus;
+  error_code: string | null;
+  error: string | null;
+  result: { files?: string[]; replaced?: string[]; skipped?: string[] };
+  chunk_bytes: number;
+};
