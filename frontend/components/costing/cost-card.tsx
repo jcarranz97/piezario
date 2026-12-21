@@ -93,13 +93,61 @@ function Row({
   );
 }
 
-function Detail({ left, right }: { left: ReactNode; right: ReactNode }) {
+/**
+ * One breakdown line, always on one line: the name truncates (its full
+ * text on hover), the measure and the amount never wrap.
+ */
+function Detail({
+  name,
+  title,
+  meta,
+  amount,
+  indent = false,
+}: {
+  name: ReactNode;
+  title?: string;
+  meta?: ReactNode;
+  amount: ReactNode;
+  indent?: boolean;
+}) {
   return (
-    <div className="flex items-baseline gap-2 py-0.5">
-      <span className="min-w-0 break-all">{left}</span>
-      <span className="ml-auto shrink-0 tabular-nums">{right}</span>
+    <div className="flex items-baseline gap-2 py-0.5 whitespace-nowrap">
+      <span className={`min-w-0 flex-1 truncate ${indent ? "pl-3" : ""}`} title={title}>
+        {name}
+      </span>
+      {meta !== undefined && <span className="shrink-0 tabular-nums">{meta}</span>}
+      <span className="w-16 shrink-0 text-right tabular-nums">{amount}</span>
     </div>
   );
+}
+
+/** How a rate is built, one short labelled line per part. */
+function Facts({ items, note }: { items: [string, ReactNode][]; note?: string }) {
+  return (
+    <div className="pb-1">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3">
+        {items.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt>{label}</dt>
+            <dd className="text-right whitespace-nowrap tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {note && <p className="pt-0.5 italic">{note}</p>}
+    </div>
+  );
+}
+
+/** "out/Pencil_PLA_5h45m.gcode.3mf" to "Pencil_PLA_5h45m". */
+function shortName(relPath: string): string {
+  return relPath
+    .split("/")
+    .pop()!
+    .replace(/(\.gcode)?\.3mf$/i, "");
+}
+
+function grams(value: string | null): string {
+  return value === null ? "—" : `${Number(Number(value).toFixed(1))} g`;
 }
 
 function Lines({ lines, currency }: { lines: CostLine[]; currency: string }) {
@@ -109,17 +157,18 @@ function Lines({ lines, currency }: { lines: CostLine[]; currency: string }) {
       {lines.map((ln) => (
         <Detail
           key={`${ln.kind}-${ln.key}`}
-          left={
+          title={ln.name ?? ln.key}
+          name={
             <>
               {quantity(ln.quantity)} × {ln.name ?? ln.key}
-              {ln.unit_price !== null ? ` @ ${money(currency, ln.unit_price)}` : ""}
               {ln.name === null && <span className="text-warning"> · {dict.costing.notInInventory}</span>}
               {ln.name !== null && ln.unit_price === null && (
                 <span className="text-warning"> · {dict.costing.noPrice}</span>
               )}
             </>
           }
-          right={money(currency, ln.line_total)}
+          meta={ln.unit_price !== null ? `@ ${money(currency, ln.unit_price)}` : undefined}
+          amount={money(currency, ln.line_total)}
         />
       ))}
     </>
@@ -236,26 +285,34 @@ function GroupRows({
       {r.components !== null && <Row label={t.rows.components} value={money(c, r.components)} />}
       {r.filament !== null && (
         <Row label={t.rows.filament} value={money(c, r.filament)}>
-          <p className="pb-1">
-            {t.riskNote
-              .replace("{level}", (t.risk as Record<string, string>)[rates.risk_level] ?? rates.risk_level)
-              .replace("{factor}", rates.risk_factor)}
-            {perUnit}
-          </p>
+          <Facts
+            items={[
+              [
+                t.riskLabel.replace(
+                  "{level}",
+                  (t.risk as Record<string, string>)[rates.risk_level] ?? rates.risk_level,
+                ),
+                `× ${Number(rates.risk_factor)}`,
+              ],
+            ]}
+            note={perUnit.trim() || undefined}
+          />
           {group.files.map((f) => (
             <div key={f.file_id}>
               <Detail
-                left={`${f.rel_path} · ${f.grams !== null ? `${Number(Number(f.grams).toFixed(2))} g` : "—"}`}
-                right={money(c, f.filament)}
+                name={shortName(f.rel_path)}
+                title={f.rel_path}
+                meta={grams(f.grams)}
+                amount={money(c, f.filament)}
               />
               {f.materials.length > 1 &&
                 f.materials.map((m, i) => (
                   <Detail
                     key={i}
-                    left={
-                      <span className="pl-3">{`${m.type ?? "?"} · ${Number(Number(m.grams).toFixed(2))} g @ ${money(c, m.rate)}/kg`}</span>
-                    }
-                    right={money(c, m.cost)}
+                    indent
+                    name={`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
+                    meta={grams(m.grams)}
+                    amount={money(c, m.cost)}
                   />
                 ))}
             </div>
@@ -265,17 +322,24 @@ function GroupRows({
       {r.machine !== null && (
         <Row label={t.rows.machine} value={money(c, r.machine)}>
           {rates.machine && (
-            <p className="pb-1">
-              {t.machineNote
-                .replace("{depreciation}", money(c, rates.machine.depreciation))
-                .replace("{electricity}", money(c, rates.machine.electricity))
-                .replace("{factor}", rates.machine.risk)
-                .replace("{rate}", money(c, rates.machine.per_hour))}
-              {perUnit}
-            </p>
+            <Facts
+              items={[
+                [t.depreciation, `${money(c, rates.machine.depreciation)}/h`],
+                [t.electricity, `${money(c, rates.machine.electricity)}/h`],
+                [t.riskFactor, `× ${Number(rates.machine.risk)}`],
+                [t.machineRate, `${money(c, rates.machine.per_hour)}/h`],
+              ]}
+              note={perUnit.trim() || undefined}
+            />
           )}
           {group.files.map((f) => (
-            <Detail key={f.file_id} left={`${f.rel_path} · ${minutes(f.seconds)}`} right={money(c, f.machine)} />
+            <Detail
+              key={f.file_id}
+              name={shortName(f.rel_path)}
+              title={f.rel_path}
+              meta={minutes(f.seconds)}
+              amount={money(c, f.machine)}
+            />
           ))}
         </Row>
       )}
@@ -292,12 +356,13 @@ function GroupRows({
       {r.shipping !== null && <Row label={t.rows.shipping} value={money(c, r.shipping)} />}
       {r.labor !== null && (
         <Row label={t.rows.labor} value={money(c, r.labor)}>
-          <p>
-            {t.laborNote
-              .replace("{minutes}", quantity(rates.labor_minutes))
-              .replace("{rate}", money(c, rates.labor_per_hour))}
-            {rates.labor_basis === "plate" && units > 1 ? ` ${t.laborPlate.replace("{n}", String(units))}` : ""}
-          </p>
+          <Facts
+            items={[
+              [t.laborTime, `${quantity(rates.labor_minutes)} min`],
+              [t.laborRate, `${money(c, rates.labor_per_hour)}/h`],
+            ]}
+            note={rates.labor_basis === "plate" && units > 1 ? t.laborPlate.replace("{n}", String(units)) : undefined}
+          />
         </Row>
       )}
       <div className="my-1 border-t border-separator" />
