@@ -32,7 +32,8 @@ MARKER = "PIEZARIO-SCHEMA "
 BATCH = 5
 
 
-FREECAD = re.compile(rb"^\s*(import|from)\s+FreeCAD\b|freecadcmd", re.MULTILINE)
+FREECAD = re.compile(rb"^\s*(import|from)\s+FreeCAD\b", re.MULTILINE)
+BUILD123D = re.compile(rb"^\s*(import|from)\s+build123d\b", re.MULTILINE)
 FREECAD_RUNTIME = "freecad"
 # Script hashes -> whether they drive FreeCAD; a project's scripts are
 # read again only when one of them changes.
@@ -45,21 +46,23 @@ def _uses_freecad(db: Session, project: Project) -> bool:
     ]
     key = tuple(sorted(f.content_hash for f in scripts))
     if key not in _drives_freecad:
-        found = False
+        freecad = build123d = False
         for f in scripts:
             with storage.open_blob(f.storage_key) as handle:
-                if FREECAD.search(handle.read(2 * 1024 * 1024)):
-                    found = True
-                    break
-        _drives_freecad[key] = found
+                text = handle.read(2 * 1024 * 1024)
+            freecad = freecad or bool(FREECAD.search(text))
+            build123d = build123d or bool(BUILD123D.search(text))
+        # build123d scripts may still shell out to freecadcmd for an
+        # optional export; their geometry needs the default image.
+        _drives_freecad[key] = freecad and not build123d
     return _drives_freecad[key]
 
 
 def runtime_of(db: Session, project: Project) -> str:
     """The runtime the README names, else the one its scripts need (FR-275).
 
-    A project whose scripts import FreeCAD or start ``freecadcmd`` runs
-    in the FreeCAD image; everything else in the default one.
+    A project whose scripts import FreeCAD, and none build123d, runs in
+    the FreeCAD image; everything else in the default one.
     """
     name = (project.customize or {}).get("runtime")
     if name:

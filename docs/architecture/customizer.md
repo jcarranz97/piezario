@@ -129,8 +129,9 @@ customize:
 ```
 
 Left out, the runtime follows the scripts: a project whose Python files
-import `FreeCAD` or start `freecadcmd` gets `freecad`, anything else
-`cad-py312`.
+import `FreeCAD`, and none `build123d`, gets `freecad`; anything else
+`cad-py312`. (build123d scripts may call `freecadcmd` for an optional
+export, which does not make them FreeCAD generators.)
 
 Besides the project's own files and its declared `inputs`, a run gets
 the `.py` files of the projects beside it in the same folder. Generators

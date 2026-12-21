@@ -114,11 +114,19 @@ def test_a_freecad_generator_gets_the_freecad_runtime(db, gh_catalog, custom):
         "models/names/pinned/README.md",
         "---\ncustomize:\n  script: p.py\n  runtime: cad-py312\n---\n",
     )
-    write(custom, "models/names/pinned/p.py", "# calls freecadcmd\n")
+    write(custom, "models/names/pinned/p.py", "import FreeCAD\n")
+    write(
+        custom,
+        "models/names/both/README.md",
+        "---\ncustomize:\n  script: b.py\n---\n",
+    )
+    write(custom, "models/names/both/b.py", "import build123d\n# then freecadcmd\n")
+    write(custom, "models/names/both/fc.py", "import FreeCAD\n")
     do_sync(db, gh_catalog, custom)
     projects = live(db, gh_catalog)
     assert introspect.runtime_of(db, projects["names/knot"]) == "freecad"
     assert introspect.runtime_of(db, projects["names/tag"]) == "cad-py312"
+    assert introspect.runtime_of(db, projects["names/both"]) == "cad-py312"
     # What the README names wins.
     assert introspect.runtime_of(db, projects["names/pinned"]) == "cad-py312"
 
