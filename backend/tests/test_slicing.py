@@ -431,8 +431,36 @@ def test_presets_are_filtered_by_the_machine(client, db, gh_catalog, ready):
     url = f"/api/v1/catalogs/{gh_catalog.id}/slicing/presets"
     machines = client.get(url, headers=headers, params={"family": "snapmaker-orca"})
     assert machines.status_code == 200, machines.text
-    names = [m["name"] for m in machines.json()["machines"]]
-    assert names == ["Other Printer 0.6", "Snapmaker U1 (0.4 nozzle)"]  # visible only
+    assert machines.json()["machines"] == []  # nothing of the slicer's until chosen
+
+    choice_url = f"/api/v1/catalogs/{gh_catalog.id}/slicing/choice"
+    offered = client.get(
+        choice_url, headers=headers, params={"family": "snapmaker-orca"}
+    )
+    assert offered.json()["all_machines"] == [
+        "Other Printer 0.6",
+        "Snapmaker U1 (0.4 nozzle)",
+    ]  # visible only
+    assert offered.json()["all_processes"] == []  # no machine chosen yet
+    saved = client.put(
+        choice_url,
+        headers=headers,
+        params={"family": "snapmaker-orca"},
+        json={
+            "machines": ["Snapmaker U1 (0.4 nozzle)"],
+            "processes": ["0.20 Standard @Snapmaker U1 (0.4 nozzle)"],
+            "filaments": ["Generic PLA"],
+        },
+    ).json()
+    assert "0.20 Standard @Snapmaker U1 (0.4 nozzle)" in saved["all_processes"]
+    assert "0.30 Other" not in saved["all_processes"]  # does not suit the U1
+    names = [
+        m["name"]
+        for m in client.get(
+            url, headers=headers, params={"family": "snapmaker-orca"}
+        ).json()["machines"]
+    ]
+    assert names == ["Snapmaker U1 (0.4 nozzle)"]
 
     u1 = client.get(
         url,
@@ -449,6 +477,8 @@ def test_presets_are_filtered_by_the_machine(client, db, gh_catalog, ready):
     filaments = {p["name"]: p for p in u1["filaments"]}
     assert filaments["PLA Pure - Milky Pink"]["facts"]["color"] == "#FF8899"
     assert "Generic PLA" in filaments
+    system = [p["name"] for p in u1["processes"] if p["source"] == "system"]
+    assert system == ["0.20 Standard @Snapmaker U1 (0.4 nozzle)"]  # only the chosen
 
 
 # --------------------------------------------------------------------------

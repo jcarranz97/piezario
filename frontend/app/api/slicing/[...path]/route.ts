@@ -7,7 +7,8 @@ import { forward, isUuid } from "@/lib/api-proxy";
  */
 const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^slicers$/ },
-  { method: "GET", pattern: /^catalogs\/UUID\/slicing\/presets$/ },
+  { method: "GET", pattern: /^catalogs\/UUID\/slicing\/(presets|choice)$/ },
+  { method: "PUT", pattern: /^catalogs\/UUID\/slicing\/choice$/ },
   { method: "GET", pattern: /^catalogs\/UUID\/lab\/(files|slices)$/ },
   { method: "GET", pattern: /^lab\/(source|slices)$/ },
   { method: "POST", pattern: /^slices$/ },
@@ -29,7 +30,7 @@ async function handle(request: Request, { params }: { params: Promise<{ path: st
   const { path } = await params;
   if (!allowed(request.method, path)) return new Response("Not found", { status: 404 });
   const search = new URL(request.url).search;
-  const body = request.method === "POST" ? await request.text() : undefined;
+  const body = request.method === "POST" || request.method === "PUT" ? await request.text() : undefined;
   return forward(`/${path.map(encodeURIComponent).join("/")}${search}`, {
     method: request.method,
     headers: body ? { "content-type": "application/json" } : undefined,
@@ -39,4 +40,5 @@ async function handle(request: Request, { params }: { params: Promise<{ path: st
 
 export const GET = handle;
 export const POST = handle;
+export const PUT = handle;
 export const DELETE = handle;

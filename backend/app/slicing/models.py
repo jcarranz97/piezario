@@ -177,3 +177,30 @@ class SliceJobFile(Base):
     def name(self) -> str:
         """The last path segment."""
         return self.rel_path.rsplit("/", 1)[-1]
+
+
+class CatalogPresetChoice(Base):
+    """The slicer presets a catalog shows in its Lab, per slicer family.
+
+    The slicers ship hundreds of printers and thousands of presets; a
+    catalog lists the few it uses. Absent, or a kind left empty, means
+    none of the slicer's own presets are offered: the catalog's
+    ``profiles/`` presets always are. Names are system preset names,
+    matched through renames, so a choice survives a slicer upgrade.
+    """
+
+    __tablename__ = "catalog_preset_choices"
+
+    catalog_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("catalogs.id"), primary_key=True
+    )
+    family: Mapped[str] = mapped_column(String(30), primary_key=True)
+    machines: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    processes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    filaments: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )

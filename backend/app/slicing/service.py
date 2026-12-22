@@ -48,9 +48,17 @@ from app.permissions import require_member
 from app.projects.models import Project, ProjectFile
 from app.slices import extract
 from app.slicing import families, inspect3mf, installer, prepare, presets
-from app.slicing.models import SliceJob, SliceJobFile, SlicerStatus, SlicerVersion
+from app.slicing.models import (
+    CatalogPresetChoice,
+    SliceJob,
+    SliceJobFile,
+    SlicerStatus,
+    SlicerVersion,
+)
 from app.slicing.schemas import (
     LabSourceOut,
+    PresetChoiceIn,
+    PresetChoiceOut,
     PresetOut,
     PresetsOut,
     ReleaseOut,
@@ -404,19 +412,86 @@ def _system_out(kind: str, name: str, entry: dict[str, Any]) -> PresetOut:
     )
 
 
-def list_presets(  # noqa: C901 — one listing, three kinds
+_CHOICE_FIELDS = {
+    "machine": "machines",
+    "process": "processes",
+    "filament": "filaments",
+}
+
+
+def _chosen(
+    db: Session, catalog_id: uuid.UUID, v: SlicerVersion
+) -> dict[str, set[str]]:
+    """The system presets a catalog offers, by their name in this version."""
+    choice = db.get(CatalogPresetChoice, (catalog_id, v.family))
+    out: dict[str, set[str]] = {kind: set() for kind in _CHOICE_FIELDS}
+    if choice is None:
+        return out
+    for kind, field in _CHOICE_FIELDS.items():
+        for name in getattr(choice, field):
+            out[kind].add(presets.canonical(v.folder, kind, name) or name)
+    return out
+
+
+@dataclass(frozen=True)
+class _Machine:
+    """A chosen machine, and what decides which presets suit it."""
+
+    resolved: presets.Resolved
+    name: str
+    facts: dict[str, Any]
+    notes: str
+
+
+def _machine(ctx: presets.Context, ref: str) -> _Machine:
+    m = presets.resolve(ctx, "machine", ref)
+    return _Machine(
+        m,
+        (m.system_name if m.source == "catalog" else m.name) or m.name,
+        presets.machine_facts(m),
+        str(m.settings.get("printer_notes") or ""),
+    )
+
+
+def _suits(m: _Machine, compatible: list[str], condition: str) -> bool:
+    return presets.compatible(compatible, condition, m.name, m.facts, m.notes)
+
+
+def _system_suiting(
+    folder: str, kind: str, m: _Machine
+) -> list[tuple[str, dict[str, Any]]]:
+    """The slicer's own presets of a kind that suit a machine."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    vendor = m.resolved.vendor
+    for name, entries in sorted(presets._index(folder)["kinds"].get(kind, {}).items()):  # noqa: SLF001
+        visible = [e for e in entries if e["visible"]]
+        if not visible:
+            continue
+        e = presets._pick(visible, name, vendor)  # noqa: SLF001
+        if kind == "filament" and e["vendor"] not in {vendor, presets.SHARED_VENDOR}:
+            continue
+        if _suits(m, e["compatible_printers"], e["condition"]):
+            out.append((name, e))
+    return out
+
+
+def list_presets(
     db: Session,
     caller: CallerInfo,
     catalog_id: uuid.UUID,
     family: str,
     machine: str | None,
 ) -> PresetsOut:
-    """What can be chosen for a family; with a machine, what suits it. Member."""
+    """What the catalog offers for a family; with a machine, what suits it.
+
+    Member. The catalog's own presets, plus the system presets it chose.
+    """
     _member_catalog(db, caller, catalog_id)
     v = _require_active(db, family)
     ctx = _ctx(db, catalog_id, v)
     index = presets._index(v.folder)["kinds"]  # noqa: SLF001
     own = presets.catalog_presets(db, catalog_id, family)
+    chosen = _chosen(db, catalog_id, v)
 
     def catalog_out(p: presets.CatalogPreset) -> PresetOut:
         return PresetOut(
@@ -431,7 +506,7 @@ def list_presets(  # noqa: C901 — one listing, three kinds
     machines += [
         _system_out("machine", name, presets._pick(entries, name, None))  # noqa: SLF001
         for name, entries in sorted(index.get("machine", {}).items())
-        if any(e["visible"] for e in entries)
+        if name in chosen["machine"]
     ]
     if not machine:
         return PresetsOut(
@@ -442,13 +517,12 @@ def list_presets(  # noqa: C901 — one listing, three kinds
             processes=[],
             filaments=[],
         )
-    m = presets.resolve(ctx, "machine", machine)
-    facts = presets.machine_facts(m)
-    m_name = m.system_name if m.source == "catalog" else m.name
-    notes = str(m.settings.get("printer_notes") or "")
-    chosen = next((p for p in machines if p.ref == machine), None)
-    if chosen is not None:
-        chosen = chosen.model_copy(update={"facts": facts})
+    m = _machine(ctx, machine)
+    picked = next((p for p in machines if p.ref == machine), None)
+    if picked is None and m.resolved.source == "system":  # chosen once, since dropped
+        picked = _system_out("machine", m.resolved.name, {"vendor": m.resolved.vendor})
+    if picked is not None:
+        picked = picked.model_copy(update={"facts": m.facts})
 
     def kind_list(kind: str) -> list[PresetOut]:
         out: list[PresetOut] = []
@@ -456,43 +530,86 @@ def list_presets(  # noqa: C901 — one listing, three kinds
             if p.kind != kind:
                 continue
             try:
-                r = presets.resolve(ctx, kind, f"asset:{p.asset_id}", m.vendor)
+                r = presets.resolve(ctx, kind, f"asset:{p.asset_id}", m.resolved.vendor)
             except presets.PresetError:
                 continue
-            if presets.compatible(
+            if _suits(
+                m,
                 list(r.settings.get("compatible_printers") or []),
                 str(r.settings.get("compatible_printers_condition") or ""),
-                m_name,
-                facts,
-                notes,
             ):
                 out.append(
                     catalog_out(p).model_copy(update={"facts": presets.preset_facts(r)})
                 )
-        for name, entries in sorted(index.get(kind, {}).items()):
-            visible = [e for e in entries if e["visible"]]
-            if not visible:
-                continue
-            e = presets._pick(visible, name, m.vendor)  # noqa: SLF001
-            if kind == "filament" and e["vendor"] not in {
-                m.vendor,
-                presets.SHARED_VENDOR,
-            }:
-                continue
-            if presets.compatible(
-                e["compatible_printers"], e["condition"], m_name, facts, notes
-            ):
-                out.append(_system_out(kind, name, e))
+        out += [
+            _system_out(kind, name, e)
+            for name, e in _system_suiting(v.folder, kind, m)
+            if name in chosen[kind]
+        ]
         return out
 
     return PresetsOut(
         family=family,
         version=v.version,
-        machine=chosen,
+        machine=picked,
         machines=machines,
         processes=kind_list("process"),
         filaments=kind_list("filament"),
     )
+
+
+def preset_choice(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, family: str
+) -> PresetChoiceOut:
+    """A catalog's choice of system presets, and what it can choose from."""
+    _member_catalog(db, caller, catalog_id)
+    v = _require_active(db, family)
+    ctx = _ctx(db, None, v)
+    chosen = _chosen(db, catalog_id, v)
+    index = presets._index(v.folder)["kinds"]  # noqa: SLF001
+    suiting: dict[str, set[str]] = {"process": set(), "filament": set()}
+    for name in chosen["machine"]:
+        if name not in index.get("machine", {}):
+            continue
+        m = _machine(ctx, f"system:{name}")
+        for kind, names in suiting.items():
+            names.update(n for n, _e in _system_suiting(v.folder, kind, m))
+    return PresetChoiceOut(
+        family=family,
+        version=v.version,
+        machines=sorted(chosen["machine"]),
+        processes=sorted(chosen["process"]),
+        filaments=sorted(chosen["filament"]),
+        all_machines=sorted(
+            name
+            for name, entries in index.get("machine", {}).items()
+            if any(e["visible"] for e in entries)
+        ),
+        all_processes=sorted(suiting["process"]),
+        all_filaments=sorted(suiting["filament"]),
+    )
+
+
+def save_preset_choice(
+    db: Session,
+    caller: CallerInfo,
+    catalog_id: uuid.UUID,
+    family: str,
+    data: PresetChoiceIn,
+) -> PresetChoiceOut:
+    """Any member may choose which slicer presets the catalog's Lab offers."""
+    _member_catalog(db, caller, catalog_id)
+    _family(family)
+    choice = db.get(CatalogPresetChoice, (catalog_id, family))
+    if choice is None:
+        choice = CatalogPresetChoice(catalog_id=catalog_id, family=family)
+        db.add(choice)
+    choice.machines = sorted({n.strip() for n in data.machines if n.strip()})
+    choice.processes = sorted({n.strip() for n in data.processes if n.strip()})
+    choice.filaments = sorted({n.strip() for n in data.filaments if n.strip()})
+    choice.updated_by_user_id = caller.user.id
+    db.commit()
+    return preset_choice(db, caller, catalog_id, family)
 
 
 # --------------------------------------------------------------------------

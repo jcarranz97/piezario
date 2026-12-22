@@ -260,7 +260,7 @@ function Workbench({
   const [machine, setMachine] = useState<string | null>(null);
   const [process, setProcess] = useState<string | null>(null);
   const [filaments, setFilaments] = useState<(string | null)[]>([]);
-  const [machines, setMachines] = useState<SlicerPreset[]>([]);
+  const [machines, setMachines] = useState<SlicerPreset[] | null>(null);
   const [presets, setPresets] = useState<SlicerPresets | null>(null);
   const [job, setJob] = useState<SliceJob | null>(null);
   const [history, setHistory] = useState<SliceJob[]>([]);
@@ -446,7 +446,20 @@ function Workbench({
                     {source.saved_process ? ` · ${source.saved_process}` : ""}
                   </p>
                 )}
-                <PresetPicker label={t.machine} items={machines} value={machine} onChange={setMachine} />
+                {machines?.length === 0 ? (
+                  <Alert status="warning">
+                    <Alert.Content>
+                      <Alert.Title>{t.noPresets}</Alert.Title>
+                      <Alert.Description>
+                        {t.noPresetsHelp}{" "}
+                        <Link href={`/${slug}/settings#lab-presets`} className="underline">
+                          {t.choosePresets}
+                        </Link>
+                      </Alert.Description>
+                    </Alert.Content>
+                  </Alert>
+                ) : null}
+                <PresetPicker label={t.machine} items={machines ?? []} value={machine} onChange={setMachine} />
                 <PresetPicker
                   label={t.process}
                   items={presets?.processes ?? []}

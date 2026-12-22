@@ -123,6 +123,14 @@ presets first. Separately, Snapmaker Orca 2.3.5's CLI crashes on any
 file with plates (it asks the GUI, which does not exist, for a filament
 count); 2.4.3 fixed it. A `.gcode.3mf` is refused: it is already sliced.
 
+Each catalog chooses which of the slicer's own presets its Lab offers
+(catalog settings → *Lab printers and presets*): the printers it owns,
+and the process and filament presets that suit them. Until it chooses,
+none are offered; the presets in the catalog's `profiles/` folder always
+are. The choice is stored by name, per slicer family, in
+`catalog_preset_choices`, and matched through `renamed_from`, so it
+survives a slicer upgrade.
+
 With those, a slice on the server matched the desktop slicer's settings
 key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).
 

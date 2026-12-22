@@ -670,6 +670,17 @@ export type SlicerPreset = {
   facts: Record<string, unknown>;
 };
 
+export type PresetChoice = {
+  family: string;
+  version: string;
+  machines: string[];
+  processes: string[];
+  filaments: string[];
+  all_machines: string[];
+  all_processes: string[];
+  all_filaments: string[];
+};
+
 export type SlicerPresets = {
   family: string;
   version: string;

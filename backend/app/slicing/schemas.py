@@ -88,6 +88,28 @@ class PresetsOut(BaseModel):
     filaments: list[PresetOut]
 
 
+class PresetChoiceIn(BaseModel):
+    """The system presets a catalog offers in its Lab, by name."""
+
+    machines: list[str] = Field(default_factory=list, max_length=200)
+    processes: list[str] = Field(default_factory=list, max_length=500)
+    filaments: list[str] = Field(default_factory=list, max_length=1000)
+
+
+class PresetChoiceOut(PresetChoiceIn):
+    """The choice, and what there is to choose from in the active version.
+
+    ``processes`` and ``filaments`` offered are those that suit at least
+    one chosen machine.
+    """
+
+    family: str
+    version: str
+    all_machines: list[str]
+    all_processes: list[str]
+    all_filaments: list[str]
+
+
 class SlotOut(BaseModel):
     """One filament slot a file expects."""
 

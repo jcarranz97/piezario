@@ -18,6 +18,8 @@ from app.slicing import service
 from app.slicing.schemas import (
     InstallIn,
     LabSourceOut,
+    PresetChoiceIn,
+    PresetChoiceOut,
     PresetsOut,
     ReleaseOut,
     SliceIn,
@@ -50,6 +52,29 @@ def list_presets(
 ) -> PresetsOut:
     """Machines, and for one machine the processes and filaments that suit it."""
     return service.list_presets(db, caller, catalog_id, family, machine)
+
+
+@router.get("/catalogs/{catalog_id}/slicing/choice", response_model=PresetChoiceOut)
+def preset_choice(
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    family: str = Query(max_length=30),
+) -> PresetChoiceOut:
+    """Which of the slicer's own presets the catalog's Lab offers."""
+    return service.preset_choice(db, caller, catalog_id, family)
+
+
+@router.put("/catalogs/{catalog_id}/slicing/choice", response_model=PresetChoiceOut)
+def save_preset_choice(
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    body: PresetChoiceIn,
+    family: str = Query(max_length=30),
+) -> PresetChoiceOut:
+    """Choose which of the slicer's own presets the catalog's Lab offers."""
+    return service.save_preset_choice(db, caller, catalog_id, family, body)
 
 
 @router.get("/catalogs/{catalog_id}/lab/files", response_model=list[SourceFileOut])
