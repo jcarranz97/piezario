@@ -501,6 +501,7 @@ def test_a_file_opens_in_the_lab_with_its_own_presets(
     )
     assert lab.status_code == 200, lab.text
     body = lab.json()
+    assert body["file"]["project_path"] == "keycaps/j"
     assert body["family"] == "snapmaker-orca"
     assert body["machine"] == "system:Snapmaker U1 (0.4 nozzle)"
     assert body["process"].startswith("asset:")

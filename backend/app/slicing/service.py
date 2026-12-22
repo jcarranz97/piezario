@@ -769,6 +769,7 @@ class _Source:
             size_bytes=self.size,
             project_id=self.project.id,
             project_title=self.project.title,
+            project_path=self.project.path if self.project.active else None,
             catalog_id=self.project.catalog_id,
         )
 

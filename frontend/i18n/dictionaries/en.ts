@@ -798,6 +798,7 @@ const en = {
     web: "Web",
   },
   lab: {
+    toProject: "Back to the project",
     generatingHelp: "Generating the part. It opens here as soon as it is ready.",
     chooseGenerated: "Several files were generated. Choose one to open.",
     nothingToSlice: "The run produced no file that can be sliced.",

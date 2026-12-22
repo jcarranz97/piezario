@@ -802,6 +802,7 @@ const es: Dictionary = {
     web: "Web",
   },
   lab: {
+    toProject: "Volver al proyecto",
     generatingHelp: "Generando la pieza. Se abrirá aquí en cuanto esté lista.",
     chooseGenerated: "Se generaron varios archivos. Elige cuál abrir.",
     nothingToSlice: "La generación no produjo ningún archivo que se pueda laminar.",

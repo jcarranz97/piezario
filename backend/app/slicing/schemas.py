@@ -156,6 +156,8 @@ class SourceFileOut(BaseModel):
     size_bytes: int
     project_id: uuid.UUID
     project_title: str
+    project_path: str | None
+    """Null once the project is deleted: a generated file can outlive it."""
     catalog_id: uuid.UUID
 
 

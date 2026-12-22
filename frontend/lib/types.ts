@@ -704,6 +704,8 @@ export type LabFile = {
   size_bytes: number;
   project_id: string;
   project_title: string;
+  /** Null once the project is deleted. */
+  project_path: string | null;
   catalog_id: string;
 };
 

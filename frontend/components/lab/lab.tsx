@@ -4,7 +4,7 @@ import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
+import { LuArrowLeft, LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
 import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets } from "@/lib/types";
@@ -12,7 +12,7 @@ import type { ModelPlate } from "@/lib/model-file";
 import { loadModel, loadPlate } from "@/lib/plate-paths";
 import { modelThumbnail, plateThumbnail } from "@/lib/plate-thumbnail";
 import { toolColor } from "@/lib/toolpath-mesh";
-import { formatBytes } from "@/lib/urls";
+import { formatBytes, projectUrl } from "@/lib/urls";
 
 import { GcodeViewer } from "./gcode-viewer";
 import { AllPlates, duration, PlateStats } from "./plate-stats";
@@ -570,6 +570,7 @@ function Workbench({
   }
   if (!source) return <Spinner />;
 
+  const projectHref = source.file.project_path === null ? null : projectUrl(slug, source.file.project_path);
   const shownNumber = plates.find((p) => p.id === plate)?.plate;
   const shownStats = job?.plates.find((p) => p.plate === shownNumber);
   const running = job && (job.status === "queued" || job.status === "running");
@@ -582,7 +583,18 @@ function Workbench({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
+        {projectHref && (
+          <Link
+            href={projectHref}
+            title={t.toProject}
+            aria-label={`${t.toProject}: ${source.file.project_title}`}
+            className="flex w-fit max-w-full items-center gap-1.5 text-sm text-muted hover:text-foreground"
+          >
+            <LuArrowLeft className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{source.file.project_title}</span>
+          </Link>
+        )}
         <Card>
           <Card.Header>
             <Card.Title className="truncate">{source.file.name}</Card.Title>
@@ -591,7 +603,13 @@ function Workbench({
                 {t.back}
               </Link>
               {" · "}
-              {source.file.project_title}
+              {projectHref ? (
+                <Link href={projectHref} className="hover:underline">
+                  {source.file.project_title}
+                </Link>
+              ) : (
+                source.file.project_title
+              )}
               {source.plates > 1 ? ` · ${t.plates.replace("{n}", String(source.plates))}` : ""}
             </Card.Description>
           </Card.Header>
