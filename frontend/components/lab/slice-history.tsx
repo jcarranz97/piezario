@@ -8,7 +8,7 @@ import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuUndo2, LuX } from
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { EditName } from "@/components/ui/edit-name";
 import { useI18n } from "@/i18n/provider";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import type { SliceJob } from "@/lib/types";
 
 import { duration } from "./plate-stats";
@@ -299,7 +299,7 @@ export function SliceHistory({
                 )}
                 <span className="text-xs text-muted">
                   {[
-                    formatDate(h.created_at, { locale, timeZone }),
+                    formatDateTime(h.created_at, { locale, timeZone }),
                     h.status === "done" ? null : t.status[h.status],
                     h.summary?.seconds != null ? duration(h.summary.seconds) : null,
                     h.summary?.grams != null ? `${h.summary.grams.toFixed(1)} g` : null,
