@@ -671,6 +671,12 @@ const es: Dictionary = {
       compared: "Comparado: {count} diferencias.",
     },
   },
+  names: {
+    add: "Poner nombre",
+    change: "Cambiar nombre",
+    label: "Nombre",
+    hint: "Por ejemplo: el azul para Ana",
+  },
   customizer: {
     mark: "Seleccionar",
     markAll: "Seleccionar todas",

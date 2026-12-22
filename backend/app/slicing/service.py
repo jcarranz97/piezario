@@ -1526,6 +1526,7 @@ def _out(
         version=v.version if v else "?",
         presets=job.presets,
         input_name=job.input_name,
+        name=job.name,
         project_id=job.project_id,
         project_title=project.title if project else None,
         file_kind=kind,
@@ -1666,6 +1667,16 @@ def save_to_project(
             sha=result.content_hash,
             size=result.size_bytes,
         )
+    return _out(db, job, caller.user.id)
+
+
+def name_slice(
+    db: Session, caller: CallerInfo, slice_id: uuid.UUID, name: str | None
+) -> SliceOut:
+    """Give a slice a name, or take it away. Member."""
+    job = _member_job(db, caller, slice_id)
+    job.name = name or None
+    db.commit()
     return _out(db, job, caller.user.id)
 
 

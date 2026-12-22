@@ -667,6 +667,12 @@ const en = {
       compared: "Compared: {count} differences.",
     },
   },
+  names: {
+    add: "Add a name",
+    change: "Change the name",
+    label: "Name",
+    hint: "For example: the blue one for Ana",
+  },
   customizer: {
     mark: "Select",
     markAll: "Select all",

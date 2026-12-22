@@ -1104,7 +1104,16 @@ def test_a_printed_slice_is_remembered(client, db, make_user, gh_catalog, ready)
     stranger = auth(make_user("eve"))
     assert client.post(f"{first}/prints", headers=stranger).status_code == 404
 
+    # A name keeps it too, until it is taken away.
+    named = client.patch(second, headers=headers, json={"name": "  Thin walls "})
+    assert named.json()["name"] == "Thin walls"
+    assert client.patch(second, headers=stranger, json={"name": "x"}).status_code == 404
     later = utcnow() + dt.timedelta(days=400)
+    service.expire(db, later)
+    assert client.get(second, headers=headers).json()["files"]
+    unnamed = client.patch(second, headers=headers, json={"name": " "})
+    assert unnamed.json()["name"] is None
+
     service.expire(db, later)  # not the one that was printed
     assert client.get(first, headers=headers).json()["files"]
     assert client.get(second, headers=headers).json()["files"] == []

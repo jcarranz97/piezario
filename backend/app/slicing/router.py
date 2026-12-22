@@ -18,6 +18,7 @@ from app.slicing import service
 from app.slicing.schemas import (
     InstallIn,
     LabSourceOut,
+    NameIn,
     PresetChoiceIn,
     PresetChoiceOut,
     PresetDefaultsIn,
@@ -168,6 +169,14 @@ def save_to_project(
 ) -> SliceOut:
     """Keep a slice as one of its project's files."""
     return service.save_to_project(db, caller, slice_id, replace=body.replace)
+
+
+@router.patch("/slices/{slice_id}", response_model=SliceOut)
+def name_slice(
+    db: DbSession, caller: Caller, slice_id: uuid.UUID, body: NameIn
+) -> SliceOut:
+    """Name a slice."""
+    return service.name_slice(db, caller, slice_id, body.name)
 
 
 @router.delete("/slices/{slice_id}", status_code=204)

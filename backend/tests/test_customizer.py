@@ -354,8 +354,15 @@ def test_a_run_generates_caches_and_downloads(  # noqa: PLR0915 — a whole life
     assert db.get(SliceJob, job_id) is None
     assert not storage.exists(key)
 
-    # Thirty days without a download: the files go, the run stays.
+    # Thirty days without a download: the files go, the run stays. Not one
+    # that was given a name.
     later = dt.datetime.now(dt.UTC) + dt.timedelta(days=31)
+    kept = f"/api/v1/customizer-runs/{other['id']}"
+    assert (
+        client.patch(kept, headers=headers, json={"name": "Ana's"}).status_code == 200
+    )
+    assert client.get(kept, headers=headers).json()["name"] == "Ana's"
+    client.patch(kept, headers=headers, json={"name": None})
     assert runs.expire(db, later) == 2
     gone = client.get(f"/api/v1/customizer-runs/{run['id']}", headers=headers).json()
     assert gone["expired"]

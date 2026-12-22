@@ -159,14 +159,14 @@ function SliceTitle({ job }: { job: SliceJob }) {
   return (
     <>
       <span className="flex items-center gap-2">
-        <span className="truncate font-medium">{job.input_name}</span>
+        <span className="truncate font-medium">{job.name ?? job.input_name}</span>
         <Chip size="sm" variant={job.status === "failed" ? "secondary" : "soft"}>
           {t.status[job.status]}
         </Chip>
         <PrintedBadge prints={job.prints} />
       </span>
       <span className="truncate text-xs text-muted">
-        {[job.project_title, job.presets.process.name].filter(Boolean).join(" · ")}
+        {[job.name ? job.input_name : null, job.project_title, job.presets.process.name].filter(Boolean).join(" · ")}
       </span>
       {job.summary?.seconds != null && (
         <span className="text-xs text-muted">
@@ -519,6 +519,10 @@ function Workbench({
     setJob(past);
     router.replace(`${labHref(slug, kind, fileId)}&slice=${past.id}`, { scroll: false });
   }
+  function sliceNamed(next: SliceJob) {
+    setHistory((all) => all.map((h) => (h.id === next.id ? { ...h, name: next.name } : h)));
+    setJob((cur) => (cur?.id === next.id ? { ...cur, name: next.name } : cur));
+  }
   function sliceDeleted(id: string) {
     setHistory((all) => all.filter((h) => h.id !== id));
     if (job?.id === id) {
@@ -701,7 +705,7 @@ function Workbench({
                 <Alert.Content>
                   <Alert.Title>{t.past.reuse}</Alert.Title>
                   <Alert.Description className="flex flex-col items-start gap-2">
-                    <span>{best.presets.process.name}</span>
+                    <span>{best.name ?? best.presets.process.name}</span>
                     <PrintedBadge prints={best.prints} />
                     <Button size="sm" variant="secondary" onPress={() => openSlice(best)}>
                       {t.past.reuseOpen}
@@ -834,6 +838,7 @@ function Workbench({
           openId={job?.id ?? null}
           onOpen={openSlice}
           onDeleted={sliceDeleted}
+          onNamed={sliceNamed}
         />
       </div>
       <div className="flex min-w-0 flex-col gap-2">
@@ -936,6 +941,7 @@ function Result({
           )}
         </Card.Title>
         <Card.Description className="text-xs">
+          {job.name && <span className="block font-medium text-foreground">{job.name}</span>}
           {job.presets.process.name} · {job.family} {job.version}
         </Card.Description>
       </Card.Header>

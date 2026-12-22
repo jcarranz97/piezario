@@ -250,6 +250,14 @@ class SlicePlateOut(BaseModel):
     cost: SliceCostOut | None = None
 
 
+class NameIn(BaseModel):
+    """What to call something; null or blank for no name."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | (
+        None
+    )
+
+
 class SliceCommentIn(BaseModel):
     """Something to remember about a slice."""
 
@@ -280,6 +288,7 @@ class SliceOut(BaseModel):
     version: str
     presets: dict[str, Any]
     input_name: str
+    name: str | None = None
     project_id: uuid.UUID | None
     project_title: str | None = None
     file_kind: Literal["project", "run"] | None = None

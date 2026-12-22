@@ -239,6 +239,7 @@ def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
     user = db.get(User, run.requested_by_user_id) if run.requested_by_user_id else None
     return RunOut(
         id=run.id,
+        name=run.name,
         project_id=run.project_id,
         status=run.status.value,
         cache_hit=cache_hit,
@@ -341,6 +342,16 @@ def member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> Customizer
 def get_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> RunOut:
     """Poll one run. Member."""
     return _out(db, member_run(db, caller, run_id))
+
+
+def name_run(
+    db: Session, caller: CallerInfo, run_id: uuid.UUID, name: str | None
+) -> RunOut:
+    """Give a run a name, or take it away. Member."""
+    run = member_run(db, caller, run_id)
+    run.name = name or None
+    db.commit()
+    return _out(db, run)
 
 
 def list_runs(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> list[RunOut]:
@@ -557,7 +568,8 @@ def expire(db: Session, now: dt.datetime | None = None) -> int:
 
     now = now or utcnow()
     cutoff = now - dt.timedelta(days=settings.CUSTOMIZER_EXPIRE_DAYS)
-    # A part whose slice was printed or commented on stays openable.
+    # One with a name was meant to be found again, and a part whose slice
+    # was named, printed or commented on stays openable.
     wanted = select(CustomizerRunFile.run_id).where(
         CustomizerRunFile.id.in_(feedback.runs_kept())
     )
@@ -567,6 +579,7 @@ def expire(db: Session, now: dt.datetime | None = None) -> int:
             CustomizerRun.expired_at.is_(None),
             func.coalesce(CustomizerRun.last_downloaded_at, CustomizerRun.finished_at)
             < cutoff,
+            CustomizerRun.name.is_(None),
             CustomizerRun.id.not_in(wanted),
         )
     ).all()

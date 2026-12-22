@@ -5,6 +5,7 @@ import { useState } from "react";
 import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuUndo2, LuX } from "react-icons/lu";
 
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { EditName } from "@/components/ui/edit-name";
 import { useI18n } from "@/i18n/provider";
 import { formatDate } from "@/lib/format";
 import type { SliceJob } from "@/lib/types";
@@ -142,7 +143,7 @@ function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void 
       onDeleted={onDeleted}
       className="absolute right-1 top-1"
     >
-      <p className="font-medium">{job.presets.process.name}</p>
+      <p className="font-medium">{job.name ?? job.presets.process.name}</p>
       {job.prints > 0 && <p>{t.removePrinted.replace("{printed}", printed.toLowerCase())}</p>}
       <p>{t.removeBody}</p>
     </ConfirmDelete>
@@ -218,11 +219,13 @@ export function SliceHistory({
   openId,
   onOpen,
   onDeleted,
+  onNamed,
 }: {
   history: SliceJob[];
   openId: string | null;
   onOpen: (job: SliceJob) => void;
   onDeleted: (id: string) => void;
+  onNamed: (job: SliceJob) => void;
 }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.lab;
@@ -235,14 +238,21 @@ export function SliceHistory({
       <Card.Content>
         <ul className="flex flex-col gap-1">
           {history.map((h, i) => (
-            <li key={h.id} className="relative">
+            <li
+              key={h.id}
+              className={`relative rounded-md hover:bg-default ${h.id === openId ? "bg-default" : ""}`}
+            >
+              <EditName
+                name={h.name}
+                url={`/api/slicing/slices/${h.id}`}
+                onSaved={onNamed}
+                className="px-2 pt-1.5 pr-10 text-sm"
+              />
               <button
                 type="button"
                 onClick={() => onOpen(h)}
                 aria-pressed={h.id === openId}
-                className={`flex w-full flex-col gap-0.5 rounded-md py-1.5 pl-2 pr-9 text-left text-sm hover:bg-default ${
-                  h.id === openId ? "bg-default" : ""
-                }`}
+                className="flex w-full flex-col gap-0.5 rounded-md py-1.5 pl-2 pr-9 text-left text-sm"
               >
                 <span className="font-medium">{h.presets.process.name}</span>
                 <span className="text-xs text-muted">

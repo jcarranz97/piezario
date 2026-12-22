@@ -595,6 +595,8 @@ export type CustomizerForm = {
 
 export type CustomizerRun = {
   id: string;
+  /** What a member calls it. */
+  name: string | null;
   project_id: string;
   status: "queued" | "running" | "done" | "failed";
   cache_hit: boolean;
@@ -764,6 +766,8 @@ export type SlicePlate = {
 
 export type SliceJob = {
   id: string;
+  /** What a member calls it. */
+  name: string | null;
   status: "queued" | "running" | "done" | "failed";
   stage: string | null;
   error: string | null;
