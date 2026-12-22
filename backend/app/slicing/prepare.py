@@ -22,6 +22,7 @@ import json
 import re
 import shutil
 import zipfile
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -225,7 +226,7 @@ def prepare(
     if renew:
         oldest = "0" if seen.plates == 1 else OLD_PLATES
     with zipfile.ZipFile(path) as z:
-        raised = onbed.raised(z)
+        lifts = onbed.lifts(z)
     tmp = path.with_suffix(".tmp")
     with (
         zipfile.ZipFile(path) as src,
@@ -234,14 +235,14 @@ def prepare(
         for info in src.infolist():
             if info.filename == SETTINGS:
                 continue
-            if info.filename == MODEL and raised:
-                body = raised[0]
-                head = _relabelled(body[:HEAD_BYTES], reads, oldest)
-                dst.writestr(MODEL, head + body[HEAD_BYTES:])
-                continue
             with src.open(info) as r, dst.open(info.filename, "w") as w:
                 if info.filename == MODEL:
-                    w.write(_relabelled(r.read(HEAD_BYTES), reads, oldest))
+                    head = _relabelled(r.read(HEAD_BYTES), reads, oldest)
+                    if lifts:
+                        rest = iter(lambda r=r: r.read(onbed.PIECE), b"")
+                        w.writelines(onbed.raised(chain([head], rest), lifts))
+                    else:
+                        w.write(head)
                 shutil.copyfileobj(r, w, 1024 * 1024)
         dst.writestr(SETTINGS, json.dumps(settings, indent=1))
     tmp.replace(path)

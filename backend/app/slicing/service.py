@@ -1445,6 +1445,15 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
     _finish(db, job)
 
 
+def give_up(db: Session, slice_id: uuid.UUID, why: str) -> None:
+    """Fail a slice whose worker never got to say how it went. Commits."""
+    job = db.get(SliceJob, slice_id)
+    if job is not None and job.status not in {JobStatus.DONE, JobStatus.FAILED}:
+        _fail(job, why)
+        rundir.remove(job.id)
+        _finish(db, job)
+
+
 # What the command line says when the prime tower has no room where it is.
 _NO_ROOM = ("outside of the printable area", "conflicts were detected")
 

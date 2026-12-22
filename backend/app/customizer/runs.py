@@ -402,6 +402,14 @@ def _last_line(log: str) -> str:
     return lines[-1][:500] if lines else "The generator failed without saying why."
 
 
+def give_up(db: Session, run_id: uuid.UUID, why: str) -> None:
+    """Fail a run whose worker never got to say how it went. Commits."""
+    run = db.get(CustomizerRun, run_id)
+    if run is not None and run.status not in {JobStatus.DONE, JobStatus.FAILED}:
+        _fail(run, why)
+        db.commit()
+
+
 def execute(db: Session, run_id: uuid.UUID) -> None:
     """Run one queued generation in the sandbox and store what it wrote."""
     run = db.get(CustomizerRun, run_id)

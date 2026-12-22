@@ -11,21 +11,24 @@ import datetime as dt
 import io
 import json
 import shutil
+import tracemalloc
 import uuid
 import zipfile
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import storage
 from app.catalogs.models import CatalogMember
 from app.inventory.models import Filament
+from app.jobs import service as jobs, worker
+from app.jobs.models import Job, JobStatus
 from app.models import utcnow
 from app.projects.models import Project, ProjectFile
 from app.slices import plates as slice_plates
-from app.slicing import inspect3mf, installer, prepare, presets, service
+from app.slicing import inspect3mf, installer, onbed, prepare, presets, service
 from app.slicing.families import FAMILIES
 from app.slicing.models import SliceJob, SliceJobFile, SlicerStatus, SlicerVersion
 from app.users.models import User
@@ -1454,3 +1457,82 @@ def test_a_sunken_part_is_stood_on_the_bed(tmp_path):
     assert f"{at} 42".encode() in _built(path, both)
     modifier = '<part id="2" subtype="modifier_part"></part>'
     assert f"{at} 2".encode() in _built(path, both, modifier)
+
+
+def test_a_large_model_is_read_a_piece_at_a_time(tmp_path, monkeypatch):
+    """The worker has less memory than some models take."""
+    monkeypatch.setattr(onbed, "PIECE", 64 * 1024)
+    path = tmp_path / "part.3mf"
+    vertex = '<vertex x="1.234567" y="2.345678" z="{:.6f}"/>'
+    mesh = "".join(vertex.format(n % 700 / 100 - 3) for n in range(200_000))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(
+            "3D/3dmodel.model",
+            '<model><resources><object id="1"><mesh><vertices>'
+            f"{mesh}</vertices></mesh></object></resources>"
+            '<build><item objectid="1"/><item objectid="1" '
+            'transform="1 0 0 0 0 1 0 -1 0 0 0 9"/></build></model>',
+        )
+        z.writestr("Metadata/project_settings.config", "{}")
+    size = len(mesh)
+    del mesh
+    tracemalloc.start()
+    try:
+        assert prepare.prepare(path, [{"name": n} for n in "mpf"])
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < size / 4
+    with zipfile.ZipFile(path) as z:
+        out = z.read("3D/3dmodel.model")
+    assert out.count(b"<vertex ") == 200_000
+    # Upright it reaches 3 mm under the bed; on its side, and higher, it
+    # does not.
+    assert b'<item transform="1 0 0 0 1 0 0 0 1 0 0 3" objectid="1"/>' in out
+    assert b'transform="1 0 0 0 0 1 0 -1 0 0 0 9"/>' in out
+
+
+def test_a_slice_cut_short_is_run_again_once(client, db, engine, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    body = {
+        "file_kind": "project",
+        "file_id": str(ready.id),
+        "family": "snapmaker-orca",
+        "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        "process": "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+        "filaments": ["system:Generic PLA"],
+    }
+    made = client.post("/api/v1/slices", headers=headers, json=body).json()
+    url = f"/api/v1/slices/{made['id']}"
+    job = next(
+        j
+        for j in db.scalars(select(Job).where(Job.kind == jobs.RUN_SLICE))
+        if j.payload["slice_id"] == made["id"]
+    )
+
+    def cut_short() -> None:
+        """As a worker leaves it that is killed half-way."""
+        job.status, job.attempts = JobStatus.RUNNING, job.attempts + 1
+        job.started_at = utcnow() - dt.timedelta(minutes=2)
+        row = db.get(SliceJob, uuid.UUID(made["id"]))
+        row.status, row.stage = JobStatus.RUNNING, "preparing"
+        db.commit()
+
+    cut_short()
+    with engine.connect() as busy:  # another worker is still at it
+        lock = jobs._lock(job.id)  # noqa: SLF001
+        busy.execute(select(func.pg_advisory_lock(lock)))
+        worker.recover(db)
+        assert job.status is JobStatus.RUNNING
+        busy.execute(select(func.pg_advisory_unlock(lock)))
+    worker.recover(db)
+    assert job.status is JobStatus.QUEUED
+    assert client.get(url, headers=headers).json()["error"] is None
+
+    # Cut short again, it is neither left turning nor tried for ever.
+    cut_short()
+    worker.recover(db)
+    assert job.status is JobStatus.FAILED
+    shown = client.get(url, headers=headers).json()
+    assert shown["status"] == "failed"
+    assert "cut short" in shown["error"]

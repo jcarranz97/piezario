@@ -85,7 +85,8 @@ def run_one(db: Session) -> bool:
         return True
     logger.info("job %s %s started", job.kind, job.id)
     try:
-        handler(db, job)
+        with jobs.holding(job.id):
+            handler(db, job)
     except Exception as exc:
         logger.exception("job %s %s failed", job.kind, job.id)
         db.rollback()
@@ -94,6 +95,22 @@ def run_one(db: Session) -> bool:
         jobs.finish(db, job)
         logger.info("job %s %s done", job.kind, job.id)
     return True
+
+
+# Those whose own row says how they go; the others are followed elsewhere.
+GIVE_UP: dict[str, tuple[Callable[[Session, uuid.UUID, str], None], str]] = {
+    jobs.RUN_SLICE: (slicing.give_up, "slice_id"),
+    jobs.RUN_CUSTOMIZER: (customizer_runs.give_up, "run_id"),
+}
+
+
+def recover(db: Session) -> None:
+    """Run again what a worker that died left, or say that it failed."""
+    for job in jobs.recover(db):
+        logger.warning("job %s %s given up", job.kind, job.id)
+        if job.kind in GIVE_UP:
+            fail, key = GIVE_UP[job.kind]
+            fail(db, uuid.UUID(str(job.payload[key])), jobs.CUT_SHORT)
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -144,13 +161,13 @@ def main() -> None:
         return
     stale = dt.timedelta(seconds=settings.SYNC_STALE_AFTER_SECONDS)
     with SessionLocal() as db:
-        jobs.requeue_stale(db, stale)
         scheduler.fail_stale_runs(db, stale)
     logger.info("worker started")
     next_tick = 0.0
     while not stopping:
         with SessionLocal() as db:
             if time.monotonic() >= next_tick:
+                recover(db)
                 scheduler.enqueue_due(db)
                 uploads.expire_abandoned(db)
                 slices.queue_if_pending(db)
