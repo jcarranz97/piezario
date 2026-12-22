@@ -1,6 +1,6 @@
 # Piezario chart — defaults shared by every environment.
 #
-# One file per environment sits beside this one (values-dev.yaml, later
+# One file per environment sits beside this one (values-dev.yaml,
 # values-prod.yaml) and holds only what differs: hostnames and tags.
 # Secrets are never in a values file (NFR-013); see `existingSecret`.
 

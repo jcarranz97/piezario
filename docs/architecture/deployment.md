@@ -13,11 +13,13 @@ database:
 | Environment | Namespace | Values file | Hosts | Status |
 |---|---|---|---|---|
 | Development | `piezario-dev` | `values-dev.yaml` | `piezario-dev.dev.lan`, `api.…`, `mcp.…` | Live since Phase 0 |
-| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Phase 8, once the migration is done |
+| Production | `piezario` | `values-prod.yaml` | `piezario.dev.lan`, `api.…`, `mcp.…` | Live since December 2026 |
 
 Development is redeployed from any branch to try a change in the real
 cluster; its data is disposable. Production is deployed only from
-`main`. The diagram and tables below describe one release; the
+`main`: `scripts/deploy.sh prod` refuses anything but an up-to-date
+one. A printer should be added to one of the two only, as each has its
+own bridge and its own queue. The diagram and tables below describe one release; the
 development one has the same shape.
 
 ---
@@ -98,6 +100,15 @@ browser would send it back. `frontend.displayTimeZone` sets the zone
 every date is shown in.
 
 ### Storage
+
+PostgreSQL's volume is provisioned with `Delete`. For real data, change
+it once it exists, so that removing the claim does not remove the data:
+
+```bash
+kubectl patch pv "$(kubectl -n piezario get pvc piezario-postgres-data \
+  -o jsonpath='{.spec.volumeName}')" \
+  -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+```
 
 Two volumes: PostgreSQL's, and the file store. By default both are
 `local-path`, which pins each to one node, which is the same trade colony makes, and is why
@@ -370,7 +381,7 @@ all of it is already in place.
     ```
 
     Pass the same registry to the script with `PIEZARIO_REGISTRY`.
-7. **Deploy.** `scripts/deploy.sh dev`, then read the admin password
+7. **Deploy.** `scripts/deploy.sh <env>`, then read the admin password
    back (under [Secrets](#secrets)) and sign in. A first sync of a
    GitHub catalog checks the rest: the worker, the file store, and
    egress to GitHub.
@@ -383,7 +394,7 @@ all of it is already in place.
 
 GitHub's runners cannot reach Harbor on the LAN, so CI only checks;
 images are built and pushed from a machine on the network.
-`scripts/deploy.sh dev` does all of it from a clean checkout:
+`scripts/deploy.sh dev`, or `prod`, does all of it from a clean checkout:
 
 1. Builds `piezario-backend`, `piezario-frontend` and `piezario-mcp`,
    tagged with the commit SHA, and pushes them to the `piezario`

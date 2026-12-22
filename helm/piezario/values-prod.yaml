@@ -1,0 +1,20 @@
+# The production deployment: namespace piezario, release piezario.
+#
+#   scripts/deploy.sh prod
+#
+# Deployed only from an up-to-date `main`. Its data is real: see
+# "Backups" in docs/architecture/deployment.md.
+#
+# Settings tied to one cluster — which node and folder hold the file
+# store, which networks have printers — go in values-prod.local.yaml
+# next to this file. It is gitignored, and scripts/deploy.sh adds it when
+# it exists.
+
+frontend:
+  displayTimeZone: America/Mexico_City
+
+ingress:
+  hosts:
+    frontend: piezario.dev.lan
+    backend: api.piezario.dev.lan
+    mcp: mcp.piezario.dev.lan
