@@ -7,6 +7,9 @@ const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^printer-scans\/UUID$/ },
   { method: "PATCH", pattern: /^printers\/UUID$/ },
   { method: "DELETE", pattern: /^printers\/UUID$/ },
+  { method: "POST", pattern: /^printers\/UUID\/(check|jobs|bed-clear)$/ },
+  { method: "GET", pattern: /^printers\/UUID\/history$/ },
+  { method: "POST", pattern: /^print-jobs\/UUID\/(pause|resume|cancel|move)$/ },
 ];
 
 async function handle(request: Request, { params }: { params: Promise<{ path: string[] }> }) {

@@ -1,7 +1,8 @@
 """The one process that talks to printers (NFR-025).
 
 It asks every printer how it is every couple of seconds and writes the
-answer to the printer's row, and looks for new ones when an owner asks.
+answer to the printer's row, prints what is queued (``printing``), and
+looks for new printers when an owner asks.
 Run as ``python -m app.printers.bridge``, one replica.
 """
 
@@ -25,7 +26,7 @@ from app.database import SessionLocal
 from app.jobs.models import JobStatus
 from app.jobs.worker import wait_for_schema
 from app.models import utcnow
-from app.printers import moonraker
+from app.printers import moonraker, printing
 from app.printers.models import Printer, PrinterScan
 from app.sources import crypto
 
@@ -133,6 +134,20 @@ def record(db: Session, answer: Answer) -> None:
         p.firmware, p.nozzles = i.firmware, i.nozzles
 
 
+def tend(db: Session, answer: Answer) -> None:
+    """Follow or start the printer's prints, after a look at it."""
+    p = db.get(Printer, answer.target.id)
+    if p is None or not p.active or answer.status is None:
+        return
+    t = answer.target
+    try:
+        with moonraker.connect(t.address, t.port, t.api_key) as client:
+            printing.attend(db, client, p, answer.status)
+    except moonraker.PrinterError as exc:
+        db.rollback()
+        logger.warning("printer %s: %s", t.id, exc)
+
+
 def _open(address: str) -> bool:
     with socket.socket() as s:
         s.settimeout(KNOCK)
@@ -223,6 +238,7 @@ def main() -> None:
                     with SessionLocal() as db:
                         record(db, answer)
                         db.commit()
+                        tend(db, answer)
                 with SessionLocal() as db:
                     run_scan(db, knockers)
             except Exception:

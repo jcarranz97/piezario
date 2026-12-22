@@ -3,9 +3,10 @@
 import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Select, Spinner } from "@heroui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowLeft, LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
+import { SendPrint } from "@/components/printers/send-print";
 import { useI18n } from "@/i18n/provider";
 import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets, Spool } from "@/lib/types";
 import type { ModelPlate } from "@/lib/model-file";
@@ -832,7 +833,18 @@ function Workbench({
             {error && <p className="text-sm text-danger">{error}</p>}
           </Card.Content>
         </Card>
-        {job && <Result job={job} download={download} onNoted={noted} />}
+        {job && (
+          <Result
+            job={job}
+            download={download}
+            onNoted={noted}
+            print={
+              shownNumber != null ? (
+                <SendPrint catalogId={catalogId} slug={slug} sliceId={job.id} plate={shownNumber} />
+              ) : null
+            }
+          />
+        )}
         <SliceHistory
           history={history}
           openId={job?.id ?? null}
@@ -893,8 +905,11 @@ function Result({
   job,
   download,
   onNoted,
+  print,
 }: {
   job: SliceJob;
+  /** To send the plate being looked at to a printer. */
+  print: ReactNode;
   download: SliceJob["files"][number] | null;
   onNoted: (job: SliceJob) => void;
 }) {
@@ -1013,6 +1028,7 @@ function Result({
             <span className="shrink-0 text-xs text-muted">{formatBytes(download.size_bytes)}</span>
           </a>
         )}
+        {download && print}
         {download && <SaveSlice key={`save-${job.id}`} job={job} onChange={onNoted} />}
         {download && <SliceNotes key={job.id} job={job} onChange={onNoted} />}
       </Card.Content>

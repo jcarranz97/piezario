@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.printers.models import PrintJob
 from app.slicing.models import SliceComment, SliceJob, SlicePrint
 from app.slicing.schemas import SliceCommentOut
 from app.users.models import User
@@ -21,6 +22,7 @@ def kept() -> ColumnElement[bool]:
         SliceJob.name.is_not(None),
         exists().where(SlicePrint.job_id == SliceJob.id),
         exists().where(SliceComment.job_id == SliceJob.id),
+        exists().where(PrintJob.slice_job_id == SliceJob.id),
     )
 
 

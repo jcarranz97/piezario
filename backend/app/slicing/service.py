@@ -49,6 +49,7 @@ from app.jobs import service as jobs
 from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member
+from app.printers.models import RUNNING, PrintJob, PrintStatus
 from app.projects.models import Project, ProjectFile
 from app.slices import extract, plates as slice_plates
 from app.slicing import families, feedback, inspect3mf, installer, prepare, presets
@@ -1681,7 +1682,23 @@ def name_slice(
 
 
 def remove_rows(db: Session, caller: CallerInfo, job: SliceJob) -> set[str]:
-    """Delete a slice's rows, unsaved; the stored files it leaves behind."""
+    """Delete a slice's rows, unsaved; the stored files it leaves behind.
+
+    Not while a printer has it to print, or is printing it.
+    """
+    if db.scalar(
+        select(
+            exists().where(
+                PrintJob.slice_job_id == job.id,
+                PrintJob.status.in_([*RUNNING, PrintStatus.QUEUED]),
+            )
+        )
+    ):
+        raise SlicingError(
+            "SLICE_PRINTING",
+            "This slice is in a printer's queue; take it out of there first.",
+            status_code=409,
+        )
     keys = set(
         db.scalars(
             select(SliceJobFile.storage_key).where(SliceJobFile.job_id == job.id)

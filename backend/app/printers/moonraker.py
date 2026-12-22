@@ -1,11 +1,13 @@
 """Reading a Klipper printer through Moonraker (IR-008).
 
-Only what is asked for here is ever sent, and all of it is a ``GET``:
-nothing in this module can move, heat, start or stop a printer.
+The first half only reads. The second is everything a printer can be told
+to do: take a file, print it, pause, resume and cancel. There is no way
+here to send it a line of G-code, a temperature or a move (FR-314).
 """
 
+import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, BinaryIO
 
 import httpx
 
@@ -185,3 +187,121 @@ def read_status(client: httpx.Client) -> dict[str, Any]:
         },
         "toolheads": _toolheads(o),
     }
+
+
+# --- what a printer can be told to do -------------------------------------------
+
+UPLOAD_TIMEOUT = 300.0
+START_TIMEOUT = 60.0
+# What Moonraker's own start hands the printer from the file it has read,
+# under the names the Snapmaker U1's firmware takes them by.
+METADATA = {
+    "line_width": "line_width",
+    "layer_height": "layer_height",
+    "outer_wall_speed": "outer_wall_speed",
+    "nozzle_diameter_list": "nozzle_diameter_list",
+    "nozzle_temp": "nozzle_temp",
+    "filament_type": "filament_type",
+    "filament_flow_ratio": "filament_flow_ratio",
+    "filament_diameter": "filament_diameter",
+    "filament_max_volumetric_speed": "filament_max_volumetric_speed",
+    "filament_used_g": "filament_weight",
+    "filament_used_mm": "filament_used_mm",
+    "outer_wall_acceleration": "outer_wall_acceleration",
+    "filament_volume_type": "filament_volume_type",
+    "print_sequence": "print_sequence",
+    "outer_wall_speed_list": "outer_wall_speed_list",
+    "outer_wall_acceleration_list": "outer_wall_acceleration_list",
+    "process_flow_support": "process_flow_support",
+    "filament_is_support": "filament_is_support",
+    "slicer": "slicer",
+    "slicer_version": "slicer_version",
+}
+_SAFE_NAME = re.compile(r"[A-Za-z0-9._-]{1,120}\.gcode")
+
+
+def _post(
+    client: httpx.Client,
+    path: str,
+    timeout: float = TIMEOUT,
+    **kwargs: Any,  # noqa: ANN401 — httpx's own
+) -> None:
+    try:
+        r = client.post(path, timeout=timeout, **kwargs)
+    except httpx.HTTPError as exc:
+        msg = "The printer does not answer."
+        raise PrinterError(msg) from exc
+    if r.is_success:
+        return
+    try:
+        said = str(r.json()["error"]["message"])
+    except (ValueError, KeyError, TypeError):
+        said = f"error {r.status_code}"
+    msg = f"The printer refused: {said[:400]}"
+    raise PrinterError(msg)
+
+
+def upload(client: httpx.Client, source: BinaryIO, filename: str, sha256: str) -> None:
+    """Put a file among the printer's own, checked on arrival. Prints nothing."""
+    _post(
+        client,
+        "/server/files/upload",
+        UPLOAD_TIMEOUT,
+        data={"root": "gcodes", "checksum": sha256, "print": "false"},
+        files={"file": (filename, source, "application/octet-stream")},
+    )
+
+
+def start(
+    client: httpx.Client, filename: str, tools: dict[int, int], options: dict[str, Any]
+) -> None:
+    """Print an uploaded file, each slot from the toolhead given for it.
+
+    Moonraker's plain start knows nothing of toolheads, so this is the
+    U1's own start command with the same parameters its screen gives.
+    Slots and toolheads count from 1 here and from 0 there.
+    """
+    if not _SAFE_NAME.fullmatch(filename):
+        msg = "That file name cannot be printed."
+        raise PrinterError(msg)
+    meta = _get(client, "/server/files/metadata", filename=filename)
+    given: dict[str, Any] = {
+        "map_table": [[slot - 1, tool - 1] for slot, tool in sorted(tools.items())],
+        "bed_level": int(bool(options.get("bed_level", True))),
+        "flow_calibrate": int(bool(options.get("flow_calibrate", False))),
+        "time_lapse_camera": int(bool(options.get("timelapse", False))),
+    }
+    for name, key in METADATA.items():
+        value = meta.get(key)
+        if name == "filament_type" and value is not None:
+            value = [t or "NONE" for t in str(value).split(";")]
+        if value is not None:
+            given[name] = value
+    script = f'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="{filename}"'
+    for name, value in given.items():
+        text = str(value)
+        if any(c in text for c in '"\n\r;'):
+            continue  # nothing the start needs is written like that
+        script += f' {name.upper()}="{text}"'
+    _post(client, "/printer/gcode/script", START_TIMEOUT, json={"script": script})
+
+
+def command(client: httpx.Client, what: str) -> None:
+    """Pause, resume or cancel what is printing."""
+    if what not in {"pause", "resume", "cancel"}:
+        raise ValueError(what)
+    _post(client, f"/printer/print/{what}", START_TIMEOUT)
+
+
+def ending(client: httpx.Client, filename: str) -> tuple[str, int | None] | None:
+    """How the last print of a file ended, and its seconds; None if it has not."""
+    jobs = _get(client, "/server/history/list", limit="10", order="desc").get("jobs")
+    for job in jobs if isinstance(jobs, list) else []:
+        if job.get("filename") != filename:
+            continue
+        status = str(job.get("status"))
+        if status == "in_progress":
+            return None
+        seconds = _number(job.get("total_duration"))
+        return status, int(seconds) if seconds else None
+    return None

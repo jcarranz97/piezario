@@ -1,12 +1,23 @@
 """Printers: the catalog's, and finding new ones."""
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Response
 
 from app.dependencies import Caller, DbSession
-from app.printers import service
-from app.printers.schemas import PrinterIn, PrinterOut, PrinterPatch, ScanOut
+from app.printers import queue, service
+from app.printers.schemas import (
+    CheckIn,
+    CheckOut,
+    MoveIn,
+    PrinterIn,
+    PrinterOut,
+    PrinterPatch,
+    PrintJobOut,
+    ScanOut,
+    SendIn,
+)
 
 router = APIRouter(tags=["printers"])
 
@@ -56,3 +67,49 @@ def start_scan(db: DbSession, caller: Caller, catalog_id: uuid.UUID) -> ScanOut:
 def get_scan(db: DbSession, caller: Caller, scan_id: uuid.UUID) -> ScanOut:
     """A scan, to poll. Owner."""
     return service.get_scan(db, caller, scan_id)
+
+
+@router.post("/printers/{printer_id}/check", response_model=CheckOut)
+def check(
+    db: DbSession, caller: Caller, printer_id: uuid.UUID, body: CheckIn
+) -> CheckOut:
+    """Whether a plate can go to a printer, and from which toolheads."""
+    return queue.check(db, caller, printer_id, body)
+
+
+@router.post("/printers/{printer_id}/jobs", response_model=PrintJobOut, status_code=201)
+def send(
+    db: DbSession, caller: Caller, printer_id: uuid.UUID, body: SendIn
+) -> PrintJobOut:
+    """Put a plate in a printer's queue."""
+    return queue.send(db, caller, printer_id, body)
+
+
+@router.get("/printers/{printer_id}/history", response_model=list[PrintJobOut])
+def history(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> list[PrintJobOut]:
+    """What a printer has printed for the catalog."""
+    return queue.history(db, caller, printer_id)
+
+
+@router.post("/printers/{printer_id}/bed-clear", status_code=204)
+def bed_clear(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
+    """Say the bed is clear, so the next print may start."""
+    queue.bed_clear(db, caller, printer_id)
+    return Response(status_code=204)
+
+
+@router.post("/print-jobs/{job_id}/move", response_model=PrintJobOut)
+def move(db: DbSession, caller: Caller, job_id: uuid.UUID, body: MoveIn) -> PrintJobOut:
+    """Reorder a waiting print."""
+    return queue.move(db, caller, job_id, body.direction)
+
+
+@router.post("/print-jobs/{job_id}/{what}", response_model=PrintJobOut)
+def ask(
+    db: DbSession,
+    caller: Caller,
+    job_id: uuid.UUID,
+    what: Literal["pause", "resume", "cancel"],
+) -> PrintJobOut:
+    """Pause, resume or cancel a print."""
+    return queue.ask(db, caller, job_id, what)

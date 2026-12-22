@@ -71,6 +71,8 @@ services:
     container_name: piezario-printers
     environment: *backend-env
     command: ["python", "-m", "app.printers.bridge"]
+    volumes:
+      - files:/data/files:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

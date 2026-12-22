@@ -1,0 +1,245 @@
+"use client";
+
+import { AlertDialog, Button, Chip, Spinner } from "@heroui/react";
+import { type ReactNode, useEffect, useState } from "react";
+import { LuArrowDown, LuArrowUp, LuPause, LuPlay, LuX } from "react-icons/lu";
+
+import { duration } from "@/components/lab/plate-stats";
+import { useI18n } from "@/i18n/provider";
+import { formatDateTime } from "@/lib/format";
+import { callPrinters } from "@/lib/printers-api";
+import type { Printer, PrintJob } from "@/lib/types";
+
+/** A button that asks before doing something to a printer. */
+function Asked({
+  label,
+  title,
+  body,
+  yes,
+  no,
+  variant,
+  icon,
+  isDisabled,
+  onYes,
+}: {
+  label: string;
+  title: string;
+  body: string;
+  yes: string;
+  no: string;
+  variant: "primary" | "danger";
+  icon?: ReactNode;
+  isDisabled?: boolean;
+  onYes: () => void;
+}) {
+  return (
+    <AlertDialog>
+      <Button size="sm" variant={variant === "danger" ? "secondary" : "primary"} isDisabled={isDisabled}>
+        {icon} {label}
+      </Button>
+      <AlertDialog.Backdrop>
+        <AlertDialog.Container>
+          <AlertDialog.Dialog className="sm:max-w-[420px]">
+            <AlertDialog.Header>
+              <AlertDialog.Icon status={variant === "danger" ? "danger" : "warning"} />
+              <AlertDialog.Heading>{title}</AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body>
+              <p>{body}</p>
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button slot="close" variant="tertiary">
+                {no}
+              </Button>
+              <Button slot="close" variant={variant} onPress={onYes}>
+                {yes}
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+    </AlertDialog>
+  );
+}
+
+/** What a printer prints for the catalog, what waits, and what it printed. */
+export function PrintQueue({ printer, onChange }: { printer: Printer; onChange: () => void }) {
+  const { dict } = useI18n();
+  const t = dict.printing;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const running = printer.jobs.find((j) => j.status !== "queued") ?? null;
+  const waiting = printer.jobs.filter((j) => j.status === "queued");
+  const free = printer.state === "idle" || printer.state === "finished";
+
+  async function act(path: string, body?: object) {
+    setBusy(true);
+    setError(null);
+    try {
+      await callPrinters(path, "POST", body);
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const still = busy || Boolean(running?.command);
+
+  return (
+    <div className="flex flex-col gap-4 border-t border-separator pt-4">
+      {running && (
+        <div className="flex flex-wrap items-center gap-2">
+          {running.status === "uploading" ? (
+            <span className="flex items-center gap-2 text-sm">
+              <Spinner size="sm" /> {t.bedStarting}
+            </span>
+          ) : (
+            <>
+              {running.status === "printing" ? (
+                <Button size="sm" variant="secondary" isDisabled={still} onPress={() => act(`print-jobs/${running.id}/pause`)}>
+                  <LuPause className="size-3.5" aria-hidden /> {t.pause}
+                </Button>
+              ) : (
+                <Button size="sm" variant="primary" isDisabled={still} onPress={() => act(`print-jobs/${running.id}/resume`)}>
+                  <LuPlay className="size-3.5" aria-hidden /> {t.resume}
+                </Button>
+              )}
+              <Asked
+                label={t.cancel}
+                title={t.cancelTitle}
+                body={t.cancelBody}
+                yes={t.cancel}
+                no={t.keep}
+                variant="danger"
+                icon={<LuX className="size-3.5" aria-hidden />}
+                isDisabled={still}
+                onYes={() => act(`print-jobs/${running.id}/cancel`)}
+              />
+              {running.command && <span className="text-xs text-muted">{t.asked[running.command]}</span>}
+            </>
+          )}
+          {running.error && <p className="w-full text-sm text-danger">{running.error}</p>}
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">{t.next}</h3>
+          <ol className="flex flex-col gap-1">
+            {waiting.map((j, i) => (
+              <li key={j.id} className="flex items-center gap-1 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate" title={j.name}>
+                    {i + 1}. {j.name}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {[
+                      j.estimated_seconds != null ? duration(j.estimated_seconds) : null,
+                      j.requested_by ? t.by.replace("{who}", j.requested_by) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {j.error && <span className="block text-xs text-danger">{j.error}</span>}
+                </span>
+                {waiting.length > 1 &&
+                  (["up", "down"] as const).map((direction) => (
+                    <Button
+                      key={direction}
+                      size="sm"
+                      variant="ghost"
+                      isIconOnly
+                      aria-label={`${t[direction]}: ${j.name}`}
+                      isDisabled={busy || (direction === "up" ? i === 0 : i === waiting.length - 1)}
+                      onPress={() => act(`print-jobs/${j.id}/move`, { direction })}
+                    >
+                      {direction === "up" ? <LuArrowUp className="size-3.5" /> : <LuArrowDown className="size-3.5" />}
+                    </Button>
+                  ))}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isIconOnly
+                  aria-label={`${t.takeOut}: ${j.name}`}
+                  isDisabled={busy}
+                  onPress={() => act(`print-jobs/${j.id}/cancel`)}
+                >
+                  <LuX className="size-3.5" />
+                </Button>
+              </li>
+            ))}
+          </ol>
+          {!running && free && !printer.bed_clear && (
+            <div className="flex flex-col items-start gap-2 rounded-lg bg-default p-3">
+              <p className="text-sm font-medium">{t.bedQuestion}</p>
+              <Asked
+                label={t.bedStart.replace("{name}", waiting[0].name)}
+                title={t.bedConfirmTitle}
+                body={t.bedConfirmBody}
+                yes={t.start}
+                no={dict.common.cancel}
+                variant="primary"
+                isDisabled={busy}
+                onYes={() => act(`printers/${printer.id}/bed-clear`)}
+              />
+            </div>
+          )}
+          {!running && free && printer.bed_clear && (
+            <p className="flex items-center gap-2 text-sm">
+              <Spinner size="sm" /> {t.bedStarting}
+            </p>
+          )}
+          {(running || !free) && <p className="text-xs text-muted">{t.whenFree}</p>}
+        </div>
+      )}
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <History printerId={printer.id} stamp={printer.jobs.map((j) => j.id).join()} />
+    </div>
+  );
+}
+
+function History({ printerId, stamp }: { printerId: string; stamp: string }) {
+  const { dict, locale, timeZone } = useI18n();
+  const t = dict.printing;
+  const [open, setOpen] = useState(false);
+  const [jobs, setJobs] = useState<PrintJob[] | null>(null);
+  // Read when opened, and again whenever the queue has changed since.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    callPrinters<PrintJob[]>(`printers/${printerId}/history`)
+      .then((all) => live && setJobs(all))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open, stamp, printerId]);
+  return (
+    <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer text-muted">{t.history}</summary>
+      {jobs?.length === 0 && <p className="mt-2 text-muted">{t.noHistory}</p>}
+      <ul className="mt-2 flex flex-col gap-2">
+        {jobs?.map((j) => (
+          <li key={j.id}>
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 truncate">{j.name}</span>
+              <Chip size="sm" variant="soft" color={j.status === "finished" ? "success" : j.status === "failed" ? "danger" : "default"}>
+                {t.outcomes[j.status] ?? j.status}
+              </Chip>
+            </span>
+            <span className="text-xs text-muted">
+              {[
+                j.finished_at ? formatDateTime(j.finished_at, { locale, timeZone }) : null,
+                j.reported_seconds != null ? duration(j.reported_seconds) : null,
+                j.requested_by ? t.by.replace("{who}", j.requested_by) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {j.error && <span className="block text-xs text-danger">{j.error}</span>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

@@ -37,10 +37,16 @@ spec:
             {{- include "piezario.appEnv" . | nindent 12 }}
             - name: PRINTER_SUBNETS
               value: {{ .Values.printers.subnets | toJson | quote }}
+          volumeMounts:
+            - name: files
+              mountPath: /data/files
+              readOnly: true  # it only sends what is there
           resources:
             {{- toYaml .Values.printers.resources | nindent 12 }}
           securityContext:
             {{- include "piezario.containerSecurity" . | nindent 12 }}
+      volumes:
+        {{- include "piezario.filesVolume" . | nindent 8 }}
 {{- if .Values.printers.subnets }}
 ---
 # Everything else keeps its network but for the printers' own port.

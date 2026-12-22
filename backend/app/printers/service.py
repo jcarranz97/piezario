@@ -17,7 +17,14 @@ from app.exceptions import AppExceptionError
 from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member, require_owner
-from app.printers.models import Printer, PrinterKind, PrinterScan
+from app.printers.models import (
+    RUNNING,
+    Printer,
+    PrinterKind,
+    PrinterScan,
+    PrintJob,
+    PrintStatus,
+)
 from app.printers.schemas import (
     FoundPrinter,
     PrinterIn,
@@ -49,6 +56,17 @@ class PrinterExistsError(AppExceptionError):
         )
 
 
+class PrinterBusyError(AppExceptionError):
+    """It is printing something this catalog sent it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "PRINTER_BUSY",
+            "It is printing something sent from here; wait or cancel it first.",
+            status_code=409,
+        )
+
+
 def _state(p: Printer) -> PrinterState:
     if p.status_at is None or p.status is None:
         return "offline" if p.contact_error else "connecting"
@@ -73,6 +91,7 @@ def _out(p: Printer) -> PrinterOut:
         status=p.status,
         status_at=p.status_at,
         contact_error=p.contact_error,
+        bed_clear=p.bed_clear,
     )
 
 
@@ -86,7 +105,11 @@ def list_printers(
         .where(Printer.catalog_id == catalog_id, Printer.active)
         .order_by(Printer.name)
     )
-    return [_out(p) for p in rows]
+    from app.printers import queue  # noqa: PLC0415 — it builds on this module
+
+    return [
+        _out(p).model_copy(update={"jobs": queue.of_printer(db, p.id)}) for p in rows
+    ]
 
 
 def _owned(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> Printer:
@@ -173,6 +196,20 @@ def change_printer(
 def remove_printer(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> None:
     """Forget a printer, its credentials first. Owner."""
     p = _owned(db, caller, printer_id)
+    busy = db.scalar(
+        select(PrintJob.id).where(
+            PrintJob.printer_id == p.id, PrintJob.status.in_(RUNNING)
+        )
+    )
+    if busy is not None:
+        raise PrinterBusyError
+    for job in db.scalars(
+        select(PrintJob).where(
+            PrintJob.printer_id == p.id, PrintJob.status == PrintStatus.QUEUED
+        )
+    ):
+        job.status = PrintStatus.CANCELLED
+        job.finished_at = utcnow()
     p.active = False
     p.credentials = None
     _audit(db, caller, p, "printer.remove")

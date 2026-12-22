@@ -8,24 +8,12 @@ import { duration } from "@/components/lab/plate-stats";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
+import { callPrinters } from "@/lib/printers-api";
 import type { Printer, PrinterScan, PrinterState } from "@/lib/types";
 
-const POLL_MS = 3000;
+import { PrintQueue } from "./print-queue";
 
-async function call<T>(path: string, method = "GET", body?: object): Promise<T> {
-  const r = await fetch(`/api/printers/${path}`, {
-    method,
-    cache: "no-store",
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const reply = await r.json().catch(() => null);
-  if (!r.ok) {
-    const first = reply?.error?.details?.errors?.[0]?.message;
-    throw new Error(first ?? reply?.error?.message ?? `HTTP ${r.status}`);
-  }
-  return reply as T;
-}
+const POLL_MS = 3000;
 
 /** The catalog's printers, asked after every few seconds while looked at. */
 export function Printers({ catalogId, isOwner }: { catalogId: string; isOwner: boolean }) {
@@ -36,7 +24,7 @@ export function Printers({ catalogId, isOwner }: { catalogId: string; isOwner: b
 
   const refresh = useCallback(
     () =>
-      call<Printer[]>(`catalogs/${catalogId}/printers`)
+      callPrinters<Printer[]>(`catalogs/${catalogId}/printers`)
         .then((all) => {
           setPrinters(all);
           setError(null);
@@ -208,6 +196,7 @@ function PrinterCard({ printer: p, isOwner, onChange }: { printer: Printer; isOw
             ))}
           </dl>
         )}
+        <PrintQueue printer={p} onChange={onChange} />
       </Card.Content>
     </Card>
   );
@@ -227,7 +216,7 @@ function AddPrinter({ catalogId, onAdded, open }: { catalogId: string; onAdded: 
   useEffect(() => {
     if (!scan || !looking) return;
     const timer = setTimeout(() => {
-      call<PrinterScan>(`printer-scans/${scan.id}`)
+      callPrinters<PrinterScan>(`printer-scans/${scan.id}`)
         .then(setScan)
         .catch((e: Error) => {
           setError(e.message);
@@ -250,7 +239,7 @@ function AddPrinter({ catalogId, onAdded, open }: { catalogId: string; onAdded: 
   }
   const add = (body: { address: string; port?: number; name?: string; api_key?: string }) =>
     attempt(async () => {
-      await call(`catalogs/${catalogId}/printers`, "POST", body);
+      await callPrinters(`catalogs/${catalogId}/printers`, "POST", body);
       setAddress("");
       setApiKey("");
       setScan((s) => s && { ...s, found: s.found.map((f) => (f.address === body.address ? { ...f, added: true } : f)) });
@@ -267,7 +256,7 @@ function AddPrinter({ catalogId, onAdded, open }: { catalogId: string; onAdded: 
             className="self-start"
             isDisabled={looking || busy}
             onPress={() =>
-              attempt(async () => setScan(await call<PrinterScan>(`catalogs/${catalogId}/printer-scans`, "POST")))
+              attempt(async () => setScan(await callPrinters<PrinterScan>(`catalogs/${catalogId}/printer-scans`, "POST")))
             }
           >
             {looking ? <Spinner size="sm" /> : <LuRadar className="size-4" aria-hidden />}

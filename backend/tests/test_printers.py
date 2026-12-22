@@ -1,6 +1,8 @@
 """Printers: finding, adding and watching them (FR-309 to FR-311)."""
 
 import datetime as dt
+import json
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -8,11 +10,21 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from app import storage
+from app.audit_log.models import ActionChannel
 from app.catalogs.models import CatalogMember
 from app.config import settings
+from app.jobs.models import JobStatus
 from app.models import utcnow
-from app.printers import bridge, moonraker
-from app.printers.models import Printer
+from app.printers import bridge, moonraker, printing
+from app.printers.models import Printer, PrintJob, PrintStatus
+from app.slicing.models import (
+    SliceJob,
+    SliceJobFile,
+    SlicePrint,
+    SlicerStatus,
+    SlicerVersion,
+)
 from app.users.models import User
 from tests.conftest import auth
 
@@ -34,6 +46,10 @@ class FakePrinter:
         self.asked: list[tuple[str, str]] = []
         self.key: str | None = None
         self.down = False
+        self.uploaded: list[bytes] = []
+        self.script = ""
+        self.refuse: dict[str, str] = {}
+        self.jobs: list[dict[str, Any]] = []
         self.objects: dict[str, Any] = {
             "webhooks": {"state": "ready", "state_message": "Printer is ready"},
             "print_stats": {
@@ -58,12 +74,42 @@ class FakePrinter:
             },
         }
 
+    def told(self) -> list[str]:
+        """What it was told to do, in order."""
+        return [path for method, path in self.asked if method == "POST"]
+
+    def end(self, how: str) -> None:
+        state = {"completed": "complete", "cancelled": "cancelled"}.get(how, "error")
+        self.objects["print_stats"]["state"] = state
+        self.jobs[0] |= {"status": how, "total_duration": 171.6}
+
+    def _do(self, request: httpx.Request) -> httpx.Response:
+        path, stats = request.url.path, self.objects["print_stats"]
+        if path in self.refuse:
+            return httpx.Response(400, json={"error": {"message": self.refuse[path]}})
+        if path == "/server/files/upload":
+            self.uploaded.append(request.content)
+        elif path == "/printer/gcode/script":
+            self.script = json.loads(request.content)["script"]
+            name = self.script.split('FILENAME="')[1].split('"')[0]
+            stats |= {"state": "printing", "filename": name}
+            self.jobs.insert(0, {"filename": name, "status": "in_progress"})
+        elif path == "/printer/print/pause":
+            stats["state"] = "paused"
+        elif path == "/printer/print/resume":
+            stats["state"] = "printing"
+        elif path == "/printer/print/cancel":
+            self.end("cancelled")
+        return httpx.Response(200, json={"result": "ok"})
+
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.asked.append((request.method, request.url.path))
         if self.down:
             raise httpx.ConnectTimeout("no answer")
         if self.key and request.headers.get("X-Api-Key") != self.key:
             return httpx.Response(401, json={"error": {"message": "Unauthorized"}})
+        if request.method == "POST":
+            return self._do(request)
         product = {
             "machine_type": "Snapmaker U1",
             "device_name": "Workshop",
@@ -74,7 +120,14 @@ class FakePrinter:
             "/machine/system_info": {"system_info": {"product_info": product}},
             "/printer/info": {"hostname": "lava", "state": "ready"},
             "/printer/objects/query": {"status": self.objects},
-            "/server/files/metadata": {"estimated_time": 4000},
+            "/server/files/metadata": {
+                "estimated_time": 4000,
+                "nozzle_diameter_list": [0.4],
+                "filament_type": "PLA;",
+                "filament_weight": [0.43],
+                "slicer": 'odd"; M104 S999',
+            },
+            "/server/history/list": {"jobs": self.jobs},
         }[request.url.path]
         return httpx.Response(200, json={"result": result})
 
@@ -99,8 +152,11 @@ def _round(db, identified=None) -> None:
     """What the bridge does every couple of seconds."""
     estimates = bridge.Estimates()
     for target in bridge.targets(db, identified or {}):
-        bridge.record(db, bridge.ask(target, estimates))
-    db.commit()
+        answer = bridge.ask(target, estimates)
+        bridge.record(db, answer)
+        db.commit()
+        bridge.tend(db, answer)
+    db.expire_all()
 
 
 def _owner(db, catalog) -> User:
@@ -240,3 +296,287 @@ def test_a_scan_finds_printers(  # noqa: PLR0913, PLR0917
     told = client.get(f"/api/v1/printer-scans/{blind['id']}", headers=headers).json()
     assert told["status"] == "failed"
     assert "by its address" in told["error"]
+
+
+# --- printing -----------------------------------------------------------------
+
+GCODE = """; HEADER
+G1 X1 Y1 E1
+; first_layer_bed_temperature = {bed}
+; nozzle_diameter = {nozzle},{nozzle},{nozzle},{nozzle}
+; printer_model = {model}
+"""
+
+
+@pytest.fixture
+def workshop(client, db, gh_catalog, printer):
+    """A free printer in the catalog, seen once."""
+    printer.objects["print_stats"]["state"] = "standby"
+    printer.objects["extruder1"]["nozzle_diameter"] = 0.4
+    loaded = printer.objects["print_task_config"]
+    loaded["filament_exist"] = [True, True, True, False]
+    loaded["filament_type"] = ["PLA", "ABS", "PLA", "NONE"]
+    loaded["filament_color_rgba"] = ["F55A7CFF", "8C9099FF", "111111FF", "FFFFFFFF"]
+    p = client.post(
+        f"/api/v1/catalogs/{gh_catalog.id}/printers",
+        headers=auth(_owner(db, gh_catalog)),
+        json={"address": ADDRESS},
+    ).json()
+    _round(db)
+    return p
+
+
+@pytest.fixture
+def sliced(db, gh_catalog):
+    """Makes finished slices, as the slicer would leave them."""
+    version = SlicerVersion(
+        family="snapmaker-orca", version="1", status=SlicerStatus.ACTIVE
+    )
+    db.add(version)
+    db.flush()
+
+    def make(*filaments, bed=65, nozzle=0.4, model="Snapmaker U1") -> SliceJob:
+        text = GCODE.format(bed=bed, nozzle=nozzle, model=model)
+        sha, key = storage.save_bytes(text.encode(), gh_catalog.id)
+        plate = {
+            "plate": 1,
+            "names": ["Link"],
+            "seconds": 155,
+            "grams": 0.43,
+            "filaments": [
+                {"slot": n, "type": kind, "color": color, "grams": 0.4, "metres": 0.1}
+                for n, (kind, color) in enumerate(filaments, 1)
+            ],
+        }
+        job = SliceJob(
+            catalog_id=gh_catalog.id,
+            input_name="Eslabón pequeño.3mf",
+            family=version.family,
+            slicer_version_id=version.id,
+            presets={"process": {"ref": "x", "name": "0.20mm"}},
+            channel=ActionChannel.WEB,
+            cache_key=uuid.uuid4().hex,
+            status=JobStatus.DONE,
+            summary={"sliced": True, "plates": 1, "per_plate": [plate]},
+        )
+        db.add(job)
+        db.flush()
+        db.add(
+            SliceJobFile(
+                job_id=job.id,
+                rel_path="plate_1.gcode",
+                size_bytes=len(text),
+                content_hash=sha,
+                storage_key=key,
+            )
+        )
+        db.commit()
+        return job
+
+    return make
+
+
+def _queue(client, headers, catalog) -> dict[str, Any]:
+    (p,) = client.get(f"/api/v1/catalogs/{catalog.id}/printers", headers=headers).json()
+    return p
+
+
+def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0917
+    client, db, gh_catalog, printer, workshop, sliced
+):
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}"
+    job = sliced(("PLA", "#111111"), ("ABS", "#8C9099"))
+    body = {"slice_id": str(job.id), "plate": 1}
+    seen = client.post(f"{url}/check", headers=headers, json=body).json()
+    # By material and then colour: the black PLA is in 3. Its nozzle is not.
+    assert [(s["slot"], s["tool"]) for s in seen["slots"]] == [(1, 3), (2, 2)]
+    assert [f["code"] for f in seen["findings"]] == ["nozzle"]
+    refused = client.post(f"{url}/jobs", headers=headers, json=body)
+    assert refused.status_code == 422
+    body["tools"] = {"1": 1}
+    sent = client.post(f"{url}/jobs", headers=headers, json=body)
+    assert sent.status_code == 201, sent.text
+
+    for _ in range(3):
+        _round(db)
+    assert printer.told() == []
+    p = _queue(client, headers, gh_catalog)
+    assert [j["status"] for j in p["jobs"]] == ["queued"]
+    assert not p["bed_clear"]
+    # What a printer is to print cannot be deleted under it.
+    assert client.delete(f"/api/v1/slices/{job.id}", headers=headers).status_code == 409
+
+    assert client.post(f"{url}/bed-clear", headers=headers).status_code == 204
+    _round(db)
+    assert printer.told() == ["/server/files/upload", "/printer/gcode/script"]
+    assert b"printer_model = Snapmaker U1" in printer.uploaded[0]
+    script = printer.script
+    assert script.startswith(
+        'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="Eslabon-pequeno-p1-'
+    )
+    assert 'MAP_TABLE="[[0, 0], [1, 1]]"' in script
+    assert 'BED_LEVEL="1"' in script
+    assert """FILAMENT_TYPE="['PLA', 'NONE']" """.strip() in script
+    assert 'FILAMENT_USED_G="[0.43]"' in script
+    assert "M104" not in script  # nothing in a file can add a command
+    assert "\n" not in script
+    p = _queue(client, headers, gh_catalog)
+    assert (p["jobs"][0]["status"], p["bed_clear"]) == ("printing", False)
+    # The word is not taken while something is on the bed.
+    assert client.post(f"{url}/bed-clear", headers=headers).status_code == 409
+
+    client.post(f"{url}/jobs", headers=headers, json=body)
+    _round(db)
+    printer.end("completed")
+    for _ in range(3):
+        _round(db)
+    # Finished, with the part still on it: the second one waits.
+    assert len(printer.told()) == 2
+    p = _queue(client, headers, gh_catalog)
+    assert [j["status"] for j in p["jobs"]] == ["queued"]
+    (done,) = client.get(f"{url}/history", headers=headers).json()
+    assert (done["status"], done["reported_seconds"]) == ("finished", 171)
+    prints = db.scalars(select(SlicePrint).where(SlicePrint.job_id == job.id)).all()
+    assert len(prints) == 1  # counted by itself
+
+
+def test_a_print_is_paused_resumed_and_cancelled(  # noqa: PLR0913, PLR0917
+    client, db, make_user, gh_catalog, printer, workshop, sliced
+):
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}"
+    body = {"slice_id": str(sliced(("PLA", "#F55A7C")).id), "plate": 1}
+    job = client.post(f"{url}/jobs", headers=headers, json=body).json()
+    mine = f"/api/v1/print-jobs/{job['id']}"
+    assert client.post(f"{mine}/pause", headers=headers).status_code == 409
+    client.post(f"{url}/bed-clear", headers=headers)
+    _round(db)
+    _round(db)
+    stranger = auth(make_user("eve"))
+    assert client.post(f"{mine}/cancel", headers=stranger).status_code == 404
+
+    def told(what: str) -> str:
+        assert client.post(f"{mine}/{what}", headers=headers).json()["command"] == what
+        _round(db)
+        _round(db)
+        jobs = _queue(client, headers, gh_catalog)["jobs"]
+        return jobs[0]["status"] if jobs else "gone"
+
+    assert told("pause") == "paused"
+    assert told("resume") == "printing"
+    printer.refuse["/printer/print/pause"] = "Not now"
+    assert told("pause") == "printing"
+    assert "Not now" in _queue(client, headers, gh_catalog)["jobs"][0]["error"]
+    assert told("cancel") == "gone"
+    assert printer.told()[2:] == [
+        f"/printer/print/{w}" for w in ("pause", "resume", "pause", "cancel")
+    ]
+    (row,) = client.get(f"{url}/history", headers=headers).json()
+    assert row["status"] == "cancelled"
+    assert not _queue(client, headers, gh_catalog)["bed_clear"]
+
+
+def test_whatever_goes_wrong_nothing_starts_twice(  # noqa: PLR0913, PLR0917
+    client, db, gh_catalog, printer, workshop, sliced, monkeypatch
+):
+    monkeypatch.setattr(printing, "LOOKS", 1)
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}"
+    body = {"slice_id": str(sliced(("PLA", "#F55A7C")).id), "plate": 1}
+    client.post(f"{url}/jobs", headers=headers, json=body)
+
+    def clear_and_wait() -> dict[str, Any]:
+        client.post(f"{url}/bed-clear", headers=headers)
+        for _ in range(3):
+            _round(db)
+        return _queue(client, headers, gh_catalog)
+
+    # The upload fails: it keeps its place, and the word is spent.
+    printer.refuse["/server/files/upload"] = "Disk full"
+    p = clear_and_wait()
+    assert (p["jobs"][0]["status"], p["bed_clear"]) == ("queued", False)
+    assert "Disk full" in p["jobs"][0]["error"]
+    assert printer.told() == ["/server/files/upload"]
+
+    # The filament was changed since it was sent.
+    printer.refuse.clear()
+    loaded = printer.objects["print_task_config"]
+    loaded["filament_type"][0] = "PETG"
+    p = clear_and_wait()
+    assert "another material" in p["jobs"][0]["error"]
+    loaded["filament_type"][0] = "PLA"
+
+    # Somebody prints from elsewhere: the word is not kept for later.
+    client.post(f"{url}/bed-clear", headers=headers)
+    printer.objects["print_stats"] |= {"state": "printing", "filename": "other.gcode"}
+    _round(db)
+    printer.objects["print_stats"]["state"] = "complete"
+    _round(db)
+    p = _queue(client, headers, gh_catalog)
+    assert (p["jobs"][0]["status"], p["bed_clear"]) == ("queued", False)
+    assert len(printer.told()) == 1
+
+    # The start is refused: it failed, and is not tried again.
+    printer.refuse["/printer/gcode/script"] = "nozzle diameter mismatch"
+    p = clear_and_wait()
+    assert p["jobs"] == []
+    (row,) = client.get(f"{url}/history", headers=headers).json()
+    assert row["status"] == "failed"
+    assert "mismatch" in row["error"]
+    assert printer.told().count("/printer/gcode/script") == 1
+
+    # The bridge died while sending: neither is that one.
+    printer.refuse.clear()
+    client.post(f"{url}/jobs", headers=headers, json=body)
+    row = db.scalar(select(PrintJob).where(PrintJob.status == PrintStatus.QUEUED))
+    row.status = PrintStatus.UPLOADING
+    db.commit()
+    p = clear_and_wait()
+    assert p["jobs"] == []
+    assert printer.told().count("/printer/gcode/script") == 1
+
+
+def test_a_plate_is_judged_before_it_is_sent(  # noqa: PLR0913, PLR0917
+    client, db, gh_catalog, printer, workshop, sliced
+):
+    del printer
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}"
+
+    def codes(job, **tools) -> dict[str, str]:
+        body = {"slice_id": str(job.id), "plate": 1}
+        body["tools"] = {k[1:]: v for k, v in tools.items()}
+        found = client.post(f"{url}/check", headers=headers, json=body).json()
+        return {f["code"]: f["level"] for f in found["findings"]}
+
+    pink = ("PLA", "#F55A7C")
+    assert codes(sliced(pink)) == {}
+    assert codes(sliced(pink, model="Bambu Lab P1S")) == {"model": "refused"}
+    assert codes(sliced(pink), t1=4) == {"nozzle": "refused", "empty": "refused"}
+    assert codes(sliced(pink), t1=9) == {"no_toolhead": "refused"}
+    # The mistake of a slice made for a cool plate.
+    cold = sliced(pink, bed=35)
+    assert codes(cold) == {"cool_bed": "warning"}
+    assert codes(sliced(("PETG", None)), t1=1) == {"material": "warning"}
+
+    body = {"slice_id": str(cold.id), "plate": 1}
+    asked = client.post(f"{url}/jobs", headers=headers, json=body)
+    assert asked.json()["error"]["details"]["findings"][0]["code"] == "cool_bed"
+    body["accept_warnings"] = True
+    first = client.post(f"{url}/jobs", headers=headers, json=body).json()
+    second = client.post(f"{url}/jobs", headers=headers, json=body).json()
+
+    def order() -> list[str]:
+        return [j["id"] for j in _queue(client, headers, gh_catalog)["jobs"]]
+
+    assert order() == [first["id"], second["id"]]
+    up = client.post(
+        f"/api/v1/print-jobs/{second['id']}/move",
+        headers=headers,
+        json={"direction": "up"},
+    )
+    assert up.status_code == 200
+    assert order() == [second["id"], first["id"]]
+    client.post(f"/api/v1/print-jobs/{second['id']}/cancel", headers=headers)
+    assert order() == [first["id"]]

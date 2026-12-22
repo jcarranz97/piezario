@@ -46,6 +46,78 @@ PrinterState = Literal[
 ]
 
 
+class CheckIn(BaseModel):
+    """A slice's plate, and the toolheads chosen for its filaments."""
+
+    slice_id: uuid.UUID
+    plate: int = Field(ge=1, le=1000)
+    # Slot to toolhead, both from 1; those left out are suggested.
+    tools: dict[int, Annotated[int, Field(ge=1, le=16)]] = Field(
+        default_factory=dict, max_length=32
+    )
+
+
+class SendIn(CheckIn):
+    """The same, to be printed."""
+
+    accept_warnings: bool = False
+    bed_level: bool = True
+    timelapse: bool = False
+
+
+class SlotOut(BaseModel):
+    """A filament of a plate and the toolhead it prints from."""
+
+    slot: int
+    tool: int
+    type: str | None
+    color: str | None
+    grams: float | None
+
+
+class Finding(BaseModel):
+    """Something in the way of a print, or worth a second look."""
+
+    level: Literal["refused", "warning"]
+    code: str
+    facts: dict[str, str]
+
+
+class CheckOut(BaseModel):
+    """How a plate would be printed, and what there is to say about it."""
+
+    slots: list[SlotOut]
+    findings: list[Finding]
+
+
+class PrintJobOut(BaseModel):
+    """A plate in a printer's queue or its history."""
+
+    id: uuid.UUID
+    printer_id: uuid.UUID
+    project_id: uuid.UUID | None
+    slice_id: uuid.UUID | None
+    plate: int
+    name: str
+    slots: list[SlotOut]
+    estimated_seconds: int | None
+    status: str
+    # Asked for and not done yet.
+    command: str | None
+    error: str | None
+    requested_by: str | None
+    created_at: dt.datetime
+    started_at: dt.datetime | None
+    finished_at: dt.datetime | None
+    reported_seconds: int | None
+
+
+class MoveIn(BaseModel):
+    """Which way a waiting print goes."""
+
+    direction: Literal["up", "down"]
+
+
 class PrinterOut(BaseModel):
     """A printer and how it is."""
 
@@ -66,6 +138,9 @@ class PrinterOut(BaseModel):
     status: dict[str, Any] | None
     status_at: dt.datetime | None
     contact_error: str | None
+    bed_clear: bool
+    # What it is printing for the catalog, then what waits.
+    jobs: list[PrintJobOut] = []
 
 
 class FoundPrinter(BaseModel):

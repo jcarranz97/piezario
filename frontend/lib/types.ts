@@ -850,6 +850,35 @@ export type Printer = {
   } | null;
   status_at: string | null;
   contact_error: string | null;
+  /** Said clear since the last print; without it nothing starts. */
+  bed_clear: boolean;
+  /** What it prints for the catalog, then what waits. */
+  jobs: PrintJob[];
+};
+
+export type PrintSlot = { slot: number; tool: number; type: string | null; color: string | null; grams: number | null };
+
+/** Something in the way of a print, or worth a second look. */
+export type PrintFinding = { level: "refused" | "warning"; code: string; facts: Record<string, string> };
+
+export type PrintJob = {
+  id: string;
+  printer_id: string;
+  project_id: string | null;
+  slice_id: string | null;
+  plate: number;
+  name: string;
+  slots: PrintSlot[];
+  estimated_seconds: number | null;
+  status: "queued" | "uploading" | "printing" | "paused" | "finished" | "failed" | "cancelled";
+  /** Asked for and not done yet. */
+  command: "pause" | "resume" | "cancel" | null;
+  error: string | null;
+  requested_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  reported_seconds: number | null;
 };
 
 export type PrinterScan = {
