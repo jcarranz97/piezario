@@ -2,11 +2,11 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { useI18n } from "@/i18n/provider";
 import { FEATURES, type Toolpath } from "@/lib/gcode";
 import { loadPlate } from "@/lib/plate-paths";
+import { openStage } from "@/lib/stage";
 import { beadColor, beadGeometry, beadMatrices, toolColor } from "@/lib/toolpath-mesh";
 
 type Mode = "feature" | "filament";
@@ -187,70 +187,23 @@ function Scene({
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(mount.clientWidth, mount.clientHeight);
-    mount.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#2b2d31");
-    scene.add(new THREE.HemisphereLight("#ffffff", "#555566", 1.6));
-    const sun = new THREE.DirectionalLight("#ffffff", 1.6);
-    sun.position.set(-1, -2, 3);
-    scene.add(sun);
-
-    const [bw, bh] = bed ?? [Math.max(path.bounds.max[0], 220), Math.max(path.bounds.max[1], 220)];
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(bw, bh),
-      new THREE.MeshLambertMaterial({ color: "#3a3d44" }),
-    );
-    plate.position.set(bw / 2, bh / 2, -0.02);
-    scene.add(plate);
-    const grid = new THREE.GridHelper(Math.max(bw, bh), Math.round(Math.max(bw, bh) / 10), "#5a5e68", "#4a4d55");
-    grid.rotation.x = Math.PI / 2;
-    grid.position.set(Math.max(bw, bh) / 2, Math.max(bw, bh) / 2, -0.01);
-    scene.add(grid);
+    const stage = openStage(mount, bed, path.bounds);
 
     const mesh = new THREE.InstancedMesh(beadGeometry(), new THREE.MeshLambertMaterial(), Math.max(path.count, 1));
     mesh.instanceMatrix.array.set(matrices);
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(path.count, 1) * 3), 3);
     mesh.frustumCulled = false;
-    scene.add(mesh);
+    stage.scene.add(mesh);
     meshRef.current = mesh;
 
-    const { min, max } = path.bounds;
-    const center = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
-    const size = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 20);
-    const camera = new THREE.PerspectiveCamera(35, mount.clientWidth / mount.clientHeight, 0.1, 5000);
-    camera.up.set(0, 0, 1);
-    camera.position.set(center.x + size * 0.9, center.y - size * 1.6, center.z + size * 1.2);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.copy(center);
-    controls.update();
-
-    const render = () => renderer.render(scene, camera);
-    renderRef.current = render;
-    controls.addEventListener("change", render);
-    const resize = new ResizeObserver(() => {
-      renderer.setSize(mount.clientWidth, mount.clientHeight);
-      camera.aspect = mount.clientWidth / mount.clientHeight;
-      camera.updateProjectionMatrix();
-      render();
-    });
-    resize.observe(mount);
-    render();
+    renderRef.current = stage.render;
+    stage.render();
 
     return () => {
-      resize.disconnect();
-      controls.dispose();
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
-      plate.geometry.dispose();
-      (plate.material as THREE.Material).dispose();
-      grid.dispose();
-      renderer.dispose();
-      mount.removeChild(renderer.domElement);
+      stage.close();
       meshRef.current = null;
       renderRef.current = null;
     };

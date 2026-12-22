@@ -534,14 +534,21 @@ def expire(db: Session, now: dt.datetime | None = None) -> int:
 
     The run row stays: its params are what regenerates it.
     """
+    from app.slicing import feedback  # noqa: PLC0415 — slicing imports the runner
+
     now = now or utcnow()
     cutoff = now - dt.timedelta(days=settings.CUSTOMIZER_EXPIRE_DAYS)
+    # A part whose slice was printed or commented on stays openable.
+    wanted = select(CustomizerRunFile.run_id).where(
+        CustomizerRunFile.id.in_(feedback.runs_kept())
+    )
     stale = db.scalars(
         select(CustomizerRun).where(
             CustomizerRun.status == JobStatus.DONE,
             CustomizerRun.expired_at.is_(None),
             func.coalesce(CustomizerRun.last_downloaded_at, CustomizerRun.finished_at)
             < cutoff,
+            CustomizerRun.id.not_in(wanted),
         )
     ).all()
     for run in stale:

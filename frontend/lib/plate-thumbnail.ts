@@ -1,6 +1,8 @@
 import * as THREE from "three";
 
 import { FEATURES, type Toolpath } from "./gcode";
+import type { ModelPlate } from "./model-file";
+import { modelGroup } from "./model-mesh";
 import { beadColor, beadGeometry, beadMatrices, toolColor } from "./toolpath-mesh";
 
 const SIZE = 160;
@@ -23,8 +25,32 @@ export function plateThumbnail(path: Toolpath, slotColors: (string | null)[]): s
     box.expandByPoint(point.fromArray(path.ends, i * 6 + 3));
     n++;
   }
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   const mesh = new THREE.InstancedMesh(beadGeometry(), new THREE.MeshLambertMaterial(), 1);
+  try {
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
+    mesh.count = n;
+    mesh.frustumCulled = false;
+    return snapshot(mesh, box);
+  } finally {
+    mesh.geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
+    mesh.dispose();
+  }
+}
+
+/** The same, of a plate not sliced yet. */
+export function modelThumbnail(plate: ModelPlate, slotColors: (string | null)[]): string {
+  const model = modelGroup(plate, slotColors);
+  try {
+    return snapshot(model.group, new THREE.Box3(new THREE.Vector3(...plate.min), new THREE.Vector3(...plate.max)));
+  } finally {
+    model.dispose();
+  }
+}
+
+function snapshot(object: THREE.Object3D, box: THREE.Box3): string {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   try {
     renderer.setSize(SIZE, SIZE);
     const scene = new THREE.Scene();
@@ -32,14 +58,10 @@ export function plateThumbnail(path: Toolpath, slotColors: (string | null)[]): s
     const sun = new THREE.DirectionalLight("#ffffff", 1.8);
     sun.position.set(-1, -2, 3);
     scene.add(sun);
-    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
-    mesh.count = n;
-    mesh.frustumCulled = false;
-    scene.add(mesh);
+    scene.add(object);
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 10000);
     camera.up.set(0, 0, 1);
-    if (n > 0) {
+    if (!box.isEmpty()) {
       const sphere = box.getBoundingSphere(new THREE.Sphere());
       const distance = (sphere.radius / Math.sin((camera.fov * Math.PI) / 360)) * 1.02;
       camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.35, -1, 0.75).normalize(), distance);
@@ -48,9 +70,6 @@ export function plateThumbnail(path: Toolpath, slotColors: (string | null)[]): s
     renderer.render(scene, camera);
     return renderer.domElement.toDataURL("image/png");
   } finally {
-    mesh.geometry.dispose();
-    (mesh.material as THREE.Material).dispose();
-    mesh.dispose();
     renderer.dispose();
     renderer.forceContextLoss(); // browsers allow only a handful at once
   }

@@ -7,6 +7,7 @@ the real one does. The process runner runs it like any slicer.
 """
 
 import dataclasses
+import datetime as dt
 import io
 import json
 import shutil
@@ -18,6 +19,7 @@ import pytest
 from sqlalchemy import select
 
 from app.catalogs.models import CatalogMember
+from app.models import utcnow
 from app.projects.models import ProjectFile
 from app.slices import plates as slice_plates
 from app.slicing import inspect3mf, installer, prepare, presets, service
@@ -1023,3 +1025,58 @@ def test_filament_uses_follow_what_is_turned_on():
         2: ["support_interface"]
     }
     assert presets.filament_uses({"wall_filament": "0", "support_filament": 0}) == {}
+
+
+def test_a_printed_slice_is_remembered(client, db, make_user, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    body = {
+        "file_kind": "project",
+        "file_id": str(ready.id),
+        "family": "snapmaker-orca",
+        "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        "filaments": ["system:Generic PLA"],
+    }
+    ids = []
+    for name in ("0.20 Standard", "0.16 High Quality"):
+        process = f"system:{name} @Snapmaker U1 (0.4 nozzle)"
+        job = client.post(
+            "/api/v1/slices", headers=headers, json=body | {"process": process}
+        ).json()
+        ids.append(job["id"])
+    first, second = (f"/api/v1/slices/{i}" for i in ids)
+    early = client.post(f"{first}/prints", headers=headers)
+    assert early.json()["error"]["code"] == "SLICE_NOT_READY"
+    for i in ids:
+        service.execute(db, uuid.UUID(i))
+
+    def order():
+        params = {"kind": "project", "file_id": str(ready.id)}
+        past = client.get("/api/v1/lab/slices", headers=headers, params=params).json()
+        return [p["id"] for p in past]
+
+    assert order() == ids[::-1]  # the latest
+    assert client.post(f"{first}/prints", headers=headers).json()["prints"] == 1
+    assert client.post(f"{first}/prints", headers=headers).json()["prints"] == 2
+    assert order() == ids  # the most printed
+    undone = client.delete(f"{first}/prints/latest", headers=headers).json()
+    assert undone["prints"] == 1
+    assert undone["last_printed_at"]
+
+    note = {"body": "  Came out clean on the U1  "}
+    said = client.post(f"{first}/comments", headers=headers, json=note).json()
+    (comment,) = said["comments"]
+    assert comment["body"] == "Came out clean on the U1"
+    assert comment["mine"]
+    blank = client.post(f"{first}/comments", headers=headers, json={"body": "  "})
+    assert blank.status_code == 422
+    stranger = auth(make_user("eve"))
+    assert client.post(f"{first}/prints", headers=stranger).status_code == 404
+
+    later = utcnow() + dt.timedelta(days=400)
+    service.expire(db, later)  # not the one that was printed
+    assert client.get(first, headers=headers).json()["files"]
+    assert client.get(second, headers=headers).json()["files"] == []
+
+    url = f"{first}/comments/{comment['id']}"
+    assert client.delete(url, headers=headers).json()["comments"] == []
+    assert client.delete(url, headers=headers).status_code == 404

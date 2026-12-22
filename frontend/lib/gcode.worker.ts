@@ -16,7 +16,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; url: string }>) => {
       feature: p.feature.slice(),
       tool: p.tool.slice(),
     };
-    self.postMessage({ id, path }, {
+    self.postMessage({ id, result: path }, {
       transfer: [path.ends, path.width, path.height, path.feature, path.tool].map((a) => a.buffer),
     });
   } catch (e) {

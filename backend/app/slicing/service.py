@@ -47,7 +47,7 @@ from app.models import utcnow
 from app.permissions import require_member
 from app.projects.models import Project, ProjectFile
 from app.slices import extract, plates as slice_plates
-from app.slicing import families, inspect3mf, installer, prepare, presets
+from app.slicing import families, feedback, inspect3mf, installer, prepare, presets
 from app.slicing.models import (
     CatalogPresetChoice,
     ProjectPresetDefaults,
@@ -929,7 +929,7 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
     if cached is not None:
         cached.last_used_at = utcnow()
         db.commit()
-        return _out(db, cached, cache_hit=True)
+        return _out(db, cached, caller.user.id, cache_hit=True)
     running = db.scalar(
         select(SliceJob).where(
             SliceJob.cache_key == key,
@@ -937,7 +937,7 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
         )
     )
     if running is not None:
-        return _out(db, running)
+        return _out(db, running, caller.user.id)
     job = SliceJob(
         catalog_id=src.project.catalog_id,
         project_id=src.project.id,
@@ -1314,7 +1314,13 @@ def _costs(
     return _cost(rates, job.summary), plates
 
 
-def _out(db: Session, job: SliceJob, *, cache_hit: bool = False) -> SliceOut:
+def _out(
+    db: Session,
+    job: SliceJob,
+    viewer: uuid.UUID | None = None,
+    *,
+    cache_hit: bool = False,
+) -> SliceOut:
     v = db.get(SlicerVersion, job.slicer_version_id)
     cost, plates = _costs(db, job)
     project = db.get(Project, job.project_id) if job.project_id else None
@@ -1362,6 +1368,7 @@ def _out(db: Session, job: SliceJob, *, cache_hit: bool = False) -> SliceOut:
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
+        **feedback.of(db, job, viewer),
     )
 
 
@@ -1378,7 +1385,47 @@ def _member_job(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceJo
 
 def get(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceOut:
     """One slice. Member."""
-    return _out(db, _member_job(db, caller, slice_id))
+    return _out(db, _member_job(db, caller, slice_id), caller.user.id)
+
+
+def _finished(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceJob:
+    job = _member_job(db, caller, slice_id)
+    if job.status is not JobStatus.DONE or job.expired_at is not None:
+        raise SlicingError("SLICE_NOT_READY", "Only a finished slice can be noted.")
+    return job
+
+
+def note_print(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceOut:
+    """Count one more print of a slice. Member."""
+    job = _finished(db, caller, slice_id)
+    feedback.add_print(db, job, caller.user)
+    return _out(db, job, caller.user.id)
+
+
+def undo_print(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceOut:
+    """Take back the latest print counted. Member."""
+    job = _member_job(db, caller, slice_id)
+    feedback.undo_print(db, job)
+    return _out(db, job, caller.user.id)
+
+
+def comment(
+    db: Session, caller: CallerInfo, slice_id: uuid.UUID, body: str
+) -> SliceOut:
+    """Comment on a slice. Member."""
+    job = _finished(db, caller, slice_id)
+    feedback.add_comment(db, job, caller.user, body)
+    return _out(db, job, caller.user.id)
+
+
+def uncomment(
+    db: Session, caller: CallerInfo, slice_id: uuid.UUID, comment_id: uuid.UUID
+) -> SliceOut:
+    """Delete one's own comment on a slice. Member."""
+    job = _member_job(db, caller, slice_id)
+    if not feedback.remove_comment(db, job, caller.user, comment_id):
+        raise NotFoundError("comment")
+    return _out(db, job, caller.user.id)
 
 
 def admin_get(db: Session, slice_id: uuid.UUID) -> SliceOut:
@@ -1392,16 +1439,16 @@ def admin_get(db: Session, slice_id: uuid.UUID) -> SliceOut:
 def history(
     db: Session, caller: CallerInfo, kind: str, file_id: uuid.UUID
 ) -> list[SliceOut]:
-    """The recent slices of one file. Member."""
+    """The slices of one file: the most printed first, then the latest. Member."""
     src = _source(db, caller, kind, file_id)
     column = SliceJob.project_file_id if kind == "project" else SliceJob.run_file_id
     rows = db.scalars(
         select(SliceJob)
         .where(column == src.id)
-        .order_by(SliceJob.created_at.desc())
+        .order_by(feedback.times_printed().desc(), SliceJob.created_at.desc())
         .limit(HISTORY)
     ).all()
-    return [_out(db, j) for j in rows]
+    return [_out(db, j, caller.user.id) for j in rows]
 
 
 def catalog_files(
@@ -1449,7 +1496,7 @@ def recent(db: Session, caller: CallerInfo, catalog_id: uuid.UUID) -> list[Slice
         .order_by(SliceJob.created_at.desc())
         .limit(HISTORY)
     ).all()
-    return [_out(db, j) for j in rows]
+    return [_out(db, j, caller.user.id) for j in rows]
 
 
 def file_link(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> DownloadLink:
@@ -1510,13 +1557,17 @@ def referenced(db: Session, key: str) -> bool:
 
 
 def expire(db: Session, now: dt.datetime | None = None) -> int:
-    """Drop the outputs of slices unused for the expiry period."""
+    """Drop the outputs of slices unused for the expiry period.
+
+    One that was printed or commented on is kept.
+    """
     cutoff = (now or utcnow()) - dt.timedelta(days=settings.SLICER_EXPIRE_DAYS)
     stale = db.scalars(
         select(SliceJob).where(
             SliceJob.status == JobStatus.DONE,
             SliceJob.expired_at.is_(None),
             SliceJob.last_used_at < cutoff,
+            ~feedback.kept(),
         )
     ).all()
     for job in stale:

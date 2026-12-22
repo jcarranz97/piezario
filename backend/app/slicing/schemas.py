@@ -5,7 +5,7 @@ import uuid
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.jobs.models import JobStatus
 from app.slicing.models import SlicerStatus
@@ -217,6 +217,24 @@ class SlicePlateOut(BaseModel):
     cost: SliceCostOut | None = None
 
 
+class SliceCommentIn(BaseModel):
+    """Something to remember about a slice."""
+
+    body: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
+
+
+class SliceCommentOut(BaseModel):
+    """A member's comment on a slice."""
+
+    id: uuid.UUID
+    body: str
+    author: str | None
+    mine: bool
+    created_at: dt.datetime
+
+
 class SliceOut(BaseModel):
     """A slice: queued, running, done or failed."""
 
@@ -238,6 +256,9 @@ class SliceOut(BaseModel):
     plates: list[SlicePlateOut] = []
     files: list[SliceFileOut]
     cache_hit: bool = False
+    prints: int = 0
+    last_printed_at: dt.datetime | None = None
+    comments: list[SliceCommentOut] = []
     created_at: dt.datetime
     started_at: dt.datetime | None
     finished_at: dt.datetime | None

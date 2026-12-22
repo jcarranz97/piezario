@@ -770,6 +770,10 @@ export type SliceJob = {
   plates: SlicePlate[];
   files: { id: string; name: string; size_bytes: number; plate: number | null }[];
   cache_hit: boolean;
+  /** Times a member noted it was printed. */
+  prints: number;
+  last_printed_at: string | null;
+  comments: { id: string; body: string; author: string | null; mine: boolean; created_at: string }[];
   created_at: string;
   started_at: string | null;
   finished_at: string | null;

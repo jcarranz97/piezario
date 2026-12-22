@@ -1,48 +1,26 @@
 import type { Toolpath } from "./gcode";
+import type { ModelPlate } from "./model-file";
+import { workerLoader } from "./worker-loader";
 
-/**
- * The plates' toolpaths, read once and shared by the viewer and the
- * thumbnails. A slice file never changes, so its id is the key; the
- * least recently used go first, since a large plate is tens of MB.
- */
-const KEEP = 8;
-const cache = new Map<string, Promise<Toolpath>>();
-const waiting = new Map<number, { resolve: (p: Toolpath) => void; reject: (e: Error) => void }>();
-let worker: Worker | null = null;
-let next = 0;
+const absolute = (path: string) => new URL(path, window.location.origin).href;
 
-function getWorker(): Worker {
-  if (worker) return worker;
-  worker = new Worker(new URL("./gcode.worker.ts", import.meta.url), { type: "module" });
-  worker.onmessage = (event: MessageEvent<{ id: number; path?: Toolpath; error?: string }>) => {
-    const { id, path, error } = event.data;
-    const w = waiting.get(id);
-    waiting.delete(id);
-    if (path) w?.resolve(path);
-    else w?.reject(new Error(error));
-  };
-  worker.onerror = () => {
-    for (const w of waiting.values()) w.reject(new Error("worker"));
-    waiting.clear();
-    worker = null;
-  };
-  return worker;
+const toolpaths = workerLoader<{ url: string }, Toolpath>(
+  () => new Worker(new URL("./gcode.worker.ts", import.meta.url), { type: "module" }),
+  8,
+);
+
+/** A plate's toolpath, shared by the viewer and the thumbnails. */
+export function loadPlate(fileId: string): Promise<Toolpath> {
+  return toolpaths(fileId, { url: absolute(`/api/slice-files/${fileId}`) });
 }
 
-export function loadPlate(fileId: string): Promise<Toolpath> {
-  const known = cache.get(fileId);
-  if (known) {
-    cache.delete(fileId);
-    cache.set(fileId, known);
-    return known;
-  }
-  const path = new Promise<Toolpath>((resolve, reject) => {
-    const id = next++;
-    waiting.set(id, { resolve, reject });
-    getWorker().postMessage({ id, url: new URL(`/api/slice-files/${fileId}`, window.location.origin).href });
-  });
-  cache.set(fileId, path);
-  path.catch(() => cache.delete(fileId));
-  while (cache.size > KEEP) cache.delete(cache.keys().next().value as string);
-  return path;
+const models = workerLoader<{ url: string; stl: boolean }, ModelPlate[]>(
+  () => new Worker(new URL("./model.worker.ts", import.meta.url), { type: "module" }),
+  2,
+);
+
+/** The part itself, by plate, as the file being sliced holds it. */
+export function loadModel(kind: "project" | "run", fileId: string, name: string): Promise<ModelPlate[]> {
+  const path = kind === "run" ? `/api/customizer-files/${fileId}` : `/api/files/${fileId}`;
+  return models(`${kind}:${fileId}`, { url: absolute(path), stl: /\.stl$/i.test(name) });
 }

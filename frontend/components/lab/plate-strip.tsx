@@ -5,9 +5,6 @@ import { useEffect, useState } from "react";
 import { LuChartColumn } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
-import { loadPlate } from "@/lib/plate-paths";
-import { plateThumbnail } from "@/lib/plate-thumbnail";
-import type { SliceJob, SlicePlate } from "@/lib/types";
 
 export const ALL_PLATES = "all";
 
@@ -27,16 +24,24 @@ function remember(key: string, picture: string) {
   }
 }
 
+export type StripPlate = {
+  id: string;
+  plate: number;
+  names: string[];
+  picture: (slotColors: (string | null)[]) => Promise<string>;
+};
+
 /** The plates as pictures of what is on them; one click shows it. */
 export function PlateStrip({
   plates,
-  stats,
+  withStats,
   slotColors,
   selected,
   onSelect,
 }: {
-  plates: SliceJob["files"];
-  stats: SlicePlate[];
+  plates: StripPlate[];
+  /** Offer the table of all plates too. */
+  withStats: boolean;
   slotColors: (string | null)[];
   selected: string;
   onSelect: (id: string) => void;
@@ -55,9 +60,7 @@ export function PlateStrip({
         let picture = remembered(key);
         if (!picture) {
           try {
-            const path = await loadPlate(p.id);
-            if (!live) return;
-            picture = plateThumbnail(path, JSON.parse(colors));
+            picture = await p.picture(JSON.parse(colors));
             remember(key, picture);
           } catch {
             picture = ""; // its number still says which it is
@@ -81,7 +84,7 @@ export function PlateStrip({
 
   return (
     <div className="flex shrink-0 gap-2 overflow-auto rounded-xl bg-[#2b2d31] p-2 sm:max-h-[560px] sm:flex-col sm:self-start">
-      {stats.length > 0 && (
+      {withStats && (
         <button
           type="button"
           onClick={() => onSelect(ALL_PLATES)}
@@ -95,7 +98,7 @@ export function PlateStrip({
         </button>
       )}
       {plates.map((p) => {
-        const names = stats.find((s) => s.plate === p.plate)?.names.join(", ");
+        const names = p.names.join(", ");
         const label = t.plate.replace("{n}", String(p.plate));
         return (
           <button

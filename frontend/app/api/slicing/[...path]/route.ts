@@ -14,6 +14,8 @@ const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^lab\/(source|slices)$/ },
   { method: "POST", pattern: /^slices$/ },
   { method: "GET", pattern: /^slices\/UUID$/ },
+  { method: "POST", pattern: /^slices\/UUID\/(prints|comments)$/ },
+  { method: "DELETE", pattern: /^slices\/UUID\/(prints\/latest|comments\/UUID)$/ },
   { method: "GET", pattern: /^admin\/slicers$/ },
   { method: "GET", pattern: /^admin\/slicers\/[a-z-]{1,30}\/releases$/ },
   { method: "POST", pattern: /^admin\/slicers$/ },

@@ -24,6 +24,7 @@ from app.slicing.schemas import (
     PresetsOut,
     ProjectDefaultsIn,
     ReleaseOut,
+    SliceCommentIn,
     SliceIn,
     SliceOut,
     SlicerFamilyOut,
@@ -151,6 +152,34 @@ def start_slice(db: DbSession, caller: Caller, body: SliceIn) -> SliceOut:
 def get_slice(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
     """One slice, to poll."""
     return service.get(db, caller, slice_id)
+
+
+@router.post("/slices/{slice_id}/prints", response_model=SliceOut)
+def note_print(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
+    """Count one more print of a slice."""
+    return service.note_print(db, caller, slice_id)
+
+
+@router.delete("/slices/{slice_id}/prints/latest", response_model=SliceOut)
+def undo_print(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
+    """Take back the latest print counted."""
+    return service.undo_print(db, caller, slice_id)
+
+
+@router.post("/slices/{slice_id}/comments", response_model=SliceOut)
+def comment(
+    db: DbSession, caller: Caller, slice_id: uuid.UUID, body: SliceCommentIn
+) -> SliceOut:
+    """Comment on a slice."""
+    return service.comment(db, caller, slice_id, body.body)
+
+
+@router.delete("/slices/{slice_id}/comments/{comment_id}", response_model=SliceOut)
+def uncomment(
+    db: DbSession, caller: Caller, slice_id: uuid.UUID, comment_id: uuid.UUID
+) -> SliceOut:
+    """Delete one's own comment."""
+    return service.uncomment(db, caller, slice_id, comment_id)
 
 
 @router.post("/slice-files/{file_id}/link", response_model=DownloadLink)

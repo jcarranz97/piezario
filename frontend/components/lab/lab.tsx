@@ -8,12 +8,17 @@ import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } fr
 
 import { useI18n } from "@/i18n/provider";
 import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets } from "@/lib/types";
+import type { ModelPlate } from "@/lib/model-file";
+import { loadModel, loadPlate } from "@/lib/plate-paths";
+import { modelThumbnail, plateThumbnail } from "@/lib/plate-thumbnail";
 import { toolColor } from "@/lib/toolpath-mesh";
 import { formatBytes } from "@/lib/urls";
 
 import { GcodeViewer } from "./gcode-viewer";
 import { AllPlates, duration, PlateStats } from "./plate-stats";
+import { ModelViewer } from "./model-viewer";
 import { ALL_PLATES, PlateStrip } from "./plate-strip";
+import { PrintedBadge, SliceHistory, SliceNotes } from "./slice-history";
 
 const API = "/api/slicing";
 
@@ -158,6 +163,7 @@ function SliceTitle({ job }: { job: SliceJob }) {
         <Chip size="sm" variant={job.status === "failed" ? "secondary" : "soft"}>
           {t.status[job.status]}
         </Chip>
+        <PrintedBadge prints={job.prints} />
       </span>
       <span className="truncate text-xs text-muted">
         {[job.project_title, job.presets.process.name].filter(Boolean).join(" · ")}
@@ -291,6 +297,10 @@ function Workbench({
   const [job, setJob] = useState<SliceJob | null>(null);
   const [history, setHistory] = useState<SliceJob[]>([]);
   const [plate, setPlate] = useState<string | null>(null);
+  const [view, setView] = useState<"model" | "gcode">("model");
+  const [model, setModel] = useState<ModelPlate[] | null>(null);
+  const [modelFailed, setModelFailed] = useState(false);
+  const [modelPlateId, setModelPlateId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Which pickers were changed by hand: a default does not undo that.
@@ -319,7 +329,8 @@ function Workbench({
         setFilaments(src.filaments);
         setHistory(past);
         const wanted = new URLSearchParams(window.location.search).get("slice");
-        setJob(past.find((p) => p.id === wanted) ?? past.find((p) => p.status === "done") ?? null);
+        // Earlier slices are offered, not opened: the part comes first.
+        setJob(past.find((p) => p.id === wanted) ?? null);
       })
       .catch((e: Error) => setError(e.message));
   }, [kind, fileId]);
@@ -403,9 +414,65 @@ function Workbench({
     [files],
   );
   const download = job?.files.find((f) => f.plate === null) ?? null;
+  // A slice opens on what it will print; without one there is the part.
   useEffect(() => {
     setPlate(plates[0]?.id ?? null);
+    setView(plates.length > 0 ? "gcode" : "model");
   }, [plates]);
+
+  // The part itself, plate by plate.
+  const fileName = source?.file.name;
+  useEffect(() => {
+    if (!fileName) return;
+    let live = true;
+    loadModel(kind, fileId, fileName)
+      .then((m) => live && setModel(m))
+      .catch(() => live && setModelFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [kind, fileId, fileName]);
+  const modelPlates = useMemo(
+    () =>
+      (model ?? []).map((m) => ({
+        id: `model:${fileId}:${m.plate}`,
+        plate: m.plate,
+        names: m.names,
+        model: m,
+        picture: async (colors: (string | null)[]) => modelThumbnail(m, colors),
+      })),
+    [model, fileId],
+  );
+  const modelPlate = modelPlates.find((p) => p.id === modelPlateId) ?? modelPlates[0];
+  const plateStats = job?.plates;
+  const slicedPlates = useMemo(
+    () =>
+      plates.map((p) => ({
+        id: p.id,
+        plate: p.plate ?? 0,
+        names: plateStats?.find((s) => s.plate === p.plate)?.names ?? [],
+        picture: async (colors: (string | null)[]) => plateThumbnail(await loadPlate(p.id), colors),
+      })),
+    // The stats come with the files, so the files alone say when to redo it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [plates],
+  );
+  const sliced = view === "gcode" && plates.length > 0;
+  const strip = sliced ? slicedPlates : modelPlates;
+
+  function openSlice(past: SliceJob) {
+    setJob(past);
+    router.replace(`${labHref(slug, kind, fileId)}&slice=${past.id}`, { scroll: false });
+  }
+  // The most printed comes first; one that never was is no recommendation.
+  const best = history.find((h) => h.prints > 0 && h.files.length > 0) ?? null;
+
+  /** A slice changed by a note: here, and in its place among the others. */
+  function noted(next: SliceJob) {
+    // The same files, so the preview is not loaded again.
+    setJob((cur) => (cur ? { ...next, files: cur.files, plates: cur.plates } : next));
+    refreshHistory();
+  }
 
   // The file's filaments, and any more the process prints with: a support
   // interface in another material, say, whatever the file itself uses.
@@ -529,6 +596,20 @@ function Workbench({
             </Card.Description>
           </Card.Header>
           <Card.Content className="flex flex-col gap-3">
+            {best && best.id !== job?.id && (
+              <Alert status="success">
+                <Alert.Content>
+                  <Alert.Title>{t.past.reuse}</Alert.Title>
+                  <Alert.Description className="flex flex-col items-start gap-2">
+                    <span>{best.presets.process.name}</span>
+                    <PrintedBadge prints={best.prints} />
+                    <Button size="sm" variant="secondary" onPress={() => openSlice(best)}>
+                      {t.past.reuseOpen}
+                    </Button>
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+            )}
             {families.length === 0 ? (
               <Alert status="warning">
                 <Alert.Content>
@@ -629,74 +710,70 @@ function Workbench({
             {error && <p className="text-sm text-danger">{error}</p>}
           </Card.Content>
         </Card>
-        {job && <Result job={job} download={download} />}
-        {history.length > 1 && (
-          <Card>
-            <Card.Header>
-              <Card.Title className="text-sm">{t.history}</Card.Title>
-            </Card.Header>
-            <Card.Content>
-              <ul className="flex flex-col gap-1">
-                {history.map((h) => (
-                  <li key={h.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setJob(h);
-                        router.replace(`${labHref(slug, kind, fileId)}&slice=${h.id}`, { scroll: false });
-                      }}
-                      className={`flex w-full flex-col rounded-md px-2 py-1 text-left text-sm hover:bg-default ${
-                        h.id === job?.id ? "bg-default" : ""
-                      }`}
-                    >
-                      <SliceTitle job={h} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Card.Content>
-          </Card>
-        )}
+        {job && <Result job={job} download={download} onNoted={noted} />}
+        <SliceHistory
+          history={history}
+          openId={job?.id ?? null}
+          onOpen={openSlice}
+        />
       </div>
       <div className="flex min-w-0 flex-col gap-2">
-        {plate ? (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {plates.length > 1 && (
-              <PlateStrip
-                plates={plates}
-                stats={job?.plates ?? []}
-                slotColors={slotColors}
-                selected={plate}
-                onSelect={setPlate}
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              {plate === ALL_PLATES && job ? (
-                <AllPlates job={job} slotColors={slotColors} onOpen={(n) => setPlate(plates.find((p) => p.plate === n)?.id ?? plate)} />
-              ) : (
-                <GcodeViewer plateId={plate} slotColors={slotColors} bed={bed}>
-                  {shownStats && <PlateStats stats={shownStats} slotColors={slotColors} />}
-                </GcodeViewer>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="grid h-[560px] place-items-center rounded-xl border border-dashed border-separator text-sm text-muted">
-            {running ? (
-              <span className="flex items-center gap-2">
-                <Spinner size="sm" /> {t.stages[job?.stage ?? "queued"] ?? t.slicing}
-              </span>
-            ) : (
-              t.emptyViewer
-            )}
+        {plates.length > 0 && (
+          <div className="flex gap-1">
+            {(["model", "gcode"] as const).map((v) => (
+              <Button key={v} size="sm" variant={view === v ? "primary" : "ghost"} onPress={() => setView(v)}>
+                {t.past[v]}
+              </Button>
+            ))}
           </div>
         )}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {strip.length > 1 && (
+            <PlateStrip
+              plates={strip}
+              withStats={sliced && (job?.plates.length ?? 0) > 0}
+              slotColors={slotColors}
+              selected={(sliced ? plate : modelPlate?.id) ?? ""}
+              onSelect={sliced ? setPlate : setModelPlateId}
+            />
+          )}
+          <div className="min-w-0 flex-1">
+            {!sliced || !plate ? (
+              <ModelViewer
+                plate={modelPlate?.model ?? null}
+                slotColors={slotColors}
+                bed={bed}
+                message={modelFailed ? t.past.modelFailed : t.past.modelLoading}
+              >
+                {running && (
+                  <span className="flex items-center gap-2 rounded-lg bg-black/60 px-3 py-2 text-sm text-white">
+                    <Spinner size="sm" /> {t.stages[job?.stage ?? "queued"] ?? t.slicing}
+                  </span>
+                )}
+              </ModelViewer>
+            ) : plate === ALL_PLATES && job ? (
+              <AllPlates job={job} slotColors={slotColors} onOpen={(n) => setPlate(plates.find((p) => p.plate === n)?.id ?? plate)} />
+            ) : (
+              <GcodeViewer plateId={plate} slotColors={slotColors} bed={bed}>
+                {shownStats && <PlateStats stats={shownStats} slotColors={slotColors} />}
+              </GcodeViewer>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-function Result({ job, download }: { job: SliceJob; download: SliceJob["files"][number] | null }) {
+function Result({
+  job,
+  download,
+  onNoted,
+}: {
+  job: SliceJob;
+  download: SliceJob["files"][number] | null;
+  onNoted: (job: SliceJob) => void;
+}) {
   const { dict } = useI18n();
   const t = dict.lab;
   if (job.status === "queued" || job.status === "running") {
@@ -810,6 +887,7 @@ function Result({ job, download }: { job: SliceJob; download: SliceJob["files"][
             <span className="text-xs text-muted">{formatBytes(download.size_bytes)}</span>
           </a>
         )}
+        {download && <SliceNotes key={job.id} job={job} onChange={onNoted} />}
       </Card.Content>
     </Card>
   );
