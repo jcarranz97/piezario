@@ -50,6 +50,7 @@ from app.slices import extract, plates as slice_plates
 from app.slicing import families, inspect3mf, installer, prepare, presets
 from app.slicing.models import (
     CatalogPresetChoice,
+    ProjectPresetDefaults,
     SliceJob,
     SliceJobFile,
     SlicerStatus,
@@ -62,6 +63,7 @@ from app.slicing.schemas import (
     PresetDefaultsIn,
     PresetOut,
     PresetsOut,
+    ProjectDefaultsIn,
     ReleaseOut,
     SliceCostOut,
     SliceFileOut,
@@ -477,18 +479,21 @@ def _system_suiting(
     return out
 
 
-def list_presets(
+def list_presets(  # noqa: PLR0913, PLR0917
     db: Session,
     caller: CallerInfo,
     catalog_id: uuid.UUID,
     family: str,
     machine: str | None,
+    project_id: uuid.UUID | None = None,
 ) -> PresetsOut:
     """What the catalog offers for a family; with a machine, what suits it.
 
     Member. The catalog's own presets, plus the system presets it chose.
+    With a project, also which of them its files start with.
     """
     _member_catalog(db, caller, catalog_id)
+    _project_in(db, caller, project_id, catalog_id)
     v = _require_active(db, family)
     ctx = _ctx(db, catalog_id, v)
     index = presets._index(v.folder)["kinds"]  # noqa: SLF001
@@ -550,23 +555,43 @@ def list_presets(
         ]
         return out
 
-    processes, filaments = kind_list("process"), kind_list("filament")
-    choice = db.get(CatalogPresetChoice, (catalog_id, family))
-    vendor = m.resolved.vendor
-    return PresetsOut(
+    out = PresetsOut(
         family=family,
         version=v.version,
         machine=picked,
         machines=machines,
-        processes=processes,
-        filaments=filaments,
-        default_process=_default_ref(
-            v, choice.default_process if choice else None, vendor, processes
-        ),
-        default_filament=_default_ref(
-            v, choice.default_filament if choice else None, vendor, filaments
-        ),
+        processes=kind_list("process"),
+        filaments=kind_list("filament"),
     )
+    _add_defaults(db, out, v, m.resolved.vendor, catalog_id, project_id)
+    return out
+
+
+def _add_defaults(  # noqa: PLR0913, PLR0917
+    db: Session,
+    out: PresetsOut,
+    v: SlicerVersion,
+    vendor: str | None,
+    catalog_id: uuid.UUID,
+    project_id: uuid.UUID | None,
+) -> None:
+    """Which of the presets offered the catalog and the project start with."""
+    choice = db.get(CatalogPresetChoice, (catalog_id, v.family))
+    if choice is not None:
+        out.default_process = _default_ref(
+            v, choice.default_process, vendor, out.processes
+        )
+        out.default_filament = _default_ref(
+            v, choice.default_filament, vendor, out.filaments
+        )
+    own = db.get(ProjectPresetDefaults, (project_id, v.family)) if project_id else None
+    if own is not None:
+        out.project_process = _default_ref(v, own.process, vendor, out.processes)
+        out.project_filaments = {
+            int(slot): ref
+            for slot, name in own.filaments.items()
+            if (ref := _default_ref(v, name, vendor, out.filaments))
+        }
 
 
 def _default_ref(
@@ -577,6 +602,57 @@ def _default_ref(
         return None
     names = {name, presets.canonical(v.folder, offered[0].kind, name, vendor)}
     return next((p.ref for p in offered if p.name in names), None)
+
+
+def _member_project(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Project:
+    project = db.get(Project, project_id)
+    if project is None or not project.active:
+        raise NotFoundError("project")
+    try:
+        require_member(db, project.catalog_id, caller.user)
+    except CatalogNotFoundError as exc:
+        raise NotFoundError("project") from exc
+    return project
+
+
+def _project_in(
+    db: Session,
+    caller: CallerInfo,
+    project_id: uuid.UUID | None,
+    catalog_id: uuid.UUID,
+) -> None:
+    """404 for a project named with a catalog that is not its own."""
+    if project_id is None:
+        return
+    if _member_project(db, caller, project_id).catalog_id != catalog_id:
+        raise NotFoundError("project")
+
+
+def save_project_defaults(
+    db: Session,
+    caller: CallerInfo,
+    project_id: uuid.UUID,
+    family: str,
+    data: ProjectDefaultsIn,
+) -> None:
+    """Any member may set the presets a project's files start with."""
+    _member_project(db, caller, project_id)
+    _family(family)
+    row = db.get(ProjectPresetDefaults, (project_id, family))
+    if row is None:
+        row = ProjectPresetDefaults(project_id=project_id, family=family, filaments={})
+        db.add(row)
+    if "process" in data.model_fields_set:
+        row.process = (data.process or "").strip() or None
+    slots = dict(row.filaments)
+    for slot, name in data.filaments.items():
+        if name and name.strip():
+            slots[str(slot)] = name.strip()
+        else:
+            slots.pop(str(slot), None)
+    row.filaments = slots
+    row.updated_by_user_id = caller.user.id
+    db.commit()
 
 
 def _own_choice(

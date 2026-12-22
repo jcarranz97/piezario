@@ -691,6 +691,9 @@ export type SlicerPresets = {
   /** The refs to start with, when the catalog set some. */
   default_process: string | null;
   default_filament: string | null;
+  /** The project's own, which come first; filaments by slot. */
+  project_process: string | null;
+  project_filaments: Record<string, string>;
 };
 
 export type LabFile = {

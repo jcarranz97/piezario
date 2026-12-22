@@ -3,12 +3,14 @@
 import datetime as dt
 import uuid
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
 from app.jobs.models import JobStatus
 from app.slicing.models import SlicerStatus
+
+PresetName = Annotated[str, Field(max_length=400)]
 
 
 class SlicerVersionOut(BaseModel):
@@ -89,6 +91,21 @@ class PresetsOut(BaseModel):
     # The refs to start with, when the catalog set some that suit.
     default_process: str | None = None
     default_filament: str | None = None
+    # The project's own, which come first; filaments by slot.
+    project_process: str | None = None
+    project_filaments: dict[int, str] = {}
+
+
+class ProjectDefaultsIn(BaseModel):
+    """A project's presets to start with, by name; null clears one.
+
+    What is absent stays as it is, slot by slot.
+    """
+
+    process: str | None = Field(default=None, max_length=400)
+    filaments: dict[Annotated[int, Field(ge=1, le=64)], PresetName | None] = Field(
+        default_factory=dict, max_length=64
+    )
 
 
 class PresetDefaultsIn(BaseModel):

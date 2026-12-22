@@ -3,7 +3,7 @@
 import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Spinner } from "@heroui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
@@ -236,29 +236,31 @@ function PresetPicker({
   );
 }
 
-/** Whether a preset is the catalog's default, and the way to change that. */
-function DefaultStar({ isDefault, onChange }: { isDefault: boolean; onChange: (on: boolean) => void }) {
+type Level = "project" | "catalog";
+
+/**
+ * Where a preset is the default, each a switch: for this project, or for
+ * every project of the catalog without its own.
+ */
+function DefaultFor({ is, onChange }: { is: Record<Level, boolean>; onChange: (level: Level, on: boolean) => void }) {
   const { dict } = useI18n();
-  const t = dict.lab;
-  if (!isDefault) {
-    return (
-      <button
-        type="button"
-        className="-mt-1 flex items-center gap-1.5 self-start text-xs text-muted hover:text-foreground hover:underline"
-        onClick={() => onChange(true)}
-      >
-        <LuStar className="size-3.5" aria-hidden />
-        {t.makeDefault}
-      </button>
-    );
-  }
+  const t = dict.lab.defaults;
   return (
-    <div className="-mt-1 flex items-center gap-1.5 text-xs">
-      <LuStar className="size-3.5 fill-current text-accent" aria-hidden />
-      <span className="text-muted">{t.isDefault}</span>
-      <button type="button" className="hover:underline" onClick={() => onChange(false)}>
-        {t.clearDefault}
-      </button>
+    <div className="-mt-1 flex items-center gap-3 text-xs text-muted">
+      {t.label}
+      {(["project", "catalog"] as const).map((level) => (
+        <button
+          key={level}
+          type="button"
+          aria-pressed={is[level]}
+          title={level === "project" ? t.projectHelp : t.catalogHelp}
+          onClick={() => onChange(level, !is[level])}
+          className={`flex items-center gap-1 hover:text-foreground ${is[level] ? "font-medium text-foreground" : ""}`}
+        >
+          <LuStar className={`size-3.5 ${is[level] ? "fill-current text-accent" : ""}`} aria-hidden />
+          {t[level]}
+        </button>
+      ))}
     </div>
   );
 }
@@ -290,6 +292,8 @@ function Workbench({
   const [plate, setPlate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Which pickers were changed by hand: a default does not undo that.
+  const touched = useRef(new Set<string>());
 
   const refreshHistory = useCallback(() => {
     getJson<SliceJob[]>(`lab/slices?kind=${kind}&file_id=${fileId}`)
@@ -335,20 +339,26 @@ function Workbench({
 
   // What suits the chosen machine.
   useEffect(() => {
-    if (!family || !machine) {
+    if (!family || !machine || !source) {
       setPresets(null);
       return;
     }
     getJson<SlicerPresets>(
-      `catalogs/${catalogId}/slicing/presets?family=${family}&machine=${encodeURIComponent(machine)}`,
+      `catalogs/${catalogId}/slicing/presets?family=${family}&machine=${encodeURIComponent(machine)}&project=${source.file.project_id}`,
     )
       .then((p) => {
         setPresets(p);
-        setProcess((cur) => (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.default_process ?? p.processes[0]?.ref ?? null)));
+        // What was picked here, then the project's default, then what the
+        // file names, then the catalog's default.
+        const own = touched.current.has("process") ? null : p.project_process;
+        setProcess((cur) => own ?? (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.default_process ?? p.processes[0]?.ref ?? null)));
         setFilaments((cur) =>
           cur.map((f, i) => {
+            const slot = source.slots[i]?.slot;
+            const ownFilament = p.project_filaments[String(slot)];
+            if (ownFilament && !touched.current.has(`filament-${slot}`)) return ownFilament;
             if (f && p.filaments.some((x) => x.ref === f)) return f;
-            const type = source?.slots[i]?.type;
+            const type = source.slots[i]?.type;
             // The catalog's default, unless the file asks for another material.
             const preferred = p.filaments.find((x) => x.ref === p.default_filament);
             if (preferred && (!type || preferred.facts.type === type)) return preferred.ref;
@@ -415,19 +425,28 @@ function Workbench({
     }
   }
 
-  /** What a file that names none starts with, for the whole catalog. */
-  async function saveDefault(kind: "process" | "filament", ref: string | null) {
-    const offered = kind === "process" ? presets?.processes : presets?.filaments;
+  /** Set, or with a null ref clear, a default; ``slot`` for a filament's. */
+  async function saveDefault(level: Level, ref: string | null, slot?: number) {
+    if (!source) return;
+    const offered = slot ? presets?.filaments : presets?.processes;
     const name = offered?.find((p) => p.ref === ref)?.name ?? null;
+    const owner = level === "project" ? `projects/${source.file.project_id}` : `catalogs/${catalogId}`;
+    const body = !slot ? { process: name } : level === "project" ? { filaments: { [slot]: name } } : { filament: name };
     setError(null);
     try {
-      const r = await fetch(`${API}/catalogs/${catalogId}/slicing/default?family=${family}`, {
+      const r = await fetch(`${API}/${owner}/slicing/default?family=${family}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ [kind]: name }),
+        body: JSON.stringify(body),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
-      setPresets((p) => p && { ...p, [`default_${kind}`]: ref });
+      setPresets((p) => {
+        if (!p) return p;
+        if (level === "catalog") return { ...p, [slot ? "default_filament" : "default_process"]: ref };
+        if (!slot) return { ...p, project_process: ref };
+        const { [String(slot)]: _old, ...rest } = p.project_filaments;
+        return { ...p, project_filaments: ref ? { ...rest, [slot]: ref } : rest };
+      });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -488,6 +507,7 @@ function Workbench({
                       onPress={() => {
                         if (f.key === family) return;
                         setFamily(f.key);
+                        touched.current.clear();
                         setMachine(null);
                         setProcess(null);
                         setFilaments(source.slots.map(() => null));
@@ -521,13 +541,16 @@ function Workbench({
                   label={t.process}
                   items={presets?.processes ?? []}
                   value={process}
-                  onChange={setProcess}
+                  onChange={(ref) => {
+                    touched.current.add("process");
+                    setProcess(ref);
+                  }}
                   disabled={!presets}
                 />
                 {presets && process && (
-                  <DefaultStar
-                    isDefault={process === presets.default_process}
-                    onChange={(on) => saveDefault("process", on ? process : null)}
+                  <DefaultFor
+                    is={{ project: process === presets.project_process, catalog: process === presets.default_process }}
+                    onChange={(level, on) => saveDefault(level, on ? process : null)}
                   />
                 )}
                 {source.slots.map((s, i) => (
@@ -537,13 +560,19 @@ function Workbench({
                       color={slotColors[i]}
                       items={presets?.filaments ?? []}
                       value={filaments[i] ?? null}
-                      onChange={(ref) => setFilaments((cur) => cur.map((f, j) => (j === i ? ref : f)))}
+                      onChange={(ref) => {
+                        touched.current.add(`filament-${s.slot}`);
+                        setFilaments((cur) => cur.map((f, j) => (j === i ? ref : f)));
+                      }}
                       disabled={!presets}
                     />
                     {presets && filaments[i] && (
-                      <DefaultStar
-                        isDefault={filaments[i] === presets.default_filament}
-                        onChange={(on) => saveDefault("filament", on ? filaments[i] : null)}
+                      <DefaultFor
+                        is={{
+                          project: filaments[i] === presets.project_filaments[String(s.slot)],
+                          catalog: filaments[i] === presets.default_filament,
+                        }}
+                        onChange={(level, on) => saveDefault(level, on ? filaments[i] : null, s.slot)}
                       />
                     )}
                   </div>

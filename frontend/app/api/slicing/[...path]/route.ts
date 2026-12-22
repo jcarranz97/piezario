@@ -9,6 +9,7 @@ const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^slicers$/ },
   { method: "GET", pattern: /^catalogs\/UUID\/slicing\/(presets|choice)$/ },
   { method: "PUT", pattern: /^catalogs\/UUID\/slicing\/(choice|default)$/ },
+  { method: "PUT", pattern: /^projects\/UUID\/slicing\/default$/ },
   { method: "GET", pattern: /^catalogs\/UUID\/lab\/(files|slices)$/ },
   { method: "GET", pattern: /^lab\/(source|slices)$/ },
   { method: "POST", pattern: /^slices$/ },

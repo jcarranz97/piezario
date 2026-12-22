@@ -943,3 +943,37 @@ def test_the_default_presets_come_first(client, db, make_user, gh_catalog, ready
     stranger = auth(make_user("eve"))
     denied = client.put(f"{base}/default", headers=stranger, params=family, json=body)
     assert denied.status_code == 404
+
+
+def test_a_project_has_its_own_defaults(client, db, make_user, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    project = ready.project_id
+    family = {"family": "snapmaker-orca"}
+    url = f"/api/v1/projects/{project}/slicing/default"
+
+    def offered(**extra):
+        params = family | {"machine": "system:Snapmaker U1 (0.4 nozzle)"} | extra
+        catalog = f"/api/v1/catalogs/{gh_catalog.id}/slicing/presets"
+        return client.get(catalog, headers=headers, params=params)
+
+    own = offered().json()
+    keycaps = next(p for p in own["processes"] if p["source"] == "catalog")
+    pink = next(f for f in own["filaments"] if f["name"] == "PLA Pure - Milky Pink")
+
+    def put(body, who=headers):
+        return client.put(url, headers=who, params=family, json=body)
+
+    assert put({"process": keycaps["name"]}).status_code == 204
+    put({"filaments": {"2": pink["name"], "3": "Not one we have"}})
+    mine = offered(project=str(project)).json()
+    assert mine["project_process"] == keycaps["ref"]  # kept by the second call
+    assert mine["project_filaments"] == {"2": pink["ref"]}
+    assert mine["default_process"] is None  # the catalog's is its own
+    assert offered().json()["project_process"] is None  # nor without the project
+
+    put({"process": None, "filaments": {"2": None}})
+    cleared = offered(project=str(project)).json()
+    assert (cleared["project_process"], cleared["project_filaments"]) == (None, {})
+
+    assert put({"process": "x"}, auth(make_user("eve"))).status_code == 404
+    assert put({"filaments": {"0": "x"}}).status_code == 422

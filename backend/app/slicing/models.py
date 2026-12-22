@@ -208,3 +208,30 @@ class CatalogPresetChoice(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
+
+
+class ProjectPresetDefaults(Base):
+    """The presets a project's files start with, per slicer family.
+
+    They come before what the file itself names and before the catalog's
+    defaults: somebody chose them for this project. Filaments are by
+    slot, as a two-material print needs a different one in each.
+    """
+
+    __tablename__ = "project_preset_defaults"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), primary_key=True
+    )
+    family: Mapped[str] = mapped_column(String(30), primary_key=True)
+    process: Mapped[str | None] = mapped_column(String(400))
+    # Slot number, as text, to preset name.
+    filaments: Mapped[dict[str, str]] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )

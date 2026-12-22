@@ -22,6 +22,7 @@ from app.slicing.schemas import (
     PresetChoiceOut,
     PresetDefaultsIn,
     PresetsOut,
+    ProjectDefaultsIn,
     ReleaseOut,
     SliceIn,
     SliceOut,
@@ -44,15 +45,16 @@ def list_slicers(db: DbSession, _caller: Caller) -> list[SlicerFamilyOut]:
 
 
 @router.get("/catalogs/{catalog_id}/slicing/presets", response_model=PresetsOut)
-def list_presets(
+def list_presets(  # noqa: PLR0913, PLR0917
     db: DbSession,
     caller: Caller,
     catalog_id: uuid.UUID,
     family: str = Query(max_length=30),
     machine: str | None = Query(default=None, max_length=400),
+    project: uuid.UUID | None = None,
 ) -> PresetsOut:
     """Machines, and for one machine the processes and filaments that suit it."""
-    return service.list_presets(db, caller, catalog_id, family, machine)
+    return service.list_presets(db, caller, catalog_id, family, machine, project)
 
 
 @router.get("/catalogs/{catalog_id}/slicing/choice", response_model=PresetChoiceOut)
@@ -88,6 +90,19 @@ def save_preset_defaults(
 ) -> Response:
     """Set the process or filament preset the catalog's Lab starts with."""
     service.save_preset_defaults(db, caller, catalog_id, family, body)
+    return Response(status_code=204)
+
+
+@router.put("/projects/{project_id}/slicing/default", status_code=204)
+def save_project_defaults(
+    db: DbSession,
+    caller: Caller,
+    project_id: uuid.UUID,
+    body: ProjectDefaultsIn,
+    family: str = Query(max_length=30),
+) -> Response:
+    """Set the process or filament presets a project's files start with."""
+    service.save_project_defaults(db, caller, project_id, family, body)
     return Response(status_code=204)
 
 

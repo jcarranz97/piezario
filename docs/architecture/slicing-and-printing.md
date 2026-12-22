@@ -136,6 +136,10 @@ the Lab: what a file that names none of the offered ones starts with. A
 slot whose file asks for another material than the default filament's
 takes the first preset of that material instead.
 
+A project can have its own, in `project_preset_defaults`: a process, and
+a filament for each slot. The Lab starts with the project's defaults,
+then what the file names, then the catalog's defaults.
+
 With those, a slice on the server matched the desktop slicer's settings
 key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).
 
