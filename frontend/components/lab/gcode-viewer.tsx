@@ -280,14 +280,15 @@ function Scene({
     mesh.instanceColor.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true;
     renderRef.current?.();
-  }, [path, mode, hidden, slotColors, matrices]);
+    // `bed` too: the scene above is rebuilt with it, uncoloured.
+  }, [path, mode, hidden, slotColors, matrices, bed]);
 
   useEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
     mesh.count = visible;
     renderRef.current?.();
-  }, [visible]);
+  }, [visible, path, matrices, bed]);
 
   return <div ref={mountRef} className="absolute inset-0" />;
 }
