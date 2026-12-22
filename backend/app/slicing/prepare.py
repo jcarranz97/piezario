@@ -22,11 +22,14 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from app.slicing import inspect3mf
+
 SETTINGS = "Metadata/project_settings.config"
 MODEL = "3D/3dmodel.model"
 MODEL_SETTINGS = "Metadata/model_settings.config"
 _BAMBU_APP = re.compile(rb'<metadata name="Application">\s*BambuStudio-', re.IGNORECASE)
 HEAD_BYTES = 4096
+DEFAULT_COLOUR = "#F2754E"  # the slicers' own
 
 # Keys that describe a preset rather than set anything.
 _IDENTITY = {
@@ -67,8 +70,14 @@ def _bambu_dialect(z: zipfile.ZipFile) -> bool:
     return False
 
 
-def project_settings(files: list[dict[str, Any]]) -> dict[str, Any]:
-    """Machine, process and per-slot filament settings, as a project saves them."""
+def project_settings(
+    files: list[dict[str, Any]], colours: list[str | None] | None = None
+) -> dict[str, Any]:
+    """Machine, process and per-slot filament settings, as a project saves them.
+
+    The colours are the file's own, by slot, so the sliced file shows
+    them in a slicer rather than its default orange.
+    """
     machine, process, *filaments = files
     out: dict[str, Any] = {}
     for preset in (machine, process):
@@ -88,6 +97,9 @@ def project_settings(files: list[dict[str, Any]]) -> dict[str, Any]:
     out["printer_settings_id"] = machine["name"]
     out["print_settings_id"] = process["name"]
     out["filament_settings_id"] = [f["name"] for f in filaments]
+    if colours and any(colours):
+        known = [*colours, *[None] * len(filaments)][: len(filaments)]
+        out["filament_colour"] = [c or DEFAULT_COLOUR for c in known]
     return out
 
 
@@ -105,6 +117,8 @@ def prepare(path: Path, files: list[dict[str, Any]]) -> bool:
                 return False
     except zipfile.BadZipFile:
         return False  # the slicer reports it in its own words
+    with path.open("rb") as handle:
+        colours = [s.color for s in inspect3mf.inspect(handle).slots]
     tmp = path.with_suffix(".tmp")
     with (
         zipfile.ZipFile(path) as src,
@@ -113,6 +127,6 @@ def prepare(path: Path, files: list[dict[str, Any]]) -> bool:
         for info in src.infolist():
             with src.open(info) as r, dst.open(info.filename, "w") as w:
                 shutil.copyfileobj(r, w, 1024 * 1024)
-        dst.writestr(SETTINGS, json.dumps(project_settings(files), indent=1))
+        dst.writestr(SETTINGS, json.dumps(project_settings(files, colours), indent=1))
     tmp.replace(path)
     return True

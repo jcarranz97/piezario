@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from app.catalogs.models import CatalogMember
 from app.projects.models import ProjectFile
-from app.slicing import installer, prepare, presets, service
+from app.slicing import inspect3mf, installer, prepare, presets, service
 from app.slicing.families import FAMILIES
 from app.slicing.models import SliceJob, SlicerStatus, SlicerVersion
 from app.users.models import User
@@ -818,3 +818,37 @@ def test_a_vendor_rename_beats_another_vendor_keeping_the_name(
     ctx = presets.Context(db, gh_catalog.id, v.family, v.folder)
     cli = presets.for_cli(presets.resolve(ctx, "filament", pink["ref"], "Snapmaker"))
     assert cli["inherits"] == "Generic PLA @U1 0.4 nozzle"
+
+
+def test_a_generated_3mf_shows_its_own_colours(tmp_path, monkeypatch):
+    """Colours come from the 3MF material tags when there are no settings."""
+    monkeypatch.setattr(inspect3mf, "CHUNK", 37)  # tags split across reads
+    path = tmp_path / "card.3mf"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "3D/3dmodel.model",
+            '<model><metadata name="Application">BambuStudio-1.0.0.0</metadata>'
+            '<resources><basematerials id="5">'
+            '<base name="Card" displaycolor="#FFFFFFFF"/>'
+            '<base name="Text" displaycolor="#16c344FF"/></basematerials>'
+            '<object id="1" type="model" pid="5" pindex="0"><mesh/></object>'
+            '<object id="2" type="model" pid="5" pindex="1"><mesh/></object>'
+            '<object id="4" type="model"/></resources></model>',
+        )
+        z.writestr(
+            "Metadata/model_settings.config",
+            '<config><object id="4"><metadata key="extruder" value="1"/>'
+            '<part id="1" subtype="normal_part"><metadata key="extruder" value="1"/>'
+            '</part><part id="2" subtype="normal_part">'
+            '<metadata key="extruder" value="3"/></part></object>'
+            "<plate></plate></config>",
+        )
+    with path.open("rb") as handle:
+        slots = inspect3mf.inspect(handle).slots
+    assert [s.color for s in slots] == ["#FFFFFF", None, "#16C344"]
+
+    files = [{"name": n} for n in ("machine", "process", "a", "b", "c")]
+    assert prepare.prepare(path, files)
+    with zipfile.ZipFile(path) as z:
+        cfg = json.loads(z.read("Metadata/project_settings.config"))
+    assert cfg["filament_colour"] == ["#FFFFFF", "#F2754E", "#16C344"]

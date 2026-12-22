@@ -4,6 +4,10 @@ A project saved by Orca or Bambu Studio records the presets it was set
 up with, one filament per slot with its colour, and its plates. The Lab
 opens with those chosen, so slicing a file as it was designed is one
 click.
+
+A generated file has no such settings. Its colours are in the standard
+3MF tags instead: each part points at a ``<base displaycolor>``, and
+``model_settings.config`` says which slot prints that part.
 """
 
 import json
@@ -14,10 +18,16 @@ from typing import Any, BinaryIO
 
 SETTINGS = "Metadata/project_settings.config"
 MODEL_SETTINGS = "Metadata/model_settings.config"
+MODEL = "3D/3dmodel.model"
 MAX_BYTES = 8 * 1024 * 1024
+CHUNK = 1024 * 1024
 
 _PLATE = re.compile(r"<plate>(.*?)</plate>", re.DOTALL)
 _EXTRUDER = re.compile(r'key="extruder"\s+value="(\d+)"')
+_PART = re.compile(r'<part\s[^>]*?id="(\d+)".*?</part>', re.DOTALL)
+_MATERIAL_TAG = re.compile(rb"<(basematerials|base|object)\s([^>]*)>")
+_ATTR = re.compile(rb'([\w:]+)="([^"]*)"')
+_HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 @dataclass
@@ -57,6 +67,56 @@ def _list(value: object) -> list[str]:
     return [str(value)] if value else []
 
 
+def _object_colours(z: zipfile.ZipFile) -> dict[str, str]:
+    """Each object's colour, from the model's standard material tags.
+
+    Read in chunks: a mesh can run to hundreds of megabytes, and only
+    the few tags around it matter.
+    """
+    bases: dict[tuple[str, int], str] = {}
+    refs: dict[str, tuple[str, int]] = {}
+    group, index = "", 0
+    tail = b""
+    with z.open(MODEL) as handle:
+        while chunk := handle.read(CHUNK):
+            text = tail + chunk
+            # Keep an unfinished tag for the next chunk, and only that.
+            cut = text.rfind(b"<")
+            if cut < text.rfind(b">"):
+                cut = len(text)
+            tail = text[cut:]
+            for tag in _MATERIAL_TAG.finditer(text, 0, cut):
+                attrs = {
+                    k.decode(): v.decode("utf-8", "replace")
+                    for k, v in _ATTR.findall(tag[2])
+                }
+                if tag[1] == b"basematerials":
+                    group, index = attrs.get("id", ""), 0
+                elif tag[1] == b"base":
+                    if colour := _HEX.match(attrs.get("displaycolor", "")):
+                        bases[group, index] = colour[0].upper()
+                    index += 1
+                elif "pid" in attrs and attrs.get("pindex", "0").isdigit():
+                    refs[attrs.get("id", "")] = (
+                        attrs["pid"],
+                        int(attrs.get("pindex", "0")),
+                    )
+    return {obj: bases[ref] for obj, ref in refs.items() if ref in bases}
+
+
+def _slot_colours(z: zipfile.ZipFile, model_text: str) -> dict[int, str]:
+    """The colour of the first part each slot prints."""
+    if MODEL not in z.namelist():
+        return {}
+    objects = _object_colours(z)
+    out: dict[int, str] = {}
+    for part in _PART.finditer(model_text):
+        slot = _EXTRUDER.search(part[0])
+        if slot and part[1] in objects:
+            out.setdefault(int(slot[1]), objects[part[1]])
+    return out
+
+
 def inspect(handle: BinaryIO) -> Inspection:
     """Read a 3MF's settings; an empty inspection for a bare mesh."""
     out = Inspection()
@@ -64,6 +124,9 @@ def inspect(handle: BinaryIO) -> Inspection:
         with zipfile.ZipFile(handle) as z:
             settings_text = _read(z, SETTINGS)
             model_text = _read(z, MODEL_SETTINGS)
+            tagged = (
+                _slot_colours(z, model_text) if model_text and not settings_text else {}
+            )
     except zipfile.BadZipFile:
         return out
     data: dict[str, Any] = {}
@@ -88,7 +151,7 @@ def inspect(handle: BinaryIO) -> Inspection:
     out.slots = [
         Slot(
             slot=i + 1,
-            color=colours[i] if i < len(colours) else None,
+            color=colours[i] if i < len(colours) else tagged.get(i + 1),
             type=types[i] if i < len(types) else None,
             preset=names[i] if i < len(names) else None,
         )
