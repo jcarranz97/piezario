@@ -271,14 +271,15 @@ Slicing:
 
 - [x] Spike: Snapmaker Orca slicing headless in a container, resolving
       `inherits` against its vendor profiles, exporting `.gcode.3mf`
-- [ ] The same spike for OrcaSlicer and Bambu Studio, and multi-filament
-      files
+- [x] Multi-filament files: a filament per slot, the ones a process
+      prints with, and the prime tower
+- [ ] The same spike for OrcaSlicer and Bambu Studio
 - [x] `slicer-base` image; versions unpacked into the file store
       (FR-301, FR-318)
 - [x] **Admin → Slicers**: install from upstream releases, checksum,
       reference-slice test, activate, roll back, remove (FR-319)
-- [ ] Install OrcaSlicer 2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio
-      2.9.2.65 as the first versions
+- [ ] Install OrcaSlicer 2.5.4, Snapmaker Orca 2.4.3 (2.3.5 crashes on
+      files with plates) and Bambu Studio 2.9.2.65 as the first versions
 - [x] `profiles_dir` import and preset resolution, with errors for
       presets whose parent is missing (FR-299)
 - [x] Slice jobs: queue, cache, result storage, expiry (FR-302, FR-308)
@@ -286,7 +287,9 @@ Slicing:
 - [x] Slice summary and filament + machine cost from the result
       (FR-303)
 - [x] Default presets from the file's own settings (FR-300)
-- [ ] Saved slicing defaults, then `profiles:` (FR-300)
+- [x] Each catalog chooses the slicer presets it offers
+- [x] Saved slicing defaults, per project and per catalog (FR-300)
+- [ ] A project's `profiles:` (FR-300)
 
 Lab:
 
