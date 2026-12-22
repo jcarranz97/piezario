@@ -18,7 +18,6 @@ export function CatalogTabs({ slug }: { slug: string }) {
     { href: `/${slug}/printers`, label: t.printers },
     { href: `/${slug}/filaments`, label: t.filaments },
     { href: `/${slug}/supplies`, label: t.supplies },
-    { href: `/${slug}/rates`, label: t.rates },
   ];
   if (!tabs.some((tab) => tab.href === pathname)) return null;
   return (

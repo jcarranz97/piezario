@@ -6,7 +6,7 @@ import { LuArrowLeft } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
 
-const PAGES = ["sync", "members", "settings"] as const;
+const PAGES = ["sync", "members", "rates", "settings"] as const;
 
 /**
  * On an administration page, the way back to the projects. Each page

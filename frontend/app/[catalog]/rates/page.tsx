@@ -19,23 +19,26 @@ export default async function RatesPage({ params }: { params: Promise<{ catalog:
   ]);
   const hosted = catalog.source_type === "hosted";
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-      <RatesForm catalogId={catalog.id} slug={catalog.slug} rates={rates} />
-      <div className="flex flex-col gap-6">
-        {hosted && (
-          <Card>
-            <Card.Header>
-              <Card.Title>{dict.inventory.differences.uploadTitle}</Card.Title>
-              <Card.Description>{dict.inventory.differences.uploadIntro}</Card.Description>
-            </Card.Header>
-            <Card.Content>
-              <ImportYamlButton catalogId={catalog.id} />
-            </Card.Content>
-          </Card>
-        )}
-        {(hosted || review.differences.length > 0 || review.seeded) && (
-          <InventoryDifferences catalogId={catalog.id} slug={catalog.slug} review={review} />
-        )}
+    <div className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold">{dict.catalog.tabs.rates}</h2>
+      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+        <RatesForm catalogId={catalog.id} slug={catalog.slug} rates={rates} />
+        <div className="flex flex-col gap-6">
+          {hosted && (
+            <Card>
+              <Card.Header>
+                <Card.Title>{dict.inventory.differences.uploadTitle}</Card.Title>
+                <Card.Description>{dict.inventory.differences.uploadIntro}</Card.Description>
+              </Card.Header>
+              <Card.Content>
+                <ImportYamlButton catalogId={catalog.id} />
+              </Card.Content>
+            </Card>
+          )}
+          {(hosted || review.differences.length > 0 || review.seeded) && (
+            <InventoryDifferences catalogId={catalog.id} slug={catalog.slug} review={review} />
+          )}
+        </div>
       </div>
     </div>
   );
