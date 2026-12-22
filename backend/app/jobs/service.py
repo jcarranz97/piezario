@@ -13,7 +13,6 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.database import engine
 from app.jobs.models import Job, JobStatus
 from app.models import utcnow
 
@@ -74,12 +73,13 @@ def _lock(job_id: uuid.UUID) -> int:
 
 
 @contextmanager
-def holding(job_id: uuid.UUID) -> Iterator[None]:
+def holding(db: Session, job_id: uuid.UUID) -> Iterator[None]:
     """Hold a job while it runs, on a connection of its own.
 
     However the worker dies, the database lets go of it then, which is how
     ``recover`` knows.
     """
+    engine = db.get_bind().engine
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(select(func.pg_advisory_lock(_lock(job_id))))
         try:

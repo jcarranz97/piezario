@@ -85,7 +85,7 @@ def run_one(db: Session) -> bool:
         return True
     logger.info("job %s %s started", job.kind, job.id)
     try:
-        with jobs.holding(job.id):
+        with jobs.holding(db, job.id):
             handler(db, job)
     except Exception as exc:
         logger.exception("job %s %s failed", job.kind, job.id)
