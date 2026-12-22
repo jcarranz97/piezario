@@ -25,7 +25,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from app.slicing import inspect3mf
+from app.slicing import inspect3mf, onbed
 
 SETTINGS = "Metadata/project_settings.config"
 MODEL = "3D/3dmodel.model"
@@ -201,6 +201,8 @@ def prepare(path: Path, files: list[dict[str, Any]], reads: str | None = None) -
     if seen.tower:  # where it stood among the parts is the file's to say
         settings["wipe_tower_x"] = [seen.tower[0]]
         settings["wipe_tower_y"] = [seen.tower[1]]
+    with zipfile.ZipFile(path) as z:
+        raised = onbed.raised(z)
     tmp = path.with_suffix(".tmp")
     with (
         zipfile.ZipFile(path) as src,
@@ -208,6 +210,11 @@ def prepare(path: Path, files: list[dict[str, Any]], reads: str | None = None) -
     ):
         for info in src.infolist():
             if info.filename == SETTINGS:
+                continue
+            if info.filename == MODEL and raised:
+                body = raised[0]
+                head = _relabelled(body[:HEAD_BYTES], reads)
+                dst.writestr(MODEL, head + body[HEAD_BYTES:])
                 continue
             with src.open(info) as r, dst.open(info.filename, "w") as w:
                 if info.filename == MODEL:

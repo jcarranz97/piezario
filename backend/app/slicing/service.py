@@ -941,7 +941,7 @@ def _resolve_all(
 
 # How a slice is run, beyond its file and presets. Raised when that
 # changes, so a result made the old way is not handed back as the same.
-RECIPE = 3
+RECIPE = 4
 
 
 def _key(

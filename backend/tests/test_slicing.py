@@ -1393,3 +1393,50 @@ def test_filaments_with_variants_are_indexed():
     assert "filament_self_index" not in prepare.project_settings(
         [{"name": "m"}, {"name": "p"}, {"name": "a", "t": ["1"]}]
     )
+
+
+def _built(path: Path, items: str, extra: str = "") -> bytes:
+    """A 3MF whose part spans z -2 to 2, sliced settings added."""
+    mesh = (
+        '<mesh><vertices><vertex x="0" y="0" z="-2"/><vertex x="1" y="0" z="2"/>'
+        '<vertex x="0" y="30" z="0"/></vertices></mesh>'
+    )
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "3D/3dmodel.model",
+            GENERATED_MODEL.replace("</model>", "")
+            + f'<resources><object id="1" type="model">{mesh}</object>'
+            f'<object id="2" type="model">{mesh}</object>'
+            '<object id="3" type="model"><components><component objectid="1"/>'
+            '<component objectid="2" transform="1 0 0 0 1 0 0 0 1 0 0 -40"/>'
+            f"</components></object></resources><build>{items}</build></model>",
+        )
+        z.writestr(
+            "Metadata/model_settings.config", f"<config>{extra}<plate/></config>"
+        )
+        z.writestr("Metadata/project_settings.config", "{}")
+    assert prepare.prepare(path, [{"name": n} for n in "mpf"])
+    with zipfile.ZipFile(path) as z:
+        return z.read("3D/3dmodel.model")
+
+
+def test_a_sunken_part_is_stood_on_the_bed(tmp_path):
+    at = "1 0 0 0 1 0 0 0 1 128 128"
+    path = tmp_path / "part.3mf"
+    out = _built(path, f'<item objectid="1" transform="{at} 0" printable="1"/>')
+    assert f'transform="{at} 2" printable="1"'.encode() in out
+    assert b'transform="1 0 0 0 1 0 0 0 1 0 0 2"' in _built(
+        path, '<item objectid="1"/>'
+    )
+    # One that stands on it, or above, is where it should be.
+    assert f'transform="{at} 2"'.encode() in _built(
+        path, f'<item objectid="1" transform="{at} 2"/>'
+    )
+    # Laid on its side, it is its width that counts.
+    side = "1 0 0 0 0 -1 0 1 0 0 0 0"
+    assert b"0 0 30" in _built(path, f'<item objectid="1" transform="{side}"/>')
+    # What it is made of counts, but not a modifier hanging below.
+    both = f'<item objectid="3" transform="{at} 0"/>'
+    assert f"{at} 42".encode() in _built(path, both)
+    modifier = '<part id="2" subtype="modifier_part"></part>'
+    assert f"{at} 2".encode() in _built(path, both, modifier)
