@@ -655,7 +655,7 @@
   <a href="#phase-8-production" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 8: Production 📅
+        Phase 8: Production 🚧
       
     </span>
   </a>
@@ -1436,16 +1436,17 @@ slicer installed anywhere. Design:
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Deduct a finished print's grams from the spools it used</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Editing slicer presets in the browser, written back as uploads</li>
 </ul>
-<h2 id="phase-8-production">Phase 8: Production 📅</h2>
+<h2 id="phase-8-production">Phase 8: Production 🚧</h2>
 <p>Goal: the real catalog moves off the desktop app onto
-<code>piezario.dev.lan</code>. Until then everything runs in <code>piezario-dev</code>,
-whose data is disposable.</p>
+<code>piezario.dev.lan</code>. It has been
+running, empty, since December 2026; <code>piezario-dev</code> is for trying things
+and its data is disposable.</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>values-prod.yaml</code>: namespace <code>piezario</code>, release <code>piezario</code>,
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>values-prod.yaml</code>: namespace <code>piezario</code>, release <code>piezario</code>,
       hosts <code>piezario.dev.lan</code>, <code>api.…</code> and <code>mcp.…</code></li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The production Secret, created out of band, and DNS records for
       the three hosts</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Deployed only from <code>main</code> (<code>scripts/deploy.sh prod</code>)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Deployed only from <code>main</code> (<code>scripts/deploy.sh prod</code>)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Backups running and one restore rehearsed before real data goes
       in (NFR-024)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The catalog imported, every project's files uploaded, and the

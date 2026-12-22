@@ -1254,6 +1254,11 @@ turns the prime tower off; <code>--filament-colour</code>, one per slot, tells t
 apart. Nor does it look for room for that tower as the desktop does: it
 fails when the tower leaves the bed or meets a part. The worker then
 tries again along the bed's edges.</p>
+<p>A preset names that filament by number, and says 2 thinking of a part in
+one colour. When the part itself prints with that number, the Lab moves
+the supports to the first one it does not use (two colours, and the
+interface is filament 3) and shows it as a change that can be undone. A
+number that comes from the file, the project or a member is kept.</p>
 <p>The Lab opens a file on the part itself, read in the browser from the
 3MF or STL (plates, a filament per part, painted colours), and turns to
 the G-code once it is sliced. Earlier slices are listed, not opened: the
