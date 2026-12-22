@@ -43,25 +43,6 @@ def times_printed() -> Any:  # noqa: ANN401 — a scalar subquery to sort by
     )
 
 
-def add_print(db: Session, job: SliceJob, user: User) -> None:
-    """Note that it was printed once more."""
-    db.add(SlicePrint(job_id=job.id, user_id=user.id))
-    db.commit()
-
-
-def undo_print(db: Session, job: SliceJob) -> None:
-    """Take back the latest print noted, if there is one."""
-    latest = db.scalar(
-        select(SlicePrint)
-        .where(SlicePrint.job_id == job.id)
-        .order_by(SlicePrint.printed_at.desc())
-        .limit(1)
-    )
-    if latest is not None:
-        db.delete(latest)
-        db.commit()
-
-
 def add_comment(db: Session, job: SliceJob, user: User, body: str) -> None:
     """Say something about it."""
     db.add(SliceComment(job_id=job.id, user_id=user.id, body=body))

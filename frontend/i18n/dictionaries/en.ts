@@ -1119,8 +1119,6 @@ const en = {
       printed: "Printed {n} times",
       printedOnce: "Printed once",
       neverPrinted: "Not printed yet",
-      addPrint: "I printed it",
-      undoPrint: "Take one back",
       lastPrinted: "Last time: {when}",
       comments: "Comments",
       commentHint: "For example: came out clean on the U1",

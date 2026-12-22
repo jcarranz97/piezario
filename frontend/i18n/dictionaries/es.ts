@@ -1123,8 +1123,6 @@ const es: Dictionary = {
       printed: "Impreso {n} veces",
       printedOnce: "Impreso 1 vez",
       neverPrinted: "Aún no se ha impreso",
-      addPrint: "Lo imprimí",
-      undoPrint: "Quitar uno",
       lastPrinted: "Última vez: {when}",
       comments: "Comentarios",
       commentHint: "Por ejemplo: salió bien en la U1",

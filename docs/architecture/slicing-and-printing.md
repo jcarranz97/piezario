@@ -173,10 +173,10 @@ number that comes from the file, the project or a member is kept.
 The Lab opens a file on the part itself, read in the browser from the
 3MF or STL (plates, a filament per part, painted colours), and turns to
 the G-code once it is sliced. Earlier slices are listed, not opened: the
-most printed first, and one that was printed is recommended. Members
-count each print of a slice (`slice_prints`) and comment on it
-(`slice_comments`); a slice with either never expires, nor does the
-generated file it was made from.
+most printed first, and one that was printed is recommended. A print
+sent from here that finishes is counted (`slice_prints`), and members
+comment on a slice (`slice_comments`); one with either never expires, nor
+does the generated file it was made from.
 
 A project can have its own, in `project_preset_defaults`: a process, and
 a filament for each slot. The Lab starts with the project's defaults,
