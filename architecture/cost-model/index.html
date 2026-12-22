@@ -1194,9 +1194,15 @@ money.</p>
 <hr />
 <h2 id="materials-and-machine">Materials and machine</h2>
 <h3 id="filament">Filament</h3>
-<p>The rate for a given material resolves in three steps:</p>
+<p>The rate for a given material resolves in this order:</p>
 <ol>
-<li>the pinned filament's own <code>price_per_kg</code>, if one is set</li>
+<li>the filament picked on the card, if somebody picked one</li>
+<li>the inventory filament its slot was given in the Lab (FR-323), kept
+   with the file when the slice is saved into the project</li>
+<li>the project's filament: the preferred one, else the first of a
+   material the project declares. A project that declares none takes
+   each material from the slice, and prices it by the first filament
+   of that same material</li>
 <li><code>filament_per_kg_by_type[MATERIAL]</code>, matched uppercase</li>
 <li><code>filament_per_kg</code>, the default</li>
 </ol>
