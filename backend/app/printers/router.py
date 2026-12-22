@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Response
 
 from app.dependencies import Caller, DbSession
-from app.printers import queue, service
+from app.printers import camera, queue, service
 from app.printers.schemas import (
     CheckIn,
     CheckOut,
@@ -89,6 +89,19 @@ def send(
 def history(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> list[PrintJobOut]:
     """What a printer has printed for the catalog."""
     return queue.history(db, caller, printer_id)
+
+
+@router.get("/printers/{printer_id}/camera", response_class=Response)
+def look(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
+    """What the printer's camera sees; 204 while it wakes."""
+    image = camera.look(db, caller, printer_id)
+    if image is None:
+        return Response(status_code=204)
+    return Response(
+        image,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/printers/{printer_id}/bed-clear", status_code=204)

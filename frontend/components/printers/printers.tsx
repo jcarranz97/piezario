@@ -12,6 +12,7 @@ import { callPrinters } from "@/lib/printers-api";
 import type { Printer, PrinterScan, PrinterState } from "@/lib/types";
 
 import { PrintQueue } from "./print-queue";
+import { PrinterCamera } from "./printer-camera";
 
 const POLL_MS = 3000;
 
@@ -142,6 +143,7 @@ function PrinterCard({ printer: p, isOwner, onChange }: { printer: Printer; isOw
             </Alert.Content>
           </Alert>
         )}
+        {here && <PrinterCamera printerId={p.id} name={p.name} />}
         {here && busy && s && (
           <div className="flex flex-col gap-2">
             <p className="truncate text-sm font-medium" title={s.job ?? undefined}>

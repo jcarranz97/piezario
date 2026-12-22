@@ -877,6 +877,9 @@ can take, and never onto a bed nobody has cleared.
 - **FR-316**: Finished, failed and cancelled jobs must stay in the
   printer's and the project's print history with the real duration the
   printer reported.
+- **FR-320**: A member must be able to watch a printer through its camera
+  from the Printers tab, where the printer has one. Pictures are fetched
+  only while somebody watches and none is kept afterwards.
 
 ## 4. Non-Functional Requirements
 

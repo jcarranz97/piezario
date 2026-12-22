@@ -323,6 +323,7 @@ Printers:
 - [ ] Per-printer queue with the bed-clear gate; pause, resume, cancel;
       audit (FR-313 – FR-315)
 - [ ] Print history per printer and per project (FR-316)
+- [x] Watch a Snapmaker U1 through its camera (FR-320)
 
 ## Phase 6: MCP Server 📅
 
@@ -349,8 +350,6 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] S3-compatible storage backend (MinIO) if the disk volume becomes
       limiting (§5)
 - [ ] Cross-catalog kits, if a second catalog ever appears
-- [ ] Printer camera snapshots on the Printers tab, where the printer
-      exposes one
 - [ ] Deduct a finished print's grams from the spools it used
 - [ ] Editing slicer presets in the browser, written back as uploads
 

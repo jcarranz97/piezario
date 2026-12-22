@@ -14,11 +14,9 @@ from sqlalchemy.orm import Session
 
 from app import storage
 from app.audit_log import service as audit
-from app.catalogs.exceptions import CatalogNotFoundError
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
 from app.models import utcnow
-from app.permissions import require_member
 from app.printers import gcode
 from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
 from app.printers.schemas import (
@@ -29,7 +27,7 @@ from app.printers.schemas import (
     SendIn,
     SlotOut,
 )
-from app.printers.service import PrinterNotFoundError
+from app.printers.service import PrinterNotFoundError, member_printer
 from app.slicing.models import SliceJob, SliceJobFile
 from app.users.models import User
 
@@ -68,17 +66,6 @@ class PrintStateError(AppExceptionError):
 # --------------------------------------------------------------------------
 # Whether a plate can go to a printer.
 # --------------------------------------------------------------------------
-
-
-def _printer(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> Printer:
-    p = db.get(Printer, printer_id)
-    if p is None or not p.active:
-        raise PrinterNotFoundError
-    try:
-        require_member(db, p.catalog_id, caller.user)
-    except CatalogNotFoundError as exc:
-        raise PrinterNotFoundError from exc
-    return p
 
 
 def _plate(
@@ -207,7 +194,7 @@ def judge(  # noqa: C901 — one reason after another
 def _looked_at(
     db: Session, caller: CallerInfo, printer_id: uuid.UUID, body: CheckIn
 ) -> tuple[Printer, SliceJob, SliceJobFile, dict[str, Any], gcode.Made, CheckOut]:
-    printer = _printer(db, caller, printer_id)
+    printer = member_printer(db, caller, printer_id)
     job, file, facts = _plate(db, printer, body.slice_id, body.plate)
     with storage.open_blob(file.storage_key) as handle:
         made = gcode.read(handle, file.size_bytes)
@@ -352,7 +339,7 @@ def _job(
     if job is None:
         raise PrintJobNotFoundError
     try:
-        return job, _printer(db, caller, job.printer_id)
+        return job, member_printer(db, caller, job.printer_id)
     except PrinterNotFoundError as exc:
         raise PrintJobNotFoundError from exc
 
@@ -412,7 +399,7 @@ def bed_clear(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> None:
 
     Not while something is on it: the word would outlive that print.
     """
-    printer = _printer(db, caller, printer_id)
+    printer = member_printer(db, caller, printer_id)
     db.refresh(printer, with_for_update=True)
     running = db.scalar(
         select(PrintJob.id).where(
@@ -444,7 +431,7 @@ def history(
     db: Session, caller: CallerInfo, printer_id: uuid.UUID
 ) -> list[PrintJobOut]:
     """What a printer has printed, the latest first. Member."""
-    printer = _printer(db, caller, printer_id)
+    printer = member_printer(db, caller, printer_id)
     rows = db.scalars(
         select(PrintJob)
         .where(

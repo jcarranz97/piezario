@@ -259,3 +259,15 @@ def get_scan(db: Session, caller: CallerInfo, scan_id: uuid.UUID) -> ScanOut:
     except CatalogNotFoundError as exc:
         raise PrinterNotFoundError from exc
     return _scan_out(db, scan)
+
+
+def member_printer(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> Printer:
+    """A printer of one of the caller's catalogs."""
+    p = db.get(Printer, printer_id)
+    if p is None or not p.active:
+        raise PrinterNotFoundError
+    try:
+        require_member(db, p.catalog_id, caller.user)
+    except CatalogNotFoundError as exc:
+        raise PrinterNotFoundError from exc
+    return p

@@ -162,3 +162,22 @@ class PrinterScan(Base):
         DateTime(timezone=True), nullable=False, default=utcnow
     )
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PrinterFrame(Base):
+    """The last picture from a printer's camera, while somebody watches."""
+
+    __tablename__ = "printer_frames"
+    __table_args__ = {"prefixes": ["UNLOGGED"]}  # noqa: RUF012 — SQLAlchemy's
+
+    printer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("printers.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    wanted_until: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    image: Mapped[bytes | None] = mapped_column(LargeBinary)
+    taken_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)

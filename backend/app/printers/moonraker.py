@@ -5,11 +5,16 @@ to do: take a file, print it, pause, resume and cancel. There is no way
 here to send it a line of G-code, a temperature or a move (FR-314).
 """
 
+import json
 import re
+import time
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from typing import Any, BinaryIO
 
 import httpx
+from websockets.exceptions import WebSocketException
+from websockets.sync.client import connect as websocket
 
 PORT = 7125
 TIMEOUT = 4.0
@@ -187,6 +192,73 @@ def read_status(client: httpx.Client) -> dict[str, Any]:
         },
         "toolheads": _toolheads(o),
     }
+
+
+# --- its camera ------------------------------------------------------------------
+
+STALE = 5.0  # seconds; an older picture is from before the camera woke
+LARGEST = 4 * 1024 * 1024
+
+
+def wake_camera(address: str, port: int, api_key: str | None) -> None:
+    """Have a Snapmaker U1 write what its camera sees, for some minutes.
+
+    It has no stream: once asked, as its own app does, it rewrites one
+    picture several times a second. It takes this over a WebSocket only.
+    """
+    ask = {
+        "jsonrpc": "2.0",
+        "method": "camera.start_monitor",
+        "params": {"domain": "lan", "interval": 0, "req_id": 1},
+        "id": 1,
+    }
+    try:
+        with websocket(
+            f"ws://{address}:{port}/websocket",
+            additional_headers={"X-Api-Key": api_key} if api_key else None,
+            open_timeout=TIMEOUT,
+            close_timeout=1,
+            proxy=None,
+        ) as ws:
+            ws.send(json.dumps(ask))
+            until = time.monotonic() + TIMEOUT
+            while (left := until - time.monotonic()) > 0:
+                said = json.loads(ws.recv(timeout=left))
+                if said.get("id") != 1:
+                    continue  # it tells everybody everything
+                if "error" in said:
+                    msg = "The printer has no camera to look through."
+                    raise PrinterError(msg)
+                return
+    except TimeoutError:
+        return  # some firmware does not answer; the picture will tell
+    except (OSError, WebSocketException, ValueError) as exc:
+        msg = "The printer's camera does not answer."
+        raise PrinterError(msg) from exc
+
+
+def picture(client: httpx.Client) -> bytes | None:
+    """What the camera sees now; None if it is not awake yet or mid-write."""
+    try:
+        r = client.get("/server/files/camera/monitor.jpg")
+    except httpx.HTTPError as exc:
+        msg = "The printer does not answer."
+        raise PrinterError(msg) from exc
+    if r.status_code != httpx.codes.OK or len(r.content) > LARGEST:
+        return None
+    try:
+        # Both by the printer's own clock, which need not be right.
+        now, taken = (
+            parsedate_to_datetime(r.headers[h]) for h in ("date", "last-modified")
+        )
+    except (KeyError, ValueError):
+        return None
+    whole = r.content.startswith(b"\xff\xd8") and r.content.rstrip(
+        b"\x00\r\n"
+    ).endswith(b"\xff\xd9")
+    if not whole or (now - taken).total_seconds() > STALE:
+        return None
+    return r.content
 
 
 # --- what a printer can be told to do -------------------------------------------

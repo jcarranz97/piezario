@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy import select
+from websockets.sync.server import serve
 
 from app import storage
 from app.audit_log.models import ActionChannel
@@ -16,8 +18,8 @@ from app.catalogs.models import CatalogMember
 from app.config import settings
 from app.jobs.models import JobStatus
 from app.models import utcnow
-from app.printers import bridge, moonraker, printing
-from app.printers.models import Printer, PrintJob, PrintStatus
+from app.printers import bridge, camera, moonraker, printing
+from app.printers.models import Printer, PrinterFrame, PrintJob, PrintStatus
 from app.slicing.models import (
     SliceJob,
     SliceJobFile,
@@ -50,6 +52,8 @@ class FakePrinter:
         self.script = ""
         self.refuse: dict[str, str] = {}
         self.jobs: list[dict[str, Any]] = []
+        self.image = b""
+        self.taken: dict[str, str] = {}
         self.objects: dict[str, Any] = {
             "webhooks": {"state": "ready", "state_message": "Printer is ready"},
             "print_stats": {
@@ -110,6 +114,8 @@ class FakePrinter:
             return httpx.Response(401, json={"error": {"message": "Unauthorized"}})
         if request.method == "POST":
             return self._do(request)
+        if request.url.path == "/server/files/camera/monitor.jpg":
+            return httpx.Response(200, content=self.image, headers=self.taken)
         product = {
             "machine_type": "Snapmaker U1",
             "device_name": "Workshop",
@@ -580,3 +586,83 @@ def test_a_plate_is_judged_before_it_is_sent(  # noqa: PLR0913, PLR0917
     assert order() == [second["id"], first["id"]]
     client.post(f"/api/v1/print-jobs/{second['id']}/cancel", headers=headers)
     assert order() == [first["id"]]
+
+
+# --- the camera -----------------------------------------------------------------
+
+
+def test_the_camera_is_looked_through_only_while_watched(  # noqa: PLR0913, PLR0917
+    client, db, make_user, gh_catalog, printer, workshop, monkeypatch
+):
+    woken: list[str] = []
+    monkeypatch.setattr(moonraker, "wake_camera", lambda a, _p, _k: woken.append(a))
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}/camera"
+    asked = "/server/files/camera/monitor.jpg"
+    watcher = camera.Watcher()
+
+    assert not watcher.round(db)
+    assert client.get(url, headers=auth(make_user("eve"))).status_code == 404
+    assert not watcher.round(db)  # nor does a stranger's asking wake it
+    assert client.get(url, headers=headers).status_code == 204
+
+    def shows(image: bytes, seconds: int) -> int:
+        """What a member gets of a picture taken so long before."""
+        printer.image = image
+        printer.taken = {
+            "date": "Mon, 05 Jan 2026 10:00:30 GMT",
+            "last-modified": f"Mon, 05 Jan 2026 10:00:{30 - seconds} GMT",
+        }
+        assert watcher.round(db)
+        db.expire_all()
+        return client.get(url, headers=headers).status_code
+
+    whole = b"\xff\xd8 picture \xff\xd9"
+    assert shows(whole, 20) == 204  # from another day's watching
+    assert shows(whole[:-4], 0) == 204  # half written
+    assert shows(whole, 0) == 200
+    got = client.get(url, headers=headers)
+    assert got.content == whole
+    assert got.headers["content-type"] == "image/jpeg"
+    assert woken == [ADDRESS]  # once, not for every picture
+
+    # Nobody asks any more: it stops looking and keeps nothing.
+    frame = db.get(PrinterFrame, uuid.UUID(workshop["id"]))
+    frame.wanted_until = utcnow() - dt.timedelta(seconds=1)
+    db.commit()
+    before = len(printer.asked)
+    assert not watcher.round(db)
+    db.expire_all()
+    assert frame.image is None
+    assert ("GET", asked) not in printer.asked[before:]
+
+    def none(_a: str, _p: int, _k: str | None) -> None:
+        msg = "The printer has no camera to look through."
+        raise moonraker.PrinterError(msg)
+
+    monkeypatch.setattr(moonraker, "wake_camera", none)
+    client.get(url, headers=headers)
+    watcher.round(db)
+    db.expire_all()
+    refused = client.get(url, headers=headers)
+    assert refused.status_code == 503
+    assert "no camera" in refused.json()["error"]["message"]
+
+
+def test_a_u1_is_asked_for_its_camera_as_its_app_does():
+    heard: list[dict[str, Any]] = []
+
+    def talk(ws) -> None:
+        for raw in ws:
+            heard.append(json.loads(raw))
+            ws.send(json.dumps({"method": "notify_proc_stat_update"}))
+            ws.send(json.dumps({"id": 1, "result": {"state": "success"}}))
+
+    with serve(talk, "127.0.0.1", 0) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.socket.getsockname()[1]
+        moonraker.wake_camera("127.0.0.1", port, None)
+        server.shutdown()
+    assert [h["method"] for h in heard] == ["camera.start_monitor"]
+    with pytest.raises(moonraker.PrinterError):
+        moonraker.wake_camera("127.0.0.1", port, None)

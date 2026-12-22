@@ -2,7 +2,8 @@
 
 It asks every printer how it is every couple of seconds and writes the
 answer to the printer's row, prints what is queued (``printing``), and
-looks for new printers when an owner asks.
+looks for new printers when an owner asks. A thread of its own fetches
+what a printer's camera sees while somebody watches (``camera``).
 Run as ``python -m app.printers.bridge``, one replica.
 """
 
@@ -11,6 +12,7 @@ import ipaddress
 import logging
 import signal
 import socket
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +28,7 @@ from app.database import SessionLocal
 from app.jobs.models import JobStatus
 from app.jobs.worker import wait_for_schema
 from app.models import utcnow
-from app.printers import moonraker, printing
+from app.printers import camera, moonraker, printing
 from app.printers.models import Printer, PrinterScan
 from app.sources import crypto
 
@@ -223,6 +225,9 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
     wait_for_schema(lambda: stopping)
     logger.info("printer bridge started")
+    unwatch = threading.Event()
+    watching = threading.Thread(target=camera.watch, args=(unwatch,), daemon=True)
+    watching.start()
     estimates = Estimates()
     identified: dict[uuid.UUID, dt.datetime] = {}
     # Apart, so a scan of silent addresses does not hold up the status.
@@ -244,6 +249,8 @@ def main() -> None:
             except Exception:
                 logger.exception("bridge round failed")
             time.sleep(max(0.0, EVERY - (time.monotonic() - began)))
+    unwatch.set()
+    watching.join(5)
     logger.info("printer bridge stopped")
 
 
