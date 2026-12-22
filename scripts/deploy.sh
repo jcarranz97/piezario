@@ -17,8 +17,8 @@ esac
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
-if [[ -n "$(git status --porcelain -- backend frontend mcp-server helm)" ]]; then
-  echo "Uncommitted changes under backend/, frontend/, mcp-server/ or helm/." >&2
+if [[ -n "$(git status --porcelain -- backend frontend mcp-server helm runtimes)" ]]; then
+  echo "Uncommitted changes under backend/, frontend/, mcp-server/, helm/ or runtimes/." >&2
   echo "Commit them first; the image tag is the commit sha." >&2
   exit 1
 fi
@@ -33,6 +33,20 @@ for image in backend frontend mcp; do
   docker push "$registry/piezario-$image:$sha"
 done
 
+# Runtime images are tagged by what goes into them, so a deploy that
+# leaves them alone neither rebuilds them nor re-reads every form.
+runtime_tags=()
+for dir in runtimes/*/; do
+  runtime="$(basename "$dir")"
+  tag="$(cat "$dir"* backend/app/customizer/describe.py | sha256sum | cut -c1-16)"
+  image="$registry/piezario-runtime-$runtime:$tag"
+  if ! docker manifest inspect --insecure "$image" >/dev/null 2>&1; then
+    docker build -f "$dir/Dockerfile" -t "$image" .
+    docker push "$image"
+  fi
+  runtime_tags+=(--set-string "customizer.runtimes.$runtime.tag=$tag")
+done
+
 # Cluster-specific settings (gitignored) layer over the tracked values.
 values=(-f "helm/piezario/values-$env.yaml")
 local_values="helm/piezario/values-$env.local.yaml"
@@ -42,6 +56,7 @@ helm upgrade --install piezario helm/piezario \
   --namespace "$namespace" \
   "${values[@]}" \
   --set-string image.tag="$sha" \
+  "${runtime_tags[@]}" \
   --wait --timeout 5m
 
 echo "Deployed $sha to $namespace."

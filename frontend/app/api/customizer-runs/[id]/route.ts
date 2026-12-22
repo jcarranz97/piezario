@@ -1,0 +1,8 @@
+import { forward, isUuid } from "@/lib/api-proxy";
+
+/** Poll one run. */
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) return new Response("Not found", { status: 404 });
+  return forward(`/customizer-runs/${id}`, { method: "GET" });
+}

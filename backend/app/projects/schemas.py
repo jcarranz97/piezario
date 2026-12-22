@@ -115,6 +115,11 @@ class ProjectDetail(ProjectCard):
     yield_units: int
     preferred_filament_key: str | None
     customize: dict[str, Any] | None
+    # The form read from the script (FR-272): null until it has been read,
+    # or when reading it failed, in which case customize_error says why.
+    customize_schema: dict[str, Any] | None
+    customize_error: str | None
+    customize_enabled: bool
     extra_frontmatter: dict[str, Any]
     import_warnings: list[str]
     files: list[FileOut]

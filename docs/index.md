@@ -66,8 +66,11 @@ graph LR
   labor, markup and tax, shared by the catalog's members.
 - **Customizer** — run a project's generator script on the server, in a
   sandbox, and download the result.
-- **MCP server** — search, prices, inventory updates and customizer runs
-  for an assistant on the local network.
+- **Lab and printers** — slice any file on the server with the
+  catalog's own presets, watch the G-code layer by layer in the browser,
+  and queue it on a printer in the house.
+- **MCP server** — search, prices, inventory updates, customizer runs
+  and printer status for an assistant on the local network.
 
 ## Technology Stack
 

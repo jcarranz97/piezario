@@ -125,8 +125,30 @@ dependencies at run time. Instead the platform ships a small set of
 
 ```yaml
 customize:
-  runtime: cad-py312         # build123d, trimesh, manifold3d, numpy, click, rich
+  runtime: freecad           # usually left out; see below
 ```
+
+Left out, the runtime follows the scripts: a project whose Python files
+import `FreeCAD`, and none `build123d`, gets `freecad`; anything else
+`cad-py312`. (build123d scripts may call `freecadcmd` for an optional
+export, which does not make them FreeCAD generators.)
+
+Besides the project's own files and its declared `inputs`, a run gets
+the `.py` files of the projects beside it in the same folder. Generators
+reach next door for shared modules (`../mx-keycap/mx_keycap.py`), as they
+could when run in place on the desktop. A project whose scripts name
+the `fonts` or `icons` folder by path (a default font of
+`../../fonts/Overpass/…`) also gets that whole tree, laid out as in the
+catalog. A sibling project whose folder name the scripts write as a
+string (`HERE.parent / "multi-color" / "Pencil.3mf"`) comes whole, not
+just its scripts. Files in a category folder
+itself are not imported, so a module kept there has to move into a
+project and be named in `inputs`.
+
+| Runtime | Carries |
+|---|---|
+| `cad-py312` (default) | Python 3.12, build123d, bd_warehouse, trimesh, manifold3d, numpy, scipy, shapely, lib3mf, ezdxf, fonttools, svgpathtools, svgelements, click, rich |
+| `freecad` | Debian's FreeCAD with `freecadcmd` on `PATH`, plus click and rich, for generators whose CLI drives FreeCAD |
 
 Adding a library is a platform release, not a catalog change. That is
 deliberate: a per-catalog dependency build is a supply-chain surface and
@@ -169,8 +191,9 @@ Generated files are an **artifact of a request, never catalog content**
   run's parameters stay, so it can be regenerated (FR-279).
 
 A generated `.3mf` is not sliced, so it has no grams or seconds of its
-own. Its cost card uses the project's slice summaries, labelled as an
-estimate (FR-281).
+own, and no cost card is shown for it. Its real cost comes from slicing
+it on the server in the Lab
+([`slicing-and-printing.md`](slicing-and-printing.md), Phase 5).
 
 ## Controls
 

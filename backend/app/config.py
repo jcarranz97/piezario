@@ -35,6 +35,28 @@ class Settings(BaseSettings):
     # Encrypts the GitHub read tokens at rest (FR-205). Any string; a key
     # is derived from it. Rotating it makes every stored token unreadable.
     SOURCE_TOKEN_KEY: str = INSECURE_SOURCE_TOKEN_KEY
+    # The customizer (FR-271 to FR-281). `process` runs generators as a
+    # plain subprocess of the worker, under the worker's own Python: for
+    # tests and docker compose only, with no isolation. `kubernetes` runs
+    # each as a Job (NFR-011). `off` hides the customizer.
+    CUSTOMIZER_RUNNER: str = "process"
+    # Runtime name -> image, for the kubernetes runner (FR-275).
+    CUSTOMIZER_RUNTIMES: dict[str, str] = {}
+    CUSTOMIZER_DEFAULT_RUNTIME: str = "cad-py312"
+    CUSTOMIZER_TIMEOUT_SECONDS: int = 300
+    # What one run may write, in all (NFR-011).
+    CUSTOMIZER_MAX_OUTPUT_BYTES: int = 200 * 1024**2
+    # Generated files go 30 days after their last download (FR-279).
+    CUSTOMIZER_EXPIRE_DAYS: int = 30
+    CUSTOMIZER_MEMORY: str = "2Gi"
+    CUSTOMIZER_CPU: str = "1"
+    # The Jobs run in the worker's namespace and mount the file store's
+    # claim, the only volume that holds the run directories.
+    CUSTOMIZER_NAMESPACE: str = ""
+    CUSTOMIZER_FILES_CLAIM: str = "piezario-files"
+    # MEDIA_ROOT's path inside that claim's volume ("" when it is the root).
+    CUSTOMIZER_FILES_SUBPATH: str = ""
+
     # NFR-010: a clone is shallow, and capped in bytes and in time.
     GIT_CLONE_MAX_BYTES: int = 2 * 1024**3
     GIT_CLONE_TIMEOUT_SECONDS: int = 600

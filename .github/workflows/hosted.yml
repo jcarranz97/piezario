@@ -106,7 +106,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: azure/setup-helm@v4
+      # The runtime tags are required by the chart, so a deploy cannot go
+      # out without its sandbox images; scripts/deploy.sh supplies them.
       - name: Lint
-        run: helm lint helm/piezario -f helm/piezario/values-dev.yaml --set image.tag=ci
+        run: >-
+          helm lint helm/piezario -f helm/piezario/values-dev.yaml
+          --set image.tag=ci
+          --set customizer.runtimes.cad-py312.tag=ci
+          --set customizer.runtimes.freecad.tag=ci
       - name: Render
-        run: helm template piezario helm/piezario -f helm/piezario/values-dev.yaml --set image.tag=ci > /dev/null
+        run: >-
+          helm template piezario helm/piezario -f helm/piezario/values-dev.yaml
+          --set image.tag=ci
+          --set customizer.runtimes.cad-py312.tag=ci
+          --set customizer.runtimes.freecad.tag=ci > /dev/null

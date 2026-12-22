@@ -42,6 +42,7 @@ nav:
     - Catalog Sources & Sync: architecture/catalog-sources.md
     - Cost Model: architecture/cost-model.md
     - Customizer: architecture/customizer.md
+    - Slicing, Lab & Printing: architecture/slicing-and-printing.md
     - MCP Server: architecture/mcp-server.md
     - Deployment: architecture/deployment.md
 

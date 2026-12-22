@@ -111,6 +111,28 @@ class Project(BaseModel):
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
     customize: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The form, as the script's click command describes it (FR-272),
+    # read in the sandbox whenever the script, its inputs, its runtime or
+    # the customize: block change; customize_rev is what it was read at.
+    customize_schema: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    customize_error: Mapped[str | None] = mapped_column(Text)
+    customize_rev: Mapped[str | None] = mapped_column(String(64))
+    customize_checked_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    # Values a member saved as the form's starting point, in the shape a
+    # run stores its params; who saved them, and when.
+    customize_defaults: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    customize_defaults_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    customize_defaults_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    # A member can switch it off without touching the README (FR-280).
+    customize_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     extra_frontmatter: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict
     )

@@ -10,6 +10,7 @@ from app.assets import models as _assets_models  # noqa: F401
 from app.audit_log import models as _audit_log_models  # noqa: F401
 from app.catalogs import models as _catalogs_models  # noqa: F401
 from app.config import settings
+from app.customizer import models as _customizer_models  # noqa: F401
 from app.database import Base
 from app.inventory import models as _inventory_models  # noqa: F401
 from app.jobs import models as _jobs_models  # noqa: F401

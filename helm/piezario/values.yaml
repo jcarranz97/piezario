@@ -64,6 +64,23 @@ worker:
     requests: { cpu: 100m, memory: 192Mi }
     limits: { cpu: "1", memory: 768Mi }
 
+# The customizer (FR-271 to FR-281). The worker starts each run as a Job
+# in this namespace, from the runtime's image, with no network (a
+# NetworkPolicy denies all traffic to and from the runs) and no access to
+# anything but its own run folder in the file store (NFR-011).
+customizer:
+  enabled: true
+  # Runtime name -> image under image.registry. scripts/deploy.sh tags
+  # each with a hash of its own inputs, not the release sha: a form is
+  # read again only when its runtime really changed.
+  runtimes:
+    cad-py312: { repository: piezario/piezario-runtime-cad-py312, tag: "" }
+    freecad: { repository: piezario/piezario-runtime-freecad, tag: "" }
+  defaultRuntime: cad-py312
+  timeoutSeconds: 300
+  cpu: "1"
+  memory: 2Gi
+
 # The file store: every imported and uploaded file, content-addressed.
 files:
   persistence:

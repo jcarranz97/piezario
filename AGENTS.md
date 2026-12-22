@@ -130,7 +130,8 @@ PostgreSQL + Next.js plus an MCP server, mirroring the architecture of the
 `colony` repo and deployed the same way to a self-hosted k3s cluster on the
 local network. It is an **internal tool**: the catalog's members (each with
 their own account, sharing one catalog) use it to download printable files,
-price prints and generate customized variants. Customers never use it — they
+price prints, generate customized variants, and slice and print them on the
+printers in the house. Customers never use it — they
 order on a separate storefront — so there are no buyers, paid access or public
 pages. Outside the local network it is reached through a bot that calls the
 MCP server on the LAN.
@@ -153,7 +154,7 @@ renaming the schema.
 |---|---|
 | [`docs/index.md`](docs/index.md) | Project intro |
 | [`docs/roadmap.md`](docs/roadmap.md) | Phased plan (Phase 0 = design) |
-| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 167 FRs · 22 NFRs · 2 IRs, plus the withdrawn list |
+| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 187 FRs · 27 NFRs · 4 IRs, plus the withdrawn list |
 | [`docs/architecture/repository-layout.md`](docs/architecture/repository-layout.md) | Where the new code goes and why `web/` stays |
 | [`docs/architecture/backend.md`](docs/architecture/backend.md) | FastAPI domains, the membership gate, jobs, the sandbox runner |
 | [`docs/architecture/frontend.md`](docs/architecture/frontend.md) | Next.js layers, httpOnly session, downloads |
@@ -162,6 +163,7 @@ renaming the schema.
 | [`docs/architecture/catalog-sources.md`](docs/architecture/catalog-sources.md) | GitHub sync, uploads, the import invariant |
 | [`docs/architecture/cost-model.md`](docs/architecture/cost-model.md) | The pricing engine, with catalog-owned rates |
 | [`docs/architecture/customizer.md`](docs/architecture/customizer.md) | Server-side generators, the sandbox, the run directory |
+| [`docs/architecture/slicing-and-printing.md`](docs/architecture/slicing-and-printing.md) | Server-side slicing, the Lab's G-code preview, printers and the print queue |
 | [`docs/architecture/mcp-server.md`](docs/architecture/mcp-server.md) | Tools for the bot, API tokens, wiring |
 | [`docs/architecture/deployment.md`](docs/architecture/deployment.md) | Helm on a self-hosted k3s cluster, storage, backups |
 

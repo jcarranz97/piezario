@@ -4,7 +4,8 @@ Piezario's hosted version is an internal tool: the people who run the
 catalog use it to find and download printable files, price prints, and
 generate customized variants. Customers order elsewhere and never see
 it. The ordering below follows that use — a catalog you can open and
-download from first, then prices, then generation, then the bot.
+download from first, then prices, then generation, then slicing and
+printing, then the bot.
 
 Requirements are numbered in [`requirements.md`](requirements.md) and
 cited here as `FR-NNN`. The schema they imply is in
@@ -17,15 +18,17 @@ flowchart LR
     P2["Phase 2<br/>Catalog Import"]
     P3["Phase 3<br/>Inventory and Cost"]
     P4["Phase 4<br/>Customizer"]
-    P5["Phase 5<br/>MCP Server"]
-    P6["Phase 6<br/>Polish"]
-    P7["Phase 7<br/>Production"]
+    P5["Phase 5<br/>Slicing, Lab, Printing"]
+    P6["Phase 6<br/>MCP Server"]
+    P7["Phase 7<br/>Polish"]
+    P8["Phase 8<br/>Production"]
 
     P0 --> P1 --> P2
     P2 --> P3 --> P5
     P2 --> P4 --> P5
     P5 --> P6
-    P5 --> P7
+    P6 --> P7
+    P6 --> P8
 
     classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
@@ -35,9 +38,10 @@ flowchart LR
     class P3,P4 core
 ```
 
-Phases 3 and 4 depend only on Phase 2 and can run in either order. The
-MCP server comes after both, because its useful tools are prices and
-customizer runs. Production needs the MCP server, because remote use
+Phases 3 and 4 depend only on Phase 2 and can run in either order.
+Slicing comes after both: it prices with Phase 3's rates and slices what
+Phase 4 generates. The MCP server comes after slicing, because its
+useful tools are prices, customizer runs and printer status. Production needs the MCP server, because remote use
 goes through the bot, but not the polish.
 
 ## Guiding Constraints
@@ -233,28 +237,84 @@ members.
       (FR-143, FR-144)
 - [x] Blended kit markup (FR-146)
 
-## Phase 4: Customizer 📅
+## Phase 4: Customizer ✅
 
 Goal: fill a form on a parametric project and download the variant,
 generated on the server. Design:
 [`architecture/customizer.md`](architecture/customizer.md).
 
-- [ ] Sandbox runner: separate container, unprivileged, read-only, no
+- [x] Sandbox runner: separate container, unprivileged, read-only, no
       network, CPU / memory / time caps (NFR-011)
-- [ ] First runtime image, `cad-py312`, with pinned libraries (FR-275)
-- [ ] Introspection at sync and upload; schema stored on the project
+- [x] Runtime images `cad-py312` and `freecad`, with pinned libraries
+      (FR-275)
+- [x] Introspection at sync and upload; schema stored on the project
       (FR-272)
-- [ ] `customize.inputs` resolution, including another project's
+- [x] `customize.inputs` resolution, including another project's
       uploaded file; missing inputs reported at sync (FR-274)
-- [ ] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
-- [ ] Run queue, polling, cache by key (FR-276, FR-277)
-- [ ] Generated files under their run, expiry (FR-278, FR-279)
-- [ ] Customizer form on the project page, ported from
+- [x] Port `toArgv`: schema validation, `from_catalog` ids (FR-273)
+- [x] Run queue, polling, cache by key (FR-276, FR-277)
+- [x] Generated files under their run, expiry (FR-278, FR-279)
+- [x] Customizer form on the project page, ported from
       `web/components/model/customizer.tsx`, with the 3MF preview
-- [ ] Disable switch and run history (FR-280)
-- [ ] Estimated cost card on generated output (FR-281)
+- [x] Disable switch and run history (FR-280)
+- [x] Saved form values per project, offered after a generation
 
-## Phase 5: MCP Server 📅
+## Phase 5: Slicing, Lab & Printing 📅
+
+Goal: open any printable file — synced, uploaded or just generated — in
+the browser, slice it on the server with the catalog's own presets, see
+exactly how it will print, and send it to a printer in the house. No
+slicer installed anywhere. Design:
+[`architecture/slicing-and-printing.md`](architecture/slicing-and-printing.md).
+
+Slicing:
+
+- [ ] Spike: OrcaSlicer, Snapmaker Orca and Bambu Studio slicing
+      headless in a container, resolving `inherits` against their
+      vendor profiles, exporting `.gcode.3mf`
+- [ ] `slicer-base` image and the `piezario-slicers` volume; OrcaSlicer
+      2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio 2.9.2.65 as the
+      first versions (FR-301, FR-318)
+- [ ] **Admin → Slicers**: install from upstream releases, checksum,
+      reference-slice test, activate, roll back, remove (FR-319)
+- [ ] `profiles_dir` import and preset resolution in the sandbox, with
+      errors for presets whose parent is missing (FR-299)
+- [ ] Slice jobs: queue, cache, result storage, expiry, "save to
+      project" (FR-302, FR-306, FR-307, FR-308)
+- [ ] Slice summary and cost card from the result, so a generated
+      variant gets its real price (FR-303)
+- [ ] Default presets from the file's own settings, saved slicing
+      defaults, then `profiles:` (FR-300)
+
+Lab:
+
+- [ ] Spike: `gcode-preview` against our own three.js renderer on the
+      largest `.gcode.3mf` in the catalog; permissive licences only
+      (NFR-027, NFR-029)
+- [ ] **Lab** tab, file picker, recent slices, and **Open in the Lab**
+      on project and generated files (FR-304)
+- [ ] Plate view, options panel with slot-to-filament and spool
+      mapping (FR-300, FR-306)
+- [ ] G-code preview: layers, moves, playback, colour by feature,
+      filament or speed, per-filament totals (FR-305)
+
+Printers:
+
+- [ ] Spike: the Snapmaker U1's Moonraker API on the LAN, and Bambu LAN
+      / Developer mode on the house's printers and firmware
+- [ ] Printer bridge: `hostNetwork` Deployment, discovery by SSDP, mDNS
+      and subnet probe, network policy (FR-309, NFR-025)
+- [ ] Add, edit and remove printers with encrypted credentials (FR-310,
+      NFR-026)
+- [ ] Live status over MQTT and Moonraker; **Printers** tab (FR-311,
+      NFR-028)
+- [ ] Send to print from the Lab with model, nozzle and filament checks
+      (FR-312)
+- [ ] Per-printer queue with the bed-clear gate; pause, resume, cancel;
+      audit (FR-313 – FR-315)
+- [ ] Print history per printer and per project (FR-316)
+
+## Phase 6: MCP Server 📅
 
 Goal: the bot can answer "what does the pencil with a name cost" and
 "make one that says Sofia" from outside the house. Design:
@@ -268,19 +328,23 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] Write tools: record a purchase, set a filament price, set a target
       price, start and poll a customizer run — audited as MCP (FR-288,
       FR-289)
+- [ ] Printer status, queues and slice results as read tools; no
+      print control from the bot (FR-317)
 - [ ] Compact textual results; signed links for files (FR-290)
 - [ ] Wire the bot to the in-cluster service, with a network policy that
       lets it reach the MCP server and nothing else (IR-006)
 
-## Phase 6: Polish 💫
+## Phase 7: Polish 💫
 
 - [ ] S3-compatible storage backend (MinIO) if the disk volume becomes
       limiting (§5)
-- [ ] Slicer profiles as a first-class entity, replacing the free-text
-      `profiles` list
 - [ ] Cross-catalog kits, if a second catalog ever appears
+- [ ] Printer camera snapshots on the Printers tab, where the printer
+      exposes one
+- [ ] Deduct a finished print's grams from the spools it used
+- [ ] Editing slicer presets in the browser, written back as uploads
 
-## Phase 7: Production 📅
+## Phase 8: Production 📅
 
 Goal: the real catalog moves off the desktop app onto
 `piezario.dev.lan`. Until then everything runs in `piezario-dev`,
