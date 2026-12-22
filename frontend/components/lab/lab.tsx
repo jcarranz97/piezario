@@ -300,7 +300,11 @@ function Workbench({
   useEffect(() => {
     if (!family) return;
     getJson<SlicerPresets>(`catalogs/${catalogId}/slicing/presets?family=${family}`)
-      .then((p) => setMachines(p.machines))
+      .then((p) => {
+        setMachines(p.machines);
+        // The only printer there is needs no choosing.
+        if (p.machines.length === 1) setMachine((cur) => cur ?? p.machines[0].ref);
+      })
       .catch((e: Error) => setError(e.message));
   }, [catalogId, family]);
 
