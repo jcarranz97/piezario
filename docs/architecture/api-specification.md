@@ -354,10 +354,12 @@ resolved.
 List a catalog's projects. **Member.**
 
 **Query:** `category` (path prefix), `tag`, `capability` (repeatable,
-ANDed), `search`, `limit`, `offset`. Order: declared `date`
+ANDed), `search`, `archived` (`true` adds the archived ones, left out by
+default), `limit`, `offset`. Order: declared `date`
 descending (undated last), then `content_updated_at`, then title. The
 response carries `facets` — category, tag and capability counts across
-the whole catalog — for the filter controls.
+the projects it may show — for the filter controls, and
+`archived_count`.
 
 ```json
 {
@@ -375,9 +377,11 @@ the whole catalog — for the filter controls.
       "has_printable_files": true,
       "declared_date": "2026-11-14",
       "content_updated_at": "2026-11-14T11:02:00Z",
-      "server_only": false
+      "server_only": false,
+      "archived": false
     }
   ],
+  "archived_count": 2,
   "total": 41,
   "limit": 24,
   "offset": 0
@@ -399,6 +403,11 @@ components, supply lines, files grouped by kind (each with `origin`:
 `customize_schema` and `customize_enabled` flag. `editable` says whether
 the server owns its text: true for a server-only project and for every
 project of a hosted catalog.
+
+#### PUT /projects/{id}/archived
+
+`{ "archived": true }` puts a project away, `false` brings it back
+(FR-325). **Member; any project.** Returns the project's detail.
 
 #### Projects the server owns
 

@@ -73,6 +73,9 @@ class Project(BaseModel):
     server_only: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # Put away by a member: out of the grid and the Lab's picker, and
+    # otherwise as it was (FR-325). A sync leaves it alone.
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
     capabilities: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=list

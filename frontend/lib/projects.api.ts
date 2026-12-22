@@ -10,6 +10,8 @@ export type ProjectFilters = {
   /** A shop's name, or "*" for sold anywhere. */
   place?: string;
   capabilities?: string[];
+  /** Also those put away. */
+  archived?: boolean;
   limit?: number;
   offset?: number;
 };
@@ -24,6 +26,7 @@ export function listProjects(
   if (filters.category) query.set("category", filters.category);
   if (filters.tag) query.set("tag", filters.tag);
   if (filters.place) query.set("place", filters.place);
+  if (filters.archived) query.set("archived", "true");
   for (const c of filters.capabilities ?? []) query.append("capability", c);
   query.set("limit", String(filters.limit ?? 48));
   query.set("offset", String(filters.offset ?? 0));

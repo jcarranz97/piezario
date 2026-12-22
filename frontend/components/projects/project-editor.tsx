@@ -14,6 +14,7 @@ import {
 import { useState, useTransition } from "react";
 
 import { deleteProjectAction, moveProjectAction, saveReadmeAction } from "@/actions/projects.action";
+import { ArchiveButton } from "@/components/projects/archive-button";
 import { FormAlert } from "@/components/ui/form-alert";
 import { useI18n } from "@/i18n/provider";
 import type { ProjectDetail, Readme } from "@/lib/types";
@@ -126,6 +127,16 @@ export function ProjectEditor({ slug, project, readme }: { slug: string; project
             </Button>
           </form>
           <FormAlert error={moveState.error} />
+        </Card.Content>
+      </Card>
+
+      <Card>
+        <Card.Header>
+          <Card.Title>{project.archived ? dict.project.archive.title : dict.project.archive.heading}</Card.Title>
+          <Card.Description>{project.archived ? dict.project.archive.body : dict.project.archive.help}</Card.Description>
+        </Card.Header>
+        <Card.Content>
+          <ArchiveButton projectId={project.id} slug={slug} archived={project.archived} />
         </Card.Content>
       </Card>
 

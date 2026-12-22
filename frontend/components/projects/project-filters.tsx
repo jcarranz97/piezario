@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Checkbox,
   ListBox,
   SearchField,
   Select,
@@ -27,11 +28,13 @@ export function ProjectFilters({
   tags,
   capabilities,
   places,
+  archivedCount,
 }: {
   categories: Facet[];
   tags: Facet[];
   capabilities: Facet[];
   places: Facet[];
+  archivedCount: number;
 }) {
   const { dict } = useI18n();
   const t = dict.projects;
@@ -181,26 +184,41 @@ export function ProjectFilters({
           </Button>
         )}
       </div>
-      {capabilities.length > 0 && (
-        <ToggleButtonGroup
-          aria-label={t.capabilities}
-          selectionMode="multiple"
-          selectedKeys={new Set(selectedCaps)}
-          onSelectionChange={(keys) => update({ cap: [...keys].map(String) })}
-          size="sm"
-          className="flex-wrap"
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {capabilities.length > 0 && (
+          <ToggleButtonGroup
+            aria-label={t.capabilities}
+            selectionMode="multiple"
+            selectedKeys={new Set(selectedCaps)}
+            onSelectionChange={(keys) => update({ cap: [...keys].map(String) })}
+            size="sm"
+            className="flex-wrap"
+          >
+            {capabilities.map((c) => (
+              <Tooltip key={c.value} delay={400}>
+                <ToggleButton id={c.value}>
+                  {t.capabilityLabels[c.value] ?? c.value}
+                  <span className="text-muted">{c.count}</span>
+                </ToggleButton>
+                <Tooltip.Content>{t.capabilityHints[c.value] ?? c.value}</Tooltip.Content>
+              </Tooltip>
+            ))}
+          </ToggleButtonGroup>
+        )}
+        <Checkbox
+          isSelected={params.get("archived") === "1"}
+          onChange={(on) => update({ archived: on ? "1" : null })}
         >
-          {capabilities.map((c) => (
-            <Tooltip key={c.value} delay={400}>
-              <ToggleButton id={c.value}>
-                {t.capabilityLabels[c.value] ?? c.value}
-                <span className="text-muted">{c.count}</span>
-              </ToggleButton>
-              <Tooltip.Content>{t.capabilityHints[c.value] ?? c.value}</Tooltip.Content>
-            </Tooltip>
-          ))}
-        </ToggleButtonGroup>
-      )}
+          <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+            <span className="text-sm">
+              {t.includeArchived} <span className="text-muted">{archivedCount}</span>
+            </span>
+          </Checkbox.Content>
+        </Checkbox>
+      </div>
     </div>
   );
 }

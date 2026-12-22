@@ -45,6 +45,7 @@ export default async function CatalogPage({
       tag: one(query.tag),
       place: one(query.place),
       capabilities: caps,
+      archived: one(query.archived) === "1",
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
@@ -164,6 +165,7 @@ export default async function CatalogPage({
         tags={result.facets.tags}
         capabilities={result.facets.capabilities}
         places={result.facets.places}
+        archivedCount={result.archived_count}
       />
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted">

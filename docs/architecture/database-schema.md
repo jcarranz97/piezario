@@ -348,6 +348,7 @@ CREATE TABLE projects (
     -- the repository (FR-293). A sync never removes it and adopts it
     -- when its folder appears (FR-295).
     server_only BOOLEAN NOT NULL DEFAULT false,
+    archived_at TIMESTAMPTZ,             -- hidden from the grid (FR-325)
     has_readme BOOLEAN NOT NULL DEFAULT FALSE,
     -- Derived from the file kinds on every import (FR-076); filtered with
     -- @> so several capabilities AND together.

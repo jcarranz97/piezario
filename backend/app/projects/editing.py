@@ -372,3 +372,34 @@ def delete_project(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> No
         details={"path": project.path},
     )
     db.commit()
+
+
+def archive_project(
+    db: Session, caller: CallerInfo, project_id: uuid.UUID, *, archived: bool
+) -> None:
+    """Hide a project from the grid, or show it again (FR-325).
+
+    Any member, any project: it is about this site and not the project's
+    text, so a repository's can be put away too, and a sync keeps it so.
+    """
+    project = db.get(Project, project_id)
+    if project is None or not project.active:
+        raise ProjectNotFoundError
+    try:
+        require_member(db, project.catalog_id, caller.user)
+    except CatalogNotFoundError as exc:
+        raise ProjectNotFoundError from exc
+    if archived == (project.archived_at is not None):
+        return
+    project.archived_at = utcnow() if archived else None
+    audit_log.record(
+        db,
+        actor_user_id=caller.user.id,
+        channel=caller.channel,
+        catalog_id=project.catalog_id,
+        action="PROJECT_ARCHIVED" if archived else "PROJECT_UNARCHIVED",
+        target_type="project",
+        target_id=project.id,
+        details={"path": project.path},
+    )
+    db.commit()

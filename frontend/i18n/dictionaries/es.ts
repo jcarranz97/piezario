@@ -105,6 +105,8 @@ const es: Dictionary = {
       MEMBER_REMOVED: "quitó a {username}",
       MEMBER_ROLE_CHANGED: "hizo a {username} {role}",
       CATALOG_SYNCED: "sincronizó el commit {commit}",
+      PROJECT_ARCHIVED: "archivó {path}",
+      PROJECT_UNARCHIVED: "desarchivó {path}",
       SOURCE_SAVED: "conectó {repo}",
       MOVE_CONFIRMED: "confirmó un renombre a {to}",
       MOVE_REJECTED: "quitó {removed}",
@@ -204,6 +206,7 @@ const es: Dictionary = {
       folder: "Nombre de la carpeta",
       pathPreview: "Ruta: {path}",
     },
+    includeArchived: "Incluir archivados",
     serverOnly: "Solo en el servidor",
     search: "Buscar proyectos",
     allCategories: "Todas las categorías",
@@ -251,6 +254,14 @@ const es: Dictionary = {
   project: {
     edit: "Editar",
     downloadFolder: "Descargar carpeta",
+    archive: {
+      heading: "Archivar proyecto",
+      help: "Deja de verse en Proyectos y en el Lab, pero no se borra nada. Lo puedes traer de vuelta cuando quieras.",
+      archive: "Archivar",
+      restore: "Desarchivar",
+      title: "Archivado",
+      body: "No se ve en Proyectos ni en el Lab. Sus archivos, precios e historial siguen aquí.",
+    },
     serverOnlyTitle: "Solo en el servidor",
     serverOnlyBody:
       "Este proyecto aún no está en el repositorio. Descarga su carpeta y súbela en {path}; la siguiente sincronización lo adopta y conserva su dirección y archivos.",

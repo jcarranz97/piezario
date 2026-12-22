@@ -361,6 +361,11 @@ referenced it.
 - **FR-062**: Renaming or moving a project must preserve its ID, its
   uploaded files and every kit reference to it, and
   must leave a redirect from the old path.
+- **FR-325**: A member must be able to **archive** any project, a
+  repository's included, and bring it back. An archived project must be
+  left out of the grid, its filters and the Lab's file picker unless
+  asked for, and otherwise keep working: its page, files, prices,
+  history and the kits that use it. A sync must not change it.
 - **FR-063**: A project must derive its **categories** from its path's
   ancestor segments.
 - **FR-064**: A project's **title** must come from the `title` field, or

@@ -103,6 +103,8 @@ const en = {
       MEMBER_REMOVED: "removed {username}",
       MEMBER_ROLE_CHANGED: "made {username} {role}",
       CATALOG_SYNCED: "synced commit {commit}",
+      PROJECT_ARCHIVED: "archived {path}",
+      PROJECT_UNARCHIVED: "unarchived {path}",
       SOURCE_SAVED: "linked {repo}",
       MOVE_CONFIRMED: "confirmed a rename to {to}",
       MOVE_REJECTED: "removed {removed}",
@@ -202,6 +204,7 @@ const en = {
       folder: "Folder name",
       pathPreview: "Path: {path}",
     },
+    includeArchived: "Include archived",
     serverOnly: "Only on the server",
     search: "Search projects",
     allCategories: "All categories",
@@ -248,6 +251,14 @@ const en = {
   project: {
     edit: "Edit",
     downloadFolder: "Download folder",
+    archive: {
+      heading: "Archive project",
+      help: "It no longer shows in Projects or the Lab, but nothing is deleted. You can bring it back whenever you want.",
+      archive: "Archive",
+      restore: "Unarchive",
+      title: "Archived",
+      body: "It does not show in Projects or the Lab. Its files, prices and history are still here.",
+    },
     serverOnlyTitle: "Only on the server",
     serverOnlyBody:
       "This project is not in the repository yet. Download its folder and commit it at {path}; the next sync adopts it, keeping its address and files.",

@@ -44,6 +44,15 @@ from app.sources.schemas import (
 from app.sources.sync import refresh_counters
 
 REVIEW_LIMIT = 500
+# What a project keeps of its own when a confirmed move gives it the rest.
+KEPT_ON_MOVE = {
+    "id",
+    "catalog_id",
+    "created_at",
+    "updated_at",
+    "active",
+    "archived_at",
+}
 
 
 def _source(db: Session, catalog_id: uuid.UUID) -> CatalogSource | None:
@@ -435,7 +444,7 @@ def confirm_move(
     ):
         f.project_id = old.id
     for column in Project.__table__.columns.keys():  # noqa: SIM118
-        if column not in {"id", "catalog_id", "created_at", "updated_at", "active"}:
+        if column not in KEPT_ON_MOVE:
             setattr(old, column, getattr(new, column))
     db.add(ProjectPathHistory(project_id=old.id, catalog_id=catalog.id, path=previous))
     db.flush()

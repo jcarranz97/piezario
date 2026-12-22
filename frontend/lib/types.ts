@@ -180,6 +180,8 @@ export type ProjectCard = {
   content_updated_at: string;
   /** Created on the server; not in the catalog's repository (FR-293). */
   server_only: boolean;
+  /** Put away: hidden from the grid unless asked for (FR-325). */
+  archived: boolean;
   /** The shops it is sold in. */
   places: string[];
 };
@@ -195,6 +197,8 @@ export type ProjectPage = {
   limit: number;
   offset: number;
   facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[]; places: Facet[] };
+  /** How many are put away, shown here or not. */
+  archived_count: number;
 };
 
 export type ProjectFile = {

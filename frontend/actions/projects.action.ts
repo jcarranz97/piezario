@@ -89,6 +89,27 @@ export async function moveProjectAction(_prev: ActionState, form: FormData): Pro
   redirect(projectUrl(slug, project.path));
 }
 
+/** Put a project away, or bring it back. Goes to its page (FR-325). */
+export async function archiveProjectAction(
+  projectId: string,
+  slug: string,
+  archived: boolean,
+): Promise<ActionState> {
+  const { dict } = await getServerI18n();
+  let project: ProjectDetail;
+  try {
+    project = await api<ProjectDetail>(`/projects/${encodeURIComponent(projectId)}/archived`, {
+      method: "PUT",
+      token: await getSessionToken(),
+      json: { archived },
+    });
+  } catch (error) {
+    return failure(error, dict);
+  }
+  revalidatePath(`/${slug}`, "layout");
+  redirect(projectUrl(slug, project.path));
+}
+
 /** Remove a project the server owns. Goes back to the grid. */
 export async function deleteProjectAction(projectId: string, slug: string): Promise<ActionState> {
   const { dict } = await getServerI18n();
