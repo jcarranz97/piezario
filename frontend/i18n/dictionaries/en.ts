@@ -846,6 +846,15 @@ const en = {
       projectHelp: "This project's files start with this preset",
       catalogHelp: "Projects without their own start with this preset",
     },
+    /** What a process prints with a filament it names. */
+    uses: {
+      support: "supports",
+      support_interface: "support interface",
+      wall: "walls",
+      sparse_infill: "infill",
+      solid_infill: "solid infill",
+      wipe_tower: "prime tower",
+    } as Record<string, string>,
     emptyViewer: "Slice the file to see how it prints.",
     status: { queued: "queued", running: "slicing", done: "done", failed: "failed" } as Record<string, string>,
     stages: {

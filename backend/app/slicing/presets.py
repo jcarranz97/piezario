@@ -404,11 +404,38 @@ def machine_facts(r: Resolved) -> dict[str, Any]:
     }
 
 
+def filament_uses(process: dict[str, Any]) -> dict[int, list[str]]:
+    """What a process prints with a filament of its own choosing, by slot.
+
+    A process may send the support interface to filament 2 whatever the
+    file uses. The slicer's GUI has that filament because the user added
+    it; the command line falls back to the first without a word.
+    """
+    supports = str(process.get("enable_support")) == "1" or bool(
+        _float(process.get("raft_layers"))
+    )
+    tower = str(process.get("enable_prime_tower")) == "1"
+    active = {
+        "support": supports,
+        "support_interface": supports,
+        "wall": True,
+        "sparse_infill": True,
+        "solid_infill": True,
+        "wipe_tower": tower,
+    }
+    out: dict[int, list[str]] = {}
+    for use, on in active.items():
+        slot = int(_float(process.get(f"{use}_filament")) or 0)
+        if on and slot > 0:  # 0 is "the part's own"
+            out.setdefault(slot, []).append(use)
+    return out
+
+
 def preset_facts(r: Resolved) -> dict[str, Any]:
     """The handful of facts a process or filament is chosen by."""
     s = r.settings
     if r.kind == "process":
-        return {"layer_height": _float(s.get("layer_height"))}
+        return {"layer_height": _float(s.get("layer_height")), "uses": filament_uses(s)}
     return {
         "type": _first(s.get("filament_type")) or None,
         "color": _first(s.get("default_filament_colour"))

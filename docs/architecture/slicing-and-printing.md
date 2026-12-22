@@ -136,6 +136,15 @@ the Lab: what a file that names none of the offered ones starts with. A
 slot whose file asks for another material than the default filament's
 takes the first preset of that material instead.
 
+The CLI fails quietly in two ways when several filaments are involved,
+so the server covers both. A process can print with a filament the file
+does not use (supports with a PETG interface on a PLA part); given only
+the file's, the CLI prints everything with the first, so the Lab asks
+for the filaments the process names and the API refuses a slice without
+them. And slots that share a preset are taken for one filament, which
+turns the prime tower off; `--filament-colour`, one per slot, tells them
+apart.
+
 A project can have its own, in `project_preset_defaults`: a process, and
 a filament for each slot. The Lab starts with the project's defaults,
 then what the file names, then the catalog's defaults.

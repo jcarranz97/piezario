@@ -977,3 +977,49 @@ def test_a_project_has_its_own_defaults(client, db, make_user, gh_catalog, ready
 
     assert put({"process": "x"}, auth(make_user("eve"))).status_code == 404
     assert put({"filaments": {"0": "x"}}).status_code == 422
+
+
+def test_a_process_can_need_a_filament_of_its_own(client, db, gh_catalog, ready):
+    """Supports with a second material, on a file that uses one."""
+    v = service.active_version(db, "snapmaker-orca")
+    assert v is not None
+    root = presets.version_root(v.folder)
+    name = "0.20 Standard @Snapmaker U1 (0.4 nozzle)"
+    process = root / presets.PROFILES / f"Snapmaker/process/{name}.json"
+    data = json.loads(process.read_text())
+    data |= {"enable_support": "1", "support_interface_filament": "2"}
+    process.write_text(json.dumps(data))
+
+    headers = auth(_owner(db, gh_catalog))
+    body = {
+        "file_kind": "project",
+        "file_id": str(ready.id),
+        "family": "snapmaker-orca",
+        "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        "process": f"system:{name}",
+        "filaments": ["system:Generic PLA"],
+    }
+    refused = client.post("/api/v1/slices", headers=headers, json=body)
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "SLICE_FILAMENT_MISSING"
+
+    body["filaments"] *= 2
+    job = client.post("/api/v1/slices", headers=headers, json=body).json()
+    service.execute(db, uuid.UUID(job["id"]))
+    done = client.get(f"/api/v1/slices/{job['id']}", headers=headers).json()
+    assert done["status"] == "done", done["error"]
+    out = next(f for f in done["files"] if f["name"].endswith(".gcode.3mf"))
+    link = client.post(f"/api/v1/slice-files/{out['id']}/link", headers=headers).json()
+    with zipfile.ZipFile(io.BytesIO(client.get("/api/v1" + link["url"]).content)) as z:
+        args = json.loads(z.read("Metadata/piezario-seen.json"))["args"]
+    # The file's own colour, and a stand-in that differs from it.
+    assert args[args.index("--filament-colour") + 1] == "#FF8899;#3B82F6"
+
+
+def test_filament_uses_follow_what_is_turned_on():
+    asks = {"support_interface_filament": "2", "wipe_tower_filament": "3"}
+    assert presets.filament_uses(asks) == {}
+    assert presets.filament_uses(asks | {"enable_support": "1"}) == {
+        2: ["support_interface"]
+    }
+    assert presets.filament_uses({"wall_filament": "0", "support_filament": 0}) == {}

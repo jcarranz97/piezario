@@ -850,6 +850,15 @@ const es: Dictionary = {
       projectHelp: "Los archivos de este proyecto empiezan con este perfil",
       catalogHelp: "Los proyectos sin uno propio empiezan con este perfil",
     },
+    /** What a process prints with a filament it names. */
+    uses: {
+      support: "soportes",
+      support_interface: "interfaz de soportes",
+      wall: "paredes",
+      sparse_infill: "relleno",
+      solid_infill: "relleno sólido",
+      wipe_tower: "torre de purga",
+    } as Record<string, string>,
     emptyViewer: "Lamina el archivo para ver cómo se imprime.",
     status: { queued: "en cola", running: "laminando", done: "listo", failed: "falló" } as Record<string, string>,
     stages: {

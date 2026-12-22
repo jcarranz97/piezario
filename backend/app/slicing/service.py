@@ -892,8 +892,13 @@ def _resolve_all(
     return m, p, fs
 
 
+# How a slice is run, beyond its file and presets. Raised when that
+# changes, so a result made the old way is not handed back as the same.
+RECIPE = 2
+
+
 def _key(sha: str, v: SlicerVersion, files: list[dict[str, Any]]) -> str:
-    data = [sha, str(v.id), files]
+    data = [RECIPE, sha, str(v.id), files]
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
@@ -906,6 +911,12 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
         m, p, fs = _resolve_all(ctx, body.machine, body.process, body.filaments)
     except presets.PresetError as exc:
         raise SlicingError("SLICE_PRESET_INVALID", str(exc)) from exc
+    needed = max(presets.filament_uses(p.settings), default=1)
+    if len(fs) < needed:
+        raise SlicingError(
+            "SLICE_FILAMENT_MISSING",
+            f"This process prints with filament {needed}; choose one for it.",
+        )
     files = [presets.for_cli(r) for r in (m, p, *fs)]
     key = _key(src.sha, v, files)
     cached = db.scalar(
@@ -988,14 +999,46 @@ def _fail(job: SliceJob, message: str, log: str | None = None) -> None:
     job.finished_at = utcnow()
 
 
-def _write_run(
+# For a slot with no colour of its own; the Lab's viewer has the same.
+PALETTE = (
+    "#F2754E",
+    "#3B82F6",
+    "#22C55E",
+    "#EAB308",
+    "#A855F7",
+    "#EC4899",
+    "#14B8A6",
+    "#F97316",
+)
+
+
+def _colours(path: Path, own: list[str | None]) -> list[str]:
+    """Each slot's colour: its filament preset's, the file's, or a stand-in."""
+    seen: list[str | None] = []
+    if path.suffix == ".3mf":
+        with path.open("rb") as handle:
+            seen = [s.color for s in inspect3mf.inspect(handle).slots]
+    seen += [None] * len(own)
+    return [
+        preset or in_file or PALETTE[i % len(PALETTE)]
+        for i, (preset, in_file) in enumerate(zip(own, seen, strict=False))
+    ]
+
+
+def _write_run(  # noqa: PLR0913, PLR0917
     root: Path,
     data: bytes | None,
     key: str | None,
     suffix: str,
     files: list[dict[str, Any]],
+    own_colours: list[str | None],
 ) -> list[str]:
-    """The input and the preset files; the slicer's arguments."""
+    """The input and the preset files; the slicer's arguments.
+
+    Several filaments are given their colours. Without them the command
+    line takes slots that share a preset for one filament, and prints
+    without the prime tower the process asks for.
+    """
     name = f"input{suffix}"
     if data is not None:
         (root / name).write_bytes(data)
@@ -1018,6 +1061,11 @@ def _write_run(
         "machine.json;process.json",
         "--load-filaments",
         ";".join(names),
+        *(
+            ["--filament-colour", ";".join(_colours(root / name, own_colours))]
+            if len(names) > 1
+            else []
+        ),
         *(["--arrange", "1"] if suffix == ".stl" else []),
         "--export-3mf",
         OUTPUT,
@@ -1085,7 +1133,8 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
         return
     files = [presets.for_cli(r) for r in (m, p, *fs)]
     root = rundir.assemble(job.id, [])
-    argv = _write_run(root, data, key, suffix, files)
+    own_colours = [presets.preset_facts(f)["color"] for f in fs]
+    argv = _write_run(root, data, key, suffix, files, own_colours)
     refused = _prepare_input(job, root, suffix, files)
     if refused:
         _fail(job, refused)

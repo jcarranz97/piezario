@@ -8,6 +8,7 @@ import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } fr
 
 import { useI18n } from "@/i18n/provider";
 import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets } from "@/lib/types";
+import { toolColor } from "@/lib/toolpath-mesh";
 import { formatBytes } from "@/lib/urls";
 
 import { GcodeViewer } from "./gcode-viewer";
@@ -362,7 +363,7 @@ function Workbench({
         setProcess((cur) => own ?? (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.default_process ?? p.processes[0]?.ref ?? null)));
         setFilaments((cur) =>
           cur.map((f, i) => {
-            const slot = source.slots[i]?.slot;
+            const slot = source.slots[i]?.slot ?? i + 1;
             const ownFilament = p.project_filaments[String(slot)];
             if (ownFilament && !touched.current.has(`filament-${slot}`)) return ownFilament;
             if (f && p.filaments.some((x) => x.ref === f)) return f;
@@ -406,7 +407,34 @@ function Workbench({
     setPlate(plates[0]?.id ?? null);
   }, [plates]);
 
-  const ready = family && machine && process && filaments.length > 0 && filaments.every(Boolean);
+  // The file's filaments, and any more the process prints with: a support
+  // interface in another material, say, whatever the file itself uses.
+  const uses = useMemo(
+    () => (presets?.processes.find((p) => p.ref === process)?.facts.uses ?? {}) as Record<string, string[]>,
+    [presets, process],
+  );
+  const slots = useMemo(() => {
+    const own = source?.slots ?? [];
+    const count = Math.max(own.length, ...Object.keys(uses).map(Number));
+    return Array.from({ length: count }, (_, i) => own[i] ?? { slot: i + 1, color: null, type: null, preset: null });
+  }, [source, uses]);
+  useEffect(() => {
+    if (!presets) return;
+    setFilaments((cur) => {
+      if (cur.length >= slots.length) return cur;
+      const type = (ref: string | null) => presets.filaments.find((f) => f.ref === ref)?.facts.type;
+      // A slot added by the process is there for its other material.
+      const other = presets.filaments.find((f) => f.facts.type !== type(cur[0] ?? null));
+      return slots.map((s, i) =>
+        i < cur.length
+          ? cur[i]
+          : (presets.project_filaments[String(s.slot)] ?? other?.ref ?? presets.default_filament ?? cur[0] ?? null),
+      );
+    });
+  }, [presets, slots]);
+  const chosen = filaments.slice(0, slots.length);
+  const ready =
+    family && machine && process && slots.length > 0 && chosen.length === slots.length && chosen.every(Boolean);
 
   async function slice() {
     if (!ready || !source) return;
@@ -422,7 +450,7 @@ function Workbench({
           family,
           machine,
           process,
-          filaments,
+          filaments: chosen,
         }),
       });
       const body = await r.json();
@@ -479,9 +507,10 @@ function Workbench({
   const shownStats = job?.plates.find((p) => p.plate === shownNumber);
   const running = job && (job.status === "queued" || job.status === "running");
   const bed = (presets?.machine?.facts.bed as [number, number] | undefined) ?? null;
-  const slotColors = source.slots.map((s, i) => {
+  const slotColors = slots.map((s, i) => {
     const chosen = presets?.filaments.find((f) => f.ref === filaments[i]);
-    return (chosen?.facts.color as string | undefined) ?? s.color;
+    // As the server slices it: a slot without a colour gets a stand-in.
+    return (chosen?.facts.color as string | undefined) ?? s.color ?? (slots.length > 1 ? toolColor(i) : null);
   });
 
   return (
@@ -564,10 +593,13 @@ function Workbench({
                     onChange={(level, on) => saveDefault(level, on ? process : null)}
                   />
                 )}
-                {source.slots.map((s, i) => (
+                {slots.map((s, i) => (
                   <div key={s.slot} className="flex flex-col gap-3">
                     <PresetPicker
-                      label={t.filament.replace("{n}", String(s.slot))}
+                      label={[
+                        t.filament.replace("{n}", String(s.slot)),
+                        ...(uses[String(s.slot)] ?? []).map((u) => t.uses[u] ?? u),
+                      ].join(" · ")}
                       color={slotColors[i]}
                       items={presets?.filaments ?? []}
                       value={filaments[i] ?? null}
