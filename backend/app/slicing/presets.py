@@ -28,6 +28,7 @@ from app.config import settings
 
 KINDS = ("machine", "process", "filament")
 INDEX_NAME = "piezario-presets.json"
+INDEX_FORMAT = 2
 PROFILES = Path("resources") / "profiles"
 # The vendor every Orca-family slicer files its generic filaments under.
 SHARED_VENDOR = "OrcaFilamentLibrary"
@@ -56,9 +57,10 @@ def build_index(root: Path) -> dict[str, Any]:
     """
     base = root / PROFILES
     index: dict[str, dict[str, list[dict[str, Any]]]] = {k: {} for k in KINDS}
-    # Old name -> current name, from the profiles' own ``renamed_from``:
-    # what lets a preset saved with an older version find its parent.
-    aliases: dict[str, dict[str, str]] = {k: {} for k in KINDS}
+    # Old name -> [vendor, current name], from the profiles' own
+    # ``renamed_from``: what lets a preset saved with an older version find
+    # its parent. By vendor, since one vendor renames what another keeps.
+    aliases: dict[str, dict[str, list[list[str]]]] = {k: {} for k in KINDS}
     for path in sorted(base.rglob("*.json")):
         rel = path.relative_to(base)
         if len(rel.parts) < 2:  # noqa: PLR2004 — a vendor's own bundle file
@@ -72,7 +74,9 @@ def build_index(root: Path) -> dict[str, Any]:
             continue
         for old in str(data.get("renamed_from") or "").split(";"):
             if old.strip() and old.strip() != data["name"]:
-                aliases[kind].setdefault(old.strip(), data["name"])
+                aliases[kind].setdefault(old.strip(), []).append(
+                    [rel.parts[0], data["name"]]
+                )
         index[kind].setdefault(data["name"], []).append(
             {
                 "path": rel.as_posix(),
@@ -84,7 +88,7 @@ def build_index(root: Path) -> dict[str, Any]:
                 "printer_model": data.get("printer_model") or None,
             }
         )
-    out = {"kinds": index, "aliases": aliases}
+    out = {"format": INDEX_FORMAT, "kinds": index, "aliases": aliases}
     (root / INDEX_NAME).write_text(json.dumps(out), encoding="utf-8")
     return out
 
@@ -97,7 +101,7 @@ def _index(folder: str) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError) as exc:
         msg = "This slicer version has no preset index; install it again."
         raise PresetError(msg) from exc
-    if "aliases" not in index:  # written by an older Piezario: build it again
+    if index.get("format") != INDEX_FORMAT:  # an older Piezario's: build it again
         index = build_index(version_root(folder))
     return index
 
@@ -122,13 +126,32 @@ def _pick(
     return min(entries, key=rank)
 
 
-def canonical(folder: str, kind: str, name: str) -> str | None:
-    """The name a system preset has in this version, following renames."""
+def canonical(
+    folder: str, kind: str, name: str, vendor: str | None = None
+) -> str | None:
+    """The name a system preset has in this version, following renames.
+
+    With a vendor, that vendor's own rename wins over another vendor's
+    preset that still has the old name: Snapmaker's "Generic PLA" became
+    "Generic PLA @U1 0.4 nozzle" while Bambu's "Generic PLA" stayed.
+    """
     index = _index(folder)
-    if name in index["kinds"].get(kind, {}):
+    kinds = index["kinds"].get(kind, {})
+    here = kinds.get(name) or []
+    renames = [
+        (v, new)
+        for v, new in index["aliases"].get(kind, {}).get(name, [])
+        if new in kinds
+    ]
+    if vendor:
+        if any(e["vendor"] in {vendor, SHARED_VENDOR} for e in here):
+            return name
+        for v, new in renames:
+            if v == vendor:
+                return new
+    if here:
         return name
-    renamed = index.get("aliases", {}).get(kind, {}).get(name)
-    return renamed if renamed in index["kinds"].get(kind, {}) else None
+    return renames[0][1] if renames else None
 
 
 def _system(
@@ -267,7 +290,7 @@ def _merge(
         if parent in own and own[parent].data is not first:
             data = own[parent].data
         else:
-            current = canonical(ctx.folder, kind, parent)
+            current = canonical(ctx.folder, kind, parent, found_vendor)
             if current is None:
                 msg = f"The slicer has no {kind} preset named {parent!r}."
                 raise PresetError(msg)
@@ -286,7 +309,7 @@ def resolve(ctx: Context, kind: str, ref: str, vendor: str | None = None) -> Res
     """Turn a reference into complete settings."""
     source, _, value = ref.partition(":")
     if source == "system":
-        current = canonical(ctx.folder, kind, value)
+        current = canonical(ctx.folder, kind, value, vendor)
         if current is None:
             msg = f"The slicer has no {kind} preset named {value!r}."
             raise PresetError(msg)

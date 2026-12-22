@@ -768,3 +768,53 @@ def test_a_renamed_parent_is_followed(client, db, gh_catalog, ready):
         ctx, "process", "system:0.16 High Quality @Snapmaker U1 (0.4 nozzle)"
     )
     assert system.name == "0.16mm Standard @Snapmaker U1 (0.4 nozzle)"
+
+
+def test_a_vendor_rename_beats_another_vendor_keeping_the_name(
+    client, db, gh_catalog, ready
+):
+    """Snapmaker renamed its "Generic PLA"; Bambu's still has that name."""
+    del ready
+    v = service.active_version(db, "snapmaker-orca")
+    assert v is not None
+    root = presets.version_root(v.folder)
+    ours = root / presets.PROFILES / "Snapmaker/filament/Generic PLA.json"
+    data = json.loads(ours.read_text())
+    ours.unlink()
+    data |= {
+        "name": "Generic PLA @U1 0.4 nozzle",
+        "renamed_from": "Generic PLA",
+        "compatible_printers": ["Snapmaker U1 (0.4 nozzle)"],
+    }
+    _json(root, "Snapmaker/filament/Generic PLA @U1 0.4 nozzle.json", data)
+    _json(
+        root,
+        "BBL/filament/Generic PLA.json",
+        {
+            "type": "filament",
+            "name": "Generic PLA",
+            "instantiation": "true",
+            "compatible_printers": ["Bambu Lab P1S 0.4 nozzle"],
+        },
+    )
+    presets.build_index(root)
+    presets._index.cache_clear()  # noqa: SLF001
+    headers = auth(_owner(db, gh_catalog))
+    client.put(
+        f"/api/v1/catalogs/{gh_catalog.id}/slicing/choice",
+        headers=headers,
+        params={"family": "snapmaker-orca"},
+        json={"machines": ["Snapmaker U1 (0.4 nozzle)"]},
+    )
+    u1 = client.get(
+        f"/api/v1/catalogs/{gh_catalog.id}/slicing/presets",
+        headers=headers,
+        params={
+            "family": "snapmaker-orca",
+            "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        },
+    ).json()
+    pink = next(f for f in u1["filaments"] if f["name"] == "PLA Pure - Milky Pink")
+    ctx = presets.Context(db, gh_catalog.id, v.family, v.folder)
+    cli = presets.for_cli(presets.resolve(ctx, "filament", pink["ref"], "Snapmaker"))
+    assert cli["inherits"] == "Generic PLA @U1 0.4 nozzle"

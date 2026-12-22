@@ -704,8 +704,7 @@ def _find_preset(
     ):
         if p.kind == kind and p.name == name:
             return f"asset:{p.asset_id}"
-    current = presets.canonical(ctx.folder, kind, name)
-    del vendor
+    current = presets.canonical(ctx.folder, kind, name, vendor)
     return f"system:{current}" if current else None
 
 
