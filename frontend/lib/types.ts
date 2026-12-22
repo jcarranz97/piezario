@@ -616,3 +616,121 @@ export type CustomizerRun = {
   expired: boolean;
   files: { id: string; rel_path: string; size_bytes: number }[];
 };
+
+// --- Slicing and the Lab (FR-299 to FR-308, FR-318, FR-319) ------------------
+
+export type SlicerStatus = "installing" | "testing" | "installed" | "active" | "failed" | "removed";
+
+export type SlicerVersion = {
+  id: string;
+  family: string;
+  version: string;
+  status: SlicerStatus;
+  stage: string | null;
+  error: string | null;
+  release_url: string | null;
+  source_url: string | null;
+  sha256: string | null;
+  upstream_sha256: string | null;
+  size_bytes: number | null;
+  test_result: { ok: boolean; seconds: number | null; grams: number | null; error: string | null; at: string } | null;
+  created_at: string;
+  installed_at: string | null;
+  activated_at: string | null;
+};
+
+export type SlicerFamily = {
+  key: string;
+  label: string;
+  repo: string;
+  active: SlicerVersion | null;
+  versions: SlicerVersion[];
+};
+
+export type SlicerRelease = {
+  tag: string;
+  version: string;
+  name: string;
+  published_at: string | null;
+  prerelease: boolean;
+  html_url: string;
+  asset_name: string;
+  size: number;
+  sha256: string | null;
+  installed: boolean;
+};
+
+export type SlicerPreset = {
+  ref: string;
+  name: string;
+  kind: "machine" | "process" | "filament";
+  source: "system" | "catalog";
+  vendor: string | null;
+  scope: string | null;
+  facts: Record<string, unknown>;
+};
+
+export type SlicerPresets = {
+  family: string;
+  version: string;
+  machine: SlicerPreset | null;
+  machines: SlicerPreset[];
+  processes: SlicerPreset[];
+  filaments: SlicerPreset[];
+};
+
+export type LabFile = {
+  kind: "project" | "run";
+  id: string;
+  name: string;
+  rel_path: string;
+  size_bytes: number;
+  project_id: string;
+  project_title: string;
+  catalog_id: string;
+};
+
+export type LabSource = {
+  file: LabFile;
+  plates: number;
+  slots: { slot: number; color: string | null; type: string | null; preset: string | null }[];
+  saved_machine: string | null;
+  saved_process: string | null;
+  family: string | null;
+  machine: string | null;
+  process: string | null;
+  filaments: (string | null)[];
+};
+
+export type SliceJob = {
+  id: string;
+  status: "queued" | "running" | "done" | "failed";
+  stage: string | null;
+  error: string | null;
+  log_tail: string | null;
+  family: string;
+  version: string;
+  presets: {
+    machine: { ref: string; name: string };
+    process: { ref: string; name: string };
+    filaments: { ref: string; name: string }[];
+  };
+  input_name: string;
+  project_id: string | null;
+  project_title: string | null;
+  file_kind: "project" | "run" | null;
+  file_id: string | null;
+  summary: {
+    sliced: boolean;
+    plates: number;
+    grams: number | null;
+    seconds: number | null;
+    filaments: { slot: number; type: string | null; color: string | null; grams: number | null; metres: number | null }[];
+  } | null;
+  cost: { currency: string; filament: string | null; machine: string | null; total: string | null; note: string | null } | null;
+  files: { id: string; name: string; size_bytes: number; plate: number | null }[];
+  cache_hit: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};

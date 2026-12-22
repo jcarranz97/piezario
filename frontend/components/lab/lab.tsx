@@ -1,0 +1,651 @@
+"use client";
+
+import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Spinner } from "@heroui/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice } from "react-icons/lu";
+
+import { useI18n } from "@/i18n/provider";
+import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets } from "@/lib/types";
+import { formatBytes } from "@/lib/urls";
+
+import { GcodeViewer } from "./gcode-viewer";
+
+const API = "/api/slicing";
+
+async function getJson<T>(path: string): Promise<T> {
+  const r = await fetch(`${API}/${path}`, { cache: "no-store" });
+  const body = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(body?.error?.message ?? `HTTP ${r.status}`);
+  return body as T;
+}
+
+function duration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.round((seconds % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+/** The Lab (FR-304 to FR-306): open a file, choose presets, slice, look. */
+export function Lab({
+  catalogId,
+  slug,
+  kind,
+  fileId,
+}: {
+  catalogId: string;
+  slug: string;
+  kind: "project" | "run" | null;
+  fileId: string | null;
+}) {
+  if (!kind || !fileId) return <Picker catalogId={catalogId} slug={slug} />;
+  return <Workbench key={`${kind}:${fileId}`} catalogId={catalogId} slug={slug} kind={kind} fileId={fileId} />;
+}
+
+// --------------------------------------------------------------------------
+// No file yet: pick one, or reopen a recent slice.
+// --------------------------------------------------------------------------
+
+function labHref(slug: string, kind: string, id: string): string {
+  return `/${slug}/lab?kind=${kind}&file=${id}`;
+}
+
+function Picker({ catalogId, slug }: { catalogId: string; slug: string }) {
+  const { dict } = useI18n();
+  const t = dict.lab;
+  const [query, setQuery] = useState("");
+  const [files, setFiles] = useState<LabFile[] | null>(null);
+  const [recent, setRecent] = useState<SliceJob[]>([]);
+
+  useEffect(() => {
+    getJson<SliceJob[]>(`catalogs/${catalogId}/lab/slices`).then(setRecent).catch(() => setRecent([]));
+  }, [catalogId]);
+
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
+      getJson<LabFile[]>(`catalogs/${catalogId}/lab/files${q}`)
+        .then((f) => live && setFiles(f))
+        .catch(() => live && setFiles([]));
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [catalogId, query]);
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+      <Card>
+        <Card.Header>
+          <Card.Title className="flex items-center gap-2">
+            <LuFlaskConical aria-hidden /> {t.openTitle}
+          </Card.Title>
+          <Card.Description>{t.openHelp}</Card.Description>
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-3">
+          <SearchField value={query} onChange={setQuery} aria-label={t.search}>
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder={t.search} />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+          {files === null ? (
+            <Spinner size="sm" />
+          ) : files.length === 0 ? (
+            <p className="text-sm text-muted">{t.noFiles}</p>
+          ) : (
+            <ul className="flex max-h-[520px] flex-col overflow-auto">
+              {files.map((f) => (
+                <li key={f.id}>
+                  <Link
+                    href={labHref(slug, f.kind, f.id)}
+                    className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-default"
+                  >
+                    <LuLayers className="size-4 shrink-0 text-muted" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-medium">{f.project_title}</span>
+                      <span className="text-muted"> · {f.rel_path}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted">{formatBytes(f.size_bytes)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card.Content>
+      </Card>
+      <Card>
+        <Card.Header>
+          <Card.Title>{t.recent}</Card.Title>
+        </Card.Header>
+        <Card.Content>
+          {recent.length === 0 ? (
+            <p className="text-sm text-muted">{t.noRecent}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {recent.map((s) => (
+                <li key={s.id}>
+                  {s.file_kind && s.file_id ? (
+                    <Link
+                      href={`${labHref(slug, s.file_kind, s.file_id)}&slice=${s.id}`}
+                      className="flex flex-col rounded-md px-2 py-1.5 text-sm hover:bg-default"
+                    >
+                      <SliceTitle job={s} />
+                    </Link>
+                  ) : (
+                    <div className="flex flex-col px-2 py-1.5 text-sm">
+                      <SliceTitle job={s} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card.Content>
+      </Card>
+    </div>
+  );
+}
+
+function SliceTitle({ job }: { job: SliceJob }) {
+  const { dict } = useI18n();
+  const t = dict.lab;
+  return (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="truncate font-medium">{job.input_name}</span>
+        <Chip size="sm" variant={job.status === "failed" ? "secondary" : "soft"}>
+          {t.status[job.status]}
+        </Chip>
+      </span>
+      <span className="truncate text-xs text-muted">
+        {[job.project_title, job.presets.process.name].filter(Boolean).join(" · ")}
+      </span>
+      {job.summary?.seconds != null && (
+        <span className="text-xs text-muted">
+          {duration(job.summary.seconds)}
+          {job.summary.grams != null ? ` · ${job.summary.grams.toFixed(1)} g` : ""}
+        </span>
+      )}
+    </>
+  );
+}
+
+// --------------------------------------------------------------------------
+// A file is open.
+// --------------------------------------------------------------------------
+
+function PresetPicker({
+  label,
+  items,
+  value,
+  onChange,
+  disabled,
+  color,
+}: {
+  label: string;
+  items: SlicerPreset[];
+  value: string | null;
+  onChange: (ref: string | null) => void;
+  disabled?: boolean;
+  color?: string | null;
+}) {
+  const { dict } = useI18n();
+  return (
+    <ComboBox
+      selectedKey={value}
+      onSelectionChange={(key) => onChange(key == null ? null : String(key))}
+      items={items}
+      isDisabled={disabled}
+      menuTrigger="focus"
+      className="flex flex-col gap-1"
+      fullWidth
+    >
+      <Label className="flex items-center gap-1.5 text-xs font-medium text-muted">
+        {color !== undefined && (
+          <span
+            className="inline-block size-3 rounded-full border border-separator"
+            style={{ backgroundColor: color ?? "transparent" }}
+            aria-hidden
+          />
+        )}
+        {label}
+      </Label>
+      <ComboBox.InputGroup>
+        <Input autoComplete="off" placeholder={dict.lab.choose} />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover className="max-h-96">
+        <ListBox>
+          {(item: SlicerPreset) => (
+            <ListBox.Item id={item.ref} textValue={item.name}>
+              <span className="flex w-full items-center justify-between gap-2">
+                <span className="truncate">{item.name}</span>
+                {item.source === "catalog" && (
+                  <Chip size="sm" variant="soft">
+                    {dict.lab.catalogPreset}
+                  </Chip>
+                )}
+              </span>
+              <ListBox.ItemIndicator />
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
+  );
+}
+
+function Workbench({
+  catalogId,
+  slug,
+  kind,
+  fileId,
+}: {
+  catalogId: string;
+  slug: string;
+  kind: "project" | "run";
+  fileId: string;
+}) {
+  const { dict } = useI18n();
+  const t = dict.lab;
+  const router = useRouter();
+  const [source, setSource] = useState<LabSource | null>(null);
+  const [families, setFamilies] = useState<SlicerFamily[]>([]);
+  const [family, setFamily] = useState<string | null>(null);
+  const [machine, setMachine] = useState<string | null>(null);
+  const [process, setProcess] = useState<string | null>(null);
+  const [filaments, setFilaments] = useState<(string | null)[]>([]);
+  const [machines, setMachines] = useState<SlicerPreset[]>([]);
+  const [presets, setPresets] = useState<SlicerPresets | null>(null);
+  const [job, setJob] = useState<SliceJob | null>(null);
+  const [history, setHistory] = useState<SliceJob[]>([]);
+  const [plate, setPlate] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refreshHistory = useCallback(() => {
+    getJson<SliceJob[]>(`lab/slices?kind=${kind}&file_id=${fileId}`)
+      .then(setHistory)
+      .catch(() => setHistory([]));
+  }, [kind, fileId]);
+
+  // The file, the slicers, what the file asks for, and its last slice.
+  useEffect(() => {
+    Promise.all([
+      getJson<LabSource>(`lab/source?kind=${kind}&file_id=${fileId}`),
+      getJson<SlicerFamily[]>("slicers"),
+      getJson<SliceJob[]>(`lab/slices?kind=${kind}&file_id=${fileId}`),
+    ])
+      .then(([src, fams, past]) => {
+        setSource(src);
+        const active = fams.filter((f) => f.active);
+        setFamilies(active);
+        setFamily(src.family ?? active[0]?.key ?? null);
+        setMachine(src.machine);
+        setProcess(src.process);
+        setFilaments(src.filaments);
+        setHistory(past);
+        const wanted = new URLSearchParams(window.location.search).get("slice");
+        setJob(past.find((p) => p.id === wanted) ?? past.find((p) => p.status === "done") ?? null);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [kind, fileId]);
+
+  // The family's machines.
+  useEffect(() => {
+    if (!family) return;
+    getJson<SlicerPresets>(`catalogs/${catalogId}/slicing/presets?family=${family}`)
+      .then((p) => setMachines(p.machines))
+      .catch((e: Error) => setError(e.message));
+  }, [catalogId, family]);
+
+  // What suits the chosen machine.
+  useEffect(() => {
+    if (!family || !machine) {
+      setPresets(null);
+      return;
+    }
+    getJson<SlicerPresets>(
+      `catalogs/${catalogId}/slicing/presets?family=${family}&machine=${encodeURIComponent(machine)}`,
+    )
+      .then((p) => {
+        setPresets(p);
+        setProcess((cur) => (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.processes[0]?.ref ?? null)));
+        setFilaments((cur) =>
+          cur.map((f, i) => {
+            if (f && p.filaments.some((x) => x.ref === f)) return f;
+            const type = source?.slots[i]?.type;
+            const match = p.filaments.find((x) => type && x.facts.type === type) ?? p.filaments[0];
+            return match?.ref ?? null;
+          }),
+        );
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [catalogId, family, machine, source]);
+
+  // Poll a slice until it settles.
+  useEffect(() => {
+    if (!job || (job.status !== "queued" && job.status !== "running")) return;
+    const timer = setTimeout(() => {
+      getJson<SliceJob>(`slices/${job.id}`)
+        .then((next) => {
+          setJob(next);
+          if (next.status === "done" || next.status === "failed") refreshHistory();
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [job, refreshHistory]);
+
+  const plates = useMemo(() => (job?.files ?? []).filter((f) => f.plate !== null), [job]);
+  const download = job?.files.find((f) => f.plate === null) ?? null;
+  useEffect(() => {
+    setPlate(plates[0]?.id ?? null);
+  }, [plates]);
+
+  const ready = family && machine && process && filaments.length > 0 && filaments.every(Boolean);
+
+  async function slice() {
+    if (!ready || !source) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`${API}/slices`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          file_kind: kind,
+          file_id: fileId,
+          family,
+          machine,
+          process,
+          filaments,
+        }),
+      });
+      const body = await r.json();
+      if (!r.ok) throw new Error(body?.error?.message ?? `HTTP ${r.status}`);
+      setJob(body as SliceJob);
+      refreshHistory();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error && !source) {
+    return (
+      <Alert status="danger">
+        <Alert.Content>
+          <Alert.Title>{t.openFailed}</Alert.Title>
+          <Alert.Description>{error}</Alert.Description>
+        </Alert.Content>
+      </Alert>
+    );
+  }
+  if (!source) return <Spinner />;
+
+  const running = job && (job.status === "queued" || job.status === "running");
+  const bed = (presets?.machine?.facts.bed as [number, number] | undefined) ?? null;
+  const slotColors = source.slots.map((s, i) => {
+    const chosen = presets?.filaments.find((f) => f.ref === filaments[i]);
+    return (chosen?.facts.color as string | undefined) ?? s.color;
+  });
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+      <div className="flex flex-col gap-4">
+        <Card>
+          <Card.Header>
+            <Card.Title className="truncate">{source.file.name}</Card.Title>
+            <Card.Description>
+              <Link href={`/${slug}/lab`} className="hover:underline">
+                {t.back}
+              </Link>
+              {" · "}
+              {source.file.project_title}
+              {source.plates > 1 ? ` · ${t.plates.replace("{n}", String(source.plates))}` : ""}
+            </Card.Description>
+          </Card.Header>
+          <Card.Content className="flex flex-col gap-3">
+            {families.length === 0 ? (
+              <Alert status="warning">
+                <Alert.Content>
+                  <Alert.Title>{t.noSlicer}</Alert.Title>
+                  <Alert.Description>{t.noSlicerHelp}</Alert.Description>
+                </Alert.Content>
+              </Alert>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-1">
+                  {families.map((f) => (
+                    <Button
+                      key={f.key}
+                      size="sm"
+                      variant={family === f.key ? "primary" : "ghost"}
+                      onPress={() => {
+                        if (f.key === family) return;
+                        setFamily(f.key);
+                        setMachine(null);
+                        setProcess(null);
+                        setFilaments(source.slots.map(() => null));
+                      }}
+                    >
+                      {f.label} {f.active?.version}
+                    </Button>
+                  ))}
+                </div>
+                {source.saved_machine && (
+                  <p className="text-xs text-muted">
+                    {t.savedWith.replace("{machine}", source.saved_machine)}
+                    {source.saved_process ? ` · ${source.saved_process}` : ""}
+                  </p>
+                )}
+                <PresetPicker label={t.machine} items={machines} value={machine} onChange={setMachine} />
+                <PresetPicker
+                  label={t.process}
+                  items={presets?.processes ?? []}
+                  value={process}
+                  onChange={setProcess}
+                  disabled={!presets}
+                />
+                {source.slots.map((s, i) => (
+                  <PresetPicker
+                    key={s.slot}
+                    label={t.filament.replace("{n}", String(s.slot))}
+                    color={slotColors[i]}
+                    items={presets?.filaments ?? []}
+                    value={filaments[i] ?? null}
+                    onChange={(ref) => setFilaments((cur) => cur.map((f, j) => (j === i ? ref : f)))}
+                    disabled={!presets}
+                  />
+                ))}
+                <Button variant="primary" onPress={slice} isDisabled={!ready || busy || Boolean(running)}>
+                  {running ? <Spinner size="sm" /> : <LuSlice aria-hidden />}
+                  {running ? t.slicing : t.slice}
+                </Button>
+              </>
+            )}
+            {error && <p className="text-sm text-danger">{error}</p>}
+          </Card.Content>
+        </Card>
+        {job && <Result job={job} download={download} />}
+        {history.length > 1 && (
+          <Card>
+            <Card.Header>
+              <Card.Title className="text-sm">{t.history}</Card.Title>
+            </Card.Header>
+            <Card.Content>
+              <ul className="flex flex-col gap-1">
+                {history.map((h) => (
+                  <li key={h.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJob(h);
+                        router.replace(`${labHref(slug, kind, fileId)}&slice=${h.id}`, { scroll: false });
+                      }}
+                      className={`flex w-full flex-col rounded-md px-2 py-1 text-left text-sm hover:bg-default ${
+                        h.id === job?.id ? "bg-default" : ""
+                      }`}
+                    >
+                      <SliceTitle job={h} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card.Content>
+          </Card>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        {plates.length > 1 && (
+          <div className="flex flex-wrap gap-1">
+            {plates.map((p) => (
+              <Button key={p.id} size="sm" variant={plate === p.id ? "primary" : "ghost"} onPress={() => setPlate(p.id)}>
+                {t.plate.replace("{n}", String(p.plate))}
+              </Button>
+            ))}
+          </div>
+        )}
+        {plate ? (
+          <GcodeViewer url={`/api/slice-files/${plate}`} slotColors={slotColors} bed={bed} />
+        ) : (
+          <div className="grid h-[560px] place-items-center rounded-xl border border-dashed border-separator text-sm text-muted">
+            {running ? (
+              <span className="flex items-center gap-2">
+                <Spinner size="sm" /> {t.stages[job?.stage ?? "queued"] ?? t.slicing}
+              </span>
+            ) : (
+              t.emptyViewer
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Result({ job, download }: { job: SliceJob; download: SliceJob["files"][number] | null }) {
+  const { dict } = useI18n();
+  const t = dict.lab;
+  if (job.status === "queued" || job.status === "running") {
+    return (
+      <Card>
+        <Card.Content className="flex items-center gap-2 text-sm">
+          <Spinner size="sm" />
+          {t.stages[job.stage ?? "queued"] ?? t.slicing}
+        </Card.Content>
+      </Card>
+    );
+  }
+  if (job.status === "failed") {
+    return (
+      <Alert status="danger">
+        <Alert.Content>
+          <Alert.Title>{t.failed}</Alert.Title>
+          <Alert.Description>
+            <span className="block">{job.error}</span>
+            {job.log_tail && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-xs">{t.log}</summary>
+                <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-xs">{job.log_tail.slice(-3000)}</pre>
+              </details>
+            )}
+          </Alert.Description>
+        </Alert.Content>
+      </Alert>
+    );
+  }
+  const s = job.summary;
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title className="flex items-center gap-2 text-sm">
+          {t.result}
+          {job.cache_hit && (
+            <Chip size="sm" variant="soft">
+              <LuRefreshCw className="size-3" aria-hidden /> {t.cached}
+            </Chip>
+          )}
+        </Card.Title>
+        <Card.Description className="text-xs">
+          {job.presets.process.name} · {job.family} {job.version}
+        </Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3 text-sm">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+          {s?.seconds != null && (
+            <>
+              <dt className="text-muted">{t.time}</dt>
+              <dd className="text-right font-medium tabular-nums">{duration(s.seconds)}</dd>
+            </>
+          )}
+          {s?.grams != null && (
+            <>
+              <dt className="text-muted">{t.filamentUsed}</dt>
+              <dd className="text-right font-medium tabular-nums">{s.grams.toFixed(2)} g</dd>
+            </>
+          )}
+          {job.cost?.filament != null && (
+            <>
+              <dt className="text-muted">{t.costFilament}</dt>
+              <dd className="text-right tabular-nums">
+                {job.cost.currency}
+                {job.cost.filament}
+              </dd>
+            </>
+          )}
+          {job.cost?.machine != null && (
+            <>
+              <dt className="text-muted">{t.costMachine}</dt>
+              <dd className="text-right tabular-nums">
+                {job.cost.currency}
+                {job.cost.machine}
+              </dd>
+            </>
+          )}
+          {job.cost?.total != null && (
+            <>
+              <dt className="font-medium">{t.costTotal}</dt>
+              <dd className="text-right font-semibold tabular-nums">
+                {job.cost.currency}
+                {job.cost.total}
+              </dd>
+            </>
+          )}
+        </dl>
+        {job.cost?.note && <p className="text-xs text-muted">{t.costNote}</p>}
+        {s && s.filaments.length > 0 && (
+          <ul className="flex flex-wrap gap-2 text-xs">
+            {s.filaments.map((f) => (
+              <li key={f.slot} className="flex items-center gap-1">
+                <span
+                  className="inline-block size-3 rounded-full border border-separator"
+                  style={{ backgroundColor: f.color ?? "transparent" }}
+                />
+                {f.type ?? `#${f.slot}`} {f.grams != null ? `${f.grams.toFixed(1)} g` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+        {download && (
+          <a
+            href={`/api/slice-files/${download.id}`}
+            download={download.name}
+            className="inline-flex items-center gap-2 self-start rounded-lg border border-separator px-3 py-1.5 text-sm hover:border-accent"
+          >
+            <LuDownload className="size-3.5" aria-hidden />
+            {download.name}
+            <span className="text-xs text-muted">{formatBytes(download.size_bytes)}</span>
+          </a>
+        )}
+      </Card.Content>
+    </Card>
+  );
+}

@@ -17,6 +17,8 @@ class AssetTree(enum.StrEnum):
 
     FONTS = "fonts"
     ICONS = "icons"
+    # Slicer presets, one tree per slicer family (FR-299).
+    PROFILES = "profiles"
 
 
 class CatalogAsset(BaseModel):

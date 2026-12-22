@@ -18,6 +18,8 @@ INGEST_UPLOAD = "ingest_upload"
 SUMMARIZE_SLICES = "summarize_slices"
 INTROSPECT_CUSTOMIZERS = "introspect_customizers"
 RUN_CUSTOMIZER = "run_customizer"
+INSTALL_SLICER = "install_slicer"
+RUN_SLICE = "run_slice"
 
 
 def enqueue(db: Session, kind: str, payload: dict[str, Any]) -> Job:

@@ -259,7 +259,7 @@ generated on the server. Design:
 - [x] Disable switch and run history (FR-280)
 - [x] Saved form values per project, offered after a generation
 
-## Phase 5: Slicing, Lab & Printing 📅
+## Phase 5: Slicing, Lab & Printing 🚧
 
 Goal: open any printable file — synced, uploaded or just generated — in
 the browser, slice it on the server with the catalog's own presets, see
@@ -269,34 +269,38 @@ slicer installed anywhere. Design:
 
 Slicing:
 
-- [ ] Spike: OrcaSlicer, Snapmaker Orca and Bambu Studio slicing
-      headless in a container, resolving `inherits` against their
-      vendor profiles, exporting `.gcode.3mf`
-- [ ] `slicer-base` image and the `piezario-slicers` volume; OrcaSlicer
-      2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio 2.9.2.65 as the
-      first versions (FR-301, FR-318)
-- [ ] **Admin → Slicers**: install from upstream releases, checksum,
+- [x] Spike: Snapmaker Orca slicing headless in a container, resolving
+      `inherits` against its vendor profiles, exporting `.gcode.3mf`
+- [ ] The same spike for OrcaSlicer and Bambu Studio, and multi-filament
+      files
+- [x] `slicer-base` image; versions unpacked into the file store
+      (FR-301, FR-318)
+- [x] **Admin → Slicers**: install from upstream releases, checksum,
       reference-slice test, activate, roll back, remove (FR-319)
-- [ ] `profiles_dir` import and preset resolution in the sandbox, with
-      errors for presets whose parent is missing (FR-299)
-- [ ] Slice jobs: queue, cache, result storage, expiry, "save to
-      project" (FR-302, FR-306, FR-307, FR-308)
-- [ ] Slice summary and cost card from the result, so a generated
-      variant gets its real price (FR-303)
-- [ ] Default presets from the file's own settings, saved slicing
-      defaults, then `profiles:` (FR-300)
+- [ ] Install OrcaSlicer 2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio
+      2.9.2.65 as the first versions
+- [x] `profiles_dir` import and preset resolution, with errors for
+      presets whose parent is missing (FR-299)
+- [x] Slice jobs: queue, cache, result storage, expiry (FR-302, FR-308)
+- [ ] "Save to project" (FR-306, FR-307)
+- [x] Slice summary and filament + machine cost from the result
+      (FR-303)
+- [x] Default presets from the file's own settings (FR-300)
+- [ ] Saved slicing defaults, then `profiles:` (FR-300)
 
 Lab:
 
-- [ ] Spike: `gcode-preview` against our own three.js renderer on the
-      largest `.gcode.3mf` in the catalog; permissive licences only
-      (NFR-027, NFR-029)
-- [ ] **Lab** tab, file picker, recent slices, and **Open in the Lab**
+- [x] Our own three.js renderer (extrusions as instanced beads), no
+      viewer library; permissive licences only (NFR-029)
+- [ ] Measure it on the largest `.gcode.3mf` in the catalog (NFR-027)
+- [x] **Lab** tab, file picker, recent slices, and **Open in the Lab**
       on project and generated files (FR-304)
-- [ ] Plate view, options panel with slot-to-filament and spool
-      mapping (FR-300, FR-306)
-- [ ] G-code preview: layers, moves, playback, colour by feature,
-      filament or speed, per-filament totals (FR-305)
+- [x] Plate switcher and options panel with slot-to-filament mapping
+      (FR-300)
+- [ ] Spool mapping (FR-306)
+- [x] G-code preview: layers, moves, colour by feature or filament,
+      per-filament totals (FR-305)
+- [ ] Playback and colour by speed (FR-305)
 
 Printers:
 

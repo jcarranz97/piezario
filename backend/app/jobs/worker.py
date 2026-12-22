@@ -25,6 +25,7 @@ from app.database import SessionLocal, engine
 from app.jobs import service as jobs
 from app.jobs.models import Job
 from app.slices import service as slices
+from app.slicing import service as slicing
 from app.sources import scheduler
 from app.sources.sync import run_sync
 from app.uploads import service as uploads
@@ -54,12 +55,22 @@ def _generate(db: Session, job: Job) -> None:
     customizer_runs.execute(db, uuid.UUID(str(job.payload["run_id"])))
 
 
+def _install_slicer(db: Session, job: Job) -> None:
+    slicing.install(db, uuid.UUID(str(job.payload["version_id"])))
+
+
+def _slice(db: Session, job: Job) -> None:
+    slicing.execute(db, uuid.UUID(str(job.payload["slice_id"])))
+
+
 HANDLERS: dict[str, Handler] = {
     jobs.SYNC_CATALOG_SOURCE: _sync,
     jobs.INGEST_UPLOAD: _ingest,
     jobs.SUMMARIZE_SLICES: _slices,
     jobs.INTROSPECT_CUSTOMIZERS: _introspect,
     jobs.RUN_CUSTOMIZER: _generate,
+    jobs.INSTALL_SLICER: _install_slicer,
+    jobs.RUN_SLICE: _slice,
 }
 
 
@@ -145,6 +156,7 @@ def main() -> None:
                 slices.queue_if_pending(db)
                 introspect.queue_if_pending(db)
                 customizer_runs.expire(db)
+                slicing.expire(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:

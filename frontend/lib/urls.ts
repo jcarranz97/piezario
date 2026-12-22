@@ -42,3 +42,8 @@ export function supplyPhotoUrl(catalogId: string, supply: { key: string; photo_h
 export function supplyUrl(slug: string, key: string): string {
   return `/${slug}/supplies/${encodeURIComponent(key)}`;
 }
+
+/** A UUID's shape, for ids taken from a query string. */
+export function isUuidLike(value: string): boolean {
+  return /^[0-9a-f-]{36}$/i.test(value);
+}

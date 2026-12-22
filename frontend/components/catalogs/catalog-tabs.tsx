@@ -14,6 +14,7 @@ export function CatalogTabs({ slug }: { slug: string }) {
     { href: `/${slug}`, label: t.projects },
     { href: `/${slug}/fonts`, label: t.fonts },
     { href: `/${slug}/icons`, label: t.icons },
+    { href: `/${slug}/lab`, label: t.lab },
     { href: `/${slug}/filaments`, label: t.filaments },
     { href: `/${slug}/supplies`, label: t.supplies },
     { href: `/${slug}/rates`, label: t.rates },

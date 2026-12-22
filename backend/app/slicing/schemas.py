@@ -1,0 +1,179 @@
+"""Request and response bodies of slicing (FR-299 to FR-308, FR-318, FR-319)."""
+
+import datetime as dt
+import uuid
+from decimal import Decimal
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from app.jobs.models import JobStatus
+from app.slicing.models import SlicerStatus
+
+
+class SlicerVersionOut(BaseModel):
+    """One installed (or installing) version."""
+
+    id: uuid.UUID
+    family: str
+    version: str
+    status: SlicerStatus
+    stage: str | None
+    error: str | None
+    release_url: str | None
+    source_url: str | None
+    sha256: str | None
+    upstream_sha256: str | None
+    size_bytes: int | None
+    test_result: dict[str, Any] | None
+    created_at: dt.datetime
+    installed_at: dt.datetime | None
+    activated_at: dt.datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class SlicerFamilyOut(BaseModel):
+    """A slicer Piezario runs, and its versions."""
+
+    key: str
+    label: str
+    repo: str
+    active: SlicerVersionOut | None
+    versions: list[SlicerVersionOut] = []
+
+
+class ReleaseOut(BaseModel):
+    """An upstream release an admin may install."""
+
+    tag: str
+    version: str
+    name: str
+    published_at: str | None
+    prerelease: bool
+    html_url: str
+    asset_name: str
+    size: int
+    sha256: str | None
+    installed: bool
+
+
+class InstallIn(BaseModel):
+    """Install this release of this slicer."""
+
+    family: str = Field(max_length=30)
+    tag: str = Field(min_length=1, max_length=80)
+
+
+class PresetOut(BaseModel):
+    """A preset the Lab can choose."""
+
+    ref: str
+    name: str
+    kind: Literal["machine", "process", "filament"]
+    source: Literal["system", "catalog"]
+    vendor: str | None = None
+    scope: str | None = None
+    facts: dict[str, Any] = {}
+
+
+class PresetsOut(BaseModel):
+    """What one slicer family offers, for one machine."""
+
+    family: str
+    version: str
+    machine: PresetOut | None
+    machines: list[PresetOut]
+    processes: list[PresetOut]
+    filaments: list[PresetOut]
+
+
+class SlotOut(BaseModel):
+    """One filament slot a file expects."""
+
+    slot: int
+    color: str | None
+    type: str | None
+    preset: str | None
+
+
+class SourceFileOut(BaseModel):
+    """A file the Lab can slice: a project's or a generated one."""
+
+    kind: Literal["project", "run"]
+    id: uuid.UUID
+    name: str
+    rel_path: str
+    size_bytes: int
+    project_id: uuid.UUID
+    project_title: str
+    catalog_id: uuid.UUID
+
+
+class LabSourceOut(BaseModel):
+    """A file opened in the Lab, with how it asks to be sliced."""
+
+    file: SourceFileOut
+    plates: int
+    slots: list[SlotOut]
+    saved_machine: str | None
+    saved_process: str | None
+    family: str | None
+    machine: str | None
+    process: str | None
+    filaments: list[str | None]
+
+
+class SliceIn(BaseModel):
+    """Slice this file with these presets."""
+
+    file_kind: Literal["project", "run"]
+    file_id: uuid.UUID
+    family: str = Field(max_length=30)
+    machine: str = Field(max_length=400)
+    process: str = Field(max_length=400)
+    filaments: list[str] = Field(min_length=1, max_length=16)
+
+
+class SliceFileOut(BaseModel):
+    """One thing a slice produced."""
+
+    id: uuid.UUID
+    name: str
+    size_bytes: int
+    plate: int | None
+
+
+class SliceCostOut(BaseModel):
+    """What the sliced print costs, at the catalog's rates (FR-303)."""
+
+    currency: str
+    filament: Decimal | None
+    machine: Decimal | None
+    total: Decimal | None
+    note: str | None = None
+
+
+class SliceOut(BaseModel):
+    """A slice: queued, running, done or failed."""
+
+    id: uuid.UUID
+    status: JobStatus
+    stage: str | None
+    error: str | None
+    log_tail: str | None
+    family: str
+    version: str
+    presets: dict[str, Any]
+    input_name: str
+    project_id: uuid.UUID | None
+    project_title: str | None = None
+    file_kind: Literal["project", "run"] | None = None
+    file_id: uuid.UUID | None = None
+    summary: dict[str, Any] | None
+    cost: SliceCostOut | None = None
+    files: list[SliceFileOut]
+    cache_hit: bool = False
+    created_at: dt.datetime
+    started_at: dt.datetime | None
+    finished_at: dt.datetime | None

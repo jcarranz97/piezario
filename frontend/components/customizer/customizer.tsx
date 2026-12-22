@@ -19,7 +19,9 @@ import {
 } from "@heroui/react";
 import type { KeyboardEvent } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { LuDownload, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { LuDownload, LuFlaskConical, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
 
 import { saveCustomizerDefaultsAction, setCustomizerEnabledAction } from "@/actions/customizer.action";
 import { useI18n } from "@/i18n/provider";
@@ -591,12 +593,16 @@ function RunProgress({ run }: { run: CustomizerRun }) {
   );
 }
 
+const SLICEABLE = /\.(3mf|stl)$/i;
+
 function RunFiles({ run }: { run: CustomizerRun }) {
+  const { dict } = useI18n();
+  const params = useParams<{ catalog: string }>();
   return (
     <div className="flex flex-wrap gap-2">
       {run.files.map((file) => (
+        <span key={file.id} className="inline-flex items-center gap-1">
         <a
-          key={file.id}
           href={fileUrl(file.id)}
           download={baseName(file.rel_path)}
           className="inline-flex items-center gap-2 rounded-lg border border-separator px-3 py-1.5 text-sm hover:border-accent"
@@ -607,6 +613,17 @@ function RunFiles({ run }: { run: CustomizerRun }) {
             {formatBytes(file.size_bytes)}
           </Chip>
         </a>
+        {SLICEABLE.test(file.rel_path) && params.catalog && (
+          <Link
+            href={`/${params.catalog}/lab?kind=run&file=${file.id}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-separator px-2 py-1.5 text-sm hover:border-accent"
+            title={dict.lab.openInLab}
+          >
+            <LuFlaskConical className="size-3.5" aria-hidden />
+            {dict.lab.lab}
+          </Link>
+        )}
+        </span>
       ))}
     </div>
   );

@@ -15,11 +15,10 @@ import logging
 import uuid
 from pathlib import Path
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.assets.models import CatalogAsset
 from app.audit_log import service as audit
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.config import settings
@@ -47,7 +46,7 @@ from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member
 from app.projects.exceptions import ProjectNotFoundError
-from app.projects.models import Project, ProjectFile
+from app.projects.models import Project
 from app.users.models import User
 
 logger = logging.getLogger("piezario.customizer")
@@ -524,16 +523,10 @@ def signed_file(db: Session, token: str) -> CustomizerRunFile:
 
 
 def _referenced(db: Session, key: str) -> bool:
-    live_run_file = (
-        select(CustomizerRunFile.id)
-        .join(CustomizerRun, CustomizerRun.id == CustomizerRunFile.run_id)
-        .where(CustomizerRunFile.storage_key == key, CustomizerRun.expired_at.is_(None))
-    )
-    return bool(
-        db.scalar(select(exists(live_run_file)))
-        or db.scalar(select(exists().where(ProjectFile.storage_key == key)))
-        or db.scalar(select(exists().where(CatalogAsset.storage_key == key)))
-    )
+    # Slices share the store; one check covers every table.
+    from app.slicing.service import referenced  # noqa: PLC0415 — slicing imports the runner
+
+    return referenced(db, key)
 
 
 def expire(db: Session, now: dt.datetime | None = None) -> int:

@@ -80,15 +80,40 @@ first folder), its kind (machine, process, filament), its name, its
 `<scope>` folder (`default`, `account`) is kept only to tell two presets
 of the same name apart.
 
-Presets are useless to show until their parents are resolved, so sync
-queues a **resolve** step, the same shape as customizer introspection:
-with the family's active slicer version, the preset is flattened against the
-vendor profiles the slicer ships, and the result's facts are stored —
-printer model, nozzle diameter, layer height, filament type and colour.
-A preset whose parent the active slicer version does not ship is listed with
-that error, not hidden (FR-299). The vendor's own system presets
+Presets are useless until their parents are resolved, and parents live
+in the slicer, so resolving happens **on request, in the backend**, not
+at sync: sync only imports the files, as assets of a third tree beside
+fonts and icons. When the Lab asks, a preset is merged down its
+`inherits` chain — the catalog's own files first, then the vendor
+profiles of the family's **active** version — into the complete
+settings, and its facts (printer model, nozzle, bed, layer height,
+filament type and colour) are read from that. It is plain JSON, so it
+runs in the backend and the worker, never in the sandbox. Activating a
+new version therefore re-resolves everything without a step of its own.
+A preset whose parent the active version does not ship is refused with
+that error when it is chosen (FR-299). The vendor's own system presets
 ("Bambu Lab P1S 0.4 nozzle", "0.20mm Standard @BBL P1P") are listed from
-the slicer too, so a member is never limited to the catalog's overrides.
+an index the install writes once, so a member is never limited to the
+catalog's overrides.
+
+The command line does not resolve parents it was not handed, and it
+fails quietly when it cannot: an unflattened process slices with the
+CLI's defaults (500 mm/s² instead of the preset's acceleration, 20 %
+infill instead of 15 %). So every preset is handed over **fully
+flattened**, with three rules learnt by slicing rather than from
+upstream documentation:
+
+- every file carries `"type"` (machine, process, filament), or the CLI
+  refuses it as an unknown config type;
+- the machine says `"from": "system"` with no `inherits`: that is where
+  the CLI takes the printer's system name to check a process's
+  `compatible_printers` against, while a catalog process or filament
+  keeps `"from": "User"` and names its nearest system parent;
+- a process's `wipe_tower_filament` of `"0"` (the desktop's "default")
+  crashes the CLI, so it is left out.
+
+With those, a slice on the server matched the desktop slicer's settings
+key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).
 
 Families are not interchangeable, so neither are presets: the Lab only
 offers presets of one family together.
@@ -112,16 +137,19 @@ Slicers change: a new printer appears in a vendor's profiles, a firmware
 needs a newer slicer, a bug is fixed. Moving to a new version must not
 need a code change or a redeploy, so the slicer is **not** baked into an
 image. The sandbox runs one generic image, `slicer-base` (the
-libraries the slicers' Linux builds need, and `xvfb`), and the slicer
-itself is a folder on a read-only volume, `piezario-slicers`, one folder
-per installed version:
+libraries the slicers' Linux builds need, built like the customizer's
+runtimes), and the slicer itself is a folder in the file store, one per
+installed version, mounted read-only into each slice Job at `/slicer`:
 
 ```text
-/slicers/
-├── orca-slicer/2.5.4/          ← the extracted AppImage
+<file store>/slicers/
+├── orca-slicer/2.5.4/          ← the unpacked AppImage
 ├── snapmaker-orca/2.3.5/
-└── bambu-studio/2.9.2.65/
+└── bambu-studio/02.09.02.65/
 ```
+
+No display server is in the image: the command line slices headless and
+only skips the plate thumbnails it would render with OpenGL.
 
 An admin manages them from **Admin → Slicers** (FR-319):
 
@@ -143,17 +171,19 @@ stateDiagram-v2
    which one is active, and the upstream releases newer than it, read
    from the project's GitHub releases. An admin can also paste a release
    asset URL.
-2. **Install.** A one-off Job downloads the Linux AppImage, checks it
-   against the release's published SHA-256 where upstream publishes one
-   (and records its own hash either way), and extracts it with
-   `--appimage-extract` into the version's folder — no FUSE, nothing
-   executed yet. This Job is the only slicer workload with network
-   access, it is limited to HTTPS, and it never runs catalog content.
-3. **Test.** The new version slices a small reference file per family,
-   with that family's presets, in the normal sandbox. The page shows the
-   result next to the active version's: time, grams per filament, and
-   whether any preset no longer resolves. A version whose test fails
-   cannot be activated.
+2. **Install.** The worker, which already reaches GitHub for syncs,
+   downloads the release's Linux x86-64 AppImage (or the zip some
+   Snapmaker releases wrap it in), checks it against the SHA-256 GitHub
+   publishes for the file (and records its own hash either way), and
+   unpacks the squashfs image inside it with `unsquashfs` at the offset
+   read from the ELF header — no FUSE, and nothing downloaded is
+   executed by the worker. It then writes the version's preset index.
+   Downloads are capped at 1 GB.
+3. **Test.** The new version slices a 20 mm cube with a system machine,
+   process and filament of its family, in the normal sandbox: the first
+   time it ever runs. The page shows the result's time and grams. A
+   version whose first test fails is removed; the first version of a
+   family that passes becomes the active one by itself.
 4. **Activate.** One active version per family. Activation re-resolves
    the family's presets (FR-299) and applies to new slices only; the
    slice cache key includes the version (FR-302), so nothing sliced
@@ -202,13 +232,17 @@ the sandbox (FR-301, FR-302). The run directory holds the input file and
 the flattened presets; the command is the family's CLI, for example:
 
 ```bash
-orca-slicer --slice 1 \
+/slicer/AppRun --slice 0 \
   --load-settings "machine.json;process.json" \
-  --load-filaments "slot1.json;slot2.json" \
+  --load-filaments "filament_1.json;filament_2.json" \
   --export-3mf result.gcode.3mf input.3mf
 ```
 
-`--slice 0` slices every plate, `--slice N` one. The output is a
+`--slice 0` slices every plate, `--slice N` one; the Lab slices every
+plate and shows them one at a time. An `.stl` is also accepted, and is
+arranged on the bed first. The CLI writes `result.json` beside its
+output with a return code and a message, which is what a failed slice
+reports; a crash with no message is reported as one. The output is a
 `.gcode.3mf` (G-code per plate, with thumbnails and the slicer's own
 statistics) for Orca and Bambu Studio, and a plain `.gcode` where the
 printer wants one (Moonraker). The job's cache key is the input's hash,
@@ -225,8 +259,9 @@ the variant that was asked for, which is why FR-281 was withdrawn.
 ### Keeping it
 
 A slice belongs to the file it was made from and expires like a
-generated file (FR-279) — 30 days after it was last downloaded or
-printed. "Save to project" uploads it into the project's `out/` like any
+generated file (FR-279) — 30 days after it was last opened, downloaded or
+printed. What is kept is the `.gcode.3mf` and each plate's G-code on its
+own, for the Lab's preview. "Save to project" uploads it into the project's `out/` like any
 hosted upload, after which it is the project's slice data and drives its
 cost card (FR-307).
 

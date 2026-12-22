@@ -1,0 +1,175 @@
+"""Slicing routes (FR-299 to FR-308, FR-318, FR-319).
+
+Members slice and read slices; admins install, test, activate and
+remove slicer versions.
+"""
+
+import uuid
+from typing import Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Query, Response, status
+from fastapi.responses import StreamingResponse
+
+from app import storage
+from app.dependencies import AdminUser, Caller, DbSession
+from app.downloads.schemas import DownloadLink
+from app.slicing import service
+from app.slicing.schemas import (
+    InstallIn,
+    LabSourceOut,
+    PresetsOut,
+    ReleaseOut,
+    SliceIn,
+    SliceOut,
+    SlicerFamilyOut,
+    SlicerVersionOut,
+    SourceFileOut,
+)
+
+router = APIRouter(tags=["slicing"])
+FileKind = Literal["project", "run"]
+
+
+# --- members -------------------------------------------------------------------
+
+
+@router.get("/slicers", response_model=list[SlicerFamilyOut])
+def list_slicers(db: DbSession, _caller: Caller) -> list[SlicerFamilyOut]:
+    """The slicers and which version of each is active."""
+    return service.list_families(db, with_versions=False)
+
+
+@router.get("/catalogs/{catalog_id}/slicing/presets", response_model=PresetsOut)
+def list_presets(
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    family: str = Query(max_length=30),
+    machine: str | None = Query(default=None, max_length=400),
+) -> PresetsOut:
+    """Machines, and for one machine the processes and filaments that suit it."""
+    return service.list_presets(db, caller, catalog_id, family, machine)
+
+
+@router.get("/catalogs/{catalog_id}/lab/files", response_model=list[SourceFileOut])
+def lab_files(
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    q: str | None = Query(default=None, max_length=200),
+) -> list[SourceFileOut]:
+    """The catalog's .3mf and .stl files, to open one in the Lab."""
+    return service.catalog_files(db, caller, catalog_id, q)
+
+
+@router.get("/catalogs/{catalog_id}/lab/slices", response_model=list[SliceOut])
+def recent_slices(
+    db: DbSession, caller: Caller, catalog_id: uuid.UUID
+) -> list[SliceOut]:
+    """The catalog's latest slices."""
+    return service.recent(db, caller, catalog_id)
+
+
+@router.get("/lab/source", response_model=LabSourceOut)
+def lab_source(
+    db: DbSession, caller: Caller, kind: FileKind, file_id: uuid.UUID
+) -> LabSourceOut:
+    """A file opened in the Lab, with the presets it was saved with."""
+    return service.lab_source(db, caller, kind, file_id)
+
+
+@router.get("/lab/slices", response_model=list[SliceOut])
+def slice_history(
+    db: DbSession, caller: Caller, kind: FileKind, file_id: uuid.UUID
+) -> list[SliceOut]:
+    """The recent slices of one file."""
+    return service.history(db, caller, kind, file_id)
+
+
+@router.post("/slices", response_model=SliceOut, status_code=status.HTTP_202_ACCEPTED)
+def start_slice(db: DbSession, caller: Caller, body: SliceIn) -> SliceOut:
+    """Queue a slice; the same request twice returns the first."""
+    return service.start(db, caller, body)
+
+
+@router.get("/slices/{slice_id}", response_model=SliceOut)
+def get_slice(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
+    """One slice, to poll."""
+    return service.get(db, caller, slice_id)
+
+
+@router.post("/slice-files/{file_id}/link", response_model=DownloadLink)
+def file_link(db: DbSession, caller: Caller, file_id: uuid.UUID) -> DownloadLink:
+    """A short-lived signed link to a slice's output."""
+    return service.file_link(db, caller, file_id)
+
+
+@router.get("/slice-files/signed/{token}")
+def signed_file(db: DbSession, token: str) -> StreamingResponse:
+    """Follow a slice output's link. No session: the signature decides."""
+    f = service.signed_file(db, token)
+    return StreamingResponse(
+        storage.iter_blob(f.storage_key),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Length": str(f.size_bytes),
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(f.name)}",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+# --- admins --------------------------------------------------------------------
+
+
+@router.get("/admin/slicers", response_model=list[SlicerFamilyOut])
+def admin_slicers(db: DbSession, _admin: AdminUser) -> list[SlicerFamilyOut]:
+    """Every slicer with every installed version."""
+    return service.list_families(db, with_versions=True)
+
+
+@router.get("/admin/slicers/{family}/releases", response_model=list[ReleaseOut])
+def releases(db: DbSession, _admin: AdminUser, family: str) -> list[ReleaseOut]:
+    """Upstream releases that can be installed."""
+    return service.list_releases(db, family)
+
+
+@router.post(
+    "/admin/slicers",
+    response_model=SlicerVersionOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def install(db: DbSession, admin: AdminUser, body: InstallIn) -> SlicerVersionOut:
+    """Download, check, unpack and test a release."""
+    return service.start_install(db, admin, body.family, body.tag)
+
+
+@router.post("/admin/slicers/{version_id}/activate", response_model=SlicerVersionOut)
+def activate(
+    db: DbSession, admin: AdminUser, version_id: uuid.UUID
+) -> SlicerVersionOut:
+    """Make this version the one slices use."""
+    return service.activate(db, admin, version_id)
+
+
+@router.post("/admin/slicers/{version_id}/test", response_model=SlicerVersionOut)
+def retest(db: DbSession, admin: AdminUser, version_id: uuid.UUID) -> SlicerVersionOut:
+    """Run the reference slice again."""
+    return service.retest(db, admin, version_id)
+
+
+@router.delete("/admin/slicers/{version_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove(db: DbSession, admin: AdminUser, version_id: uuid.UUID) -> Response:
+    """Delete a version that is not active."""
+    service.remove(db, admin, version_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/admin/slices/{slice_id}", response_model=SliceOut)
+def admin_slice(db: DbSession, _admin: AdminUser, slice_id: uuid.UUID) -> SliceOut:
+    """Any slice, a version's test slice included."""
+    return service.admin_get(db, slice_id)

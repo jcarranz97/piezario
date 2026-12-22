@@ -19,7 +19,7 @@ from typing import Literal
 from app.config import settings
 from app.downloads.exceptions import DownloadLinkInvalidError
 
-Target = Literal["file", "archive", "runfile"]
+Target = Literal["file", "archive", "runfile", "slicefile"]
 
 
 def _key() -> bytes:

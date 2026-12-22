@@ -10,9 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 
-# git clones a linked catalog repository (the worker's sync job).
+# git clones a linked catalog repository (the worker's sync job);
+# unsquashfs unpacks a slicer release an admin installs (FR-318).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ca-certificates \
+    && apt-get install -y --no-install-recommends git ca-certificates squashfs-tools \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

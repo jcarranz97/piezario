@@ -556,6 +556,7 @@ def _stage_assets(catalog: Catalog, root: Path, outcome: Outcome) -> list[Staged
         {
             AssetTree.FONTS: root / config.fonts_dir,
             AssetTree.ICONS: root / config.icons_dir,
+            AssetTree.PROFILES: root / config.profiles_dir,
         },
         config.exclude or catalog.exclude,
         outcome,

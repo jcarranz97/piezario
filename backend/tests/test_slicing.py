@@ -1,0 +1,604 @@
+"""Slicer versions, presets and slices (FR-299 to FR-308, FR-318, FR-319).
+
+A real slicer is hundreds of megabytes, so these tests install a fake
+one: a profiles tree shaped like the real ones and an ``AppRun`` that
+records the presets it was handed and writes a ``.gcode.3mf`` the way
+the real one does. The process runner runs it like any slicer.
+"""
+
+import dataclasses
+import io
+import json
+import shutil
+import uuid
+import zipfile
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from app.catalogs.models import CatalogMember
+from app.projects.models import ProjectFile
+from app.slicing import installer, presets, service
+from app.slicing.families import FAMILIES
+from app.slicing.models import SliceJob, SlicerStatus, SlicerVersion
+from app.users.models import User
+from tests.conftest import auth, write
+from tests.test_sync import do_sync, live
+
+FAMILY = FAMILIES["snapmaker-orca"]
+
+FAKE_APPRUN = r'''#!/usr/bin/env python3
+"""Records its arguments and presets, writes what the real CLI writes."""
+import json, sys, zipfile
+args = sys.argv[1:]
+settings = args[args.index("--load-settings") + 1].split(";")
+filaments = args[args.index("--load-filaments") + 1].split(";")
+out = args[args.index("--export-3mf") + 1]
+seen = {n: json.load(open(n)) for n in settings + filaments}
+fil = seen[filaments[0]]
+if fil.get("name") == "Crash":
+    sys.exit(139)
+info = (
+    '<config><plate><metadata key="index" value="1"/>'
+    '<metadata key="prediction" value="469"/><metadata key="weight" value="2.08"/>'
+    '<filament id="1" type="PLA" color="#FF8899" used_m="0.7" used_g="2.08"/>'
+    "</plate></config>"
+)
+with zipfile.ZipFile(out, "w") as z:
+    z.writestr("Metadata/slice_info.config", info)
+    z.writestr("Metadata/plate_1.gcode", "; HEADER\nG1 X1 Y1 E1\n")
+    z.writestr("Metadata/piezario-seen.json", json.dumps({"args": args, "seen": seen}))
+json.dump({"return_code": 0, "error_string": "Success."}, open("result.json", "w"))
+'''
+
+
+def _json(root: Path, rel: str, data: dict) -> None:
+    path = root / presets.PROFILES / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
+
+
+def fake_slicer(root: Path) -> Path:
+    """A slicer folder: an AppRun and a small vendor profile tree."""
+    root.mkdir(parents=True, exist_ok=True)
+    app = root / "AppRun"
+    app.write_text(FAKE_APPRUN)
+    app.chmod(0o755)
+    _json(
+        root,
+        "Snapmaker/machine/fdm_u1.json",
+        {
+            "type": "machine",
+            "name": "fdm_u1",
+            "instantiation": "false",
+            "nozzle_diameter": ["0.4"],
+            "printable_area": ["0x0", "270x0", "270x270", "0x270"],
+            "printable_height": "270",
+            "machine_max_acceleration_x": ["20000"],
+        },
+    )
+    _json(
+        root,
+        "Snapmaker/machine/Snapmaker U1 (0.4 nozzle).json",
+        {
+            "type": "machine",
+            "name": "Snapmaker U1 (0.4 nozzle)",
+            "inherits": "fdm_u1",
+            "instantiation": "true",
+            "printer_model": "Snapmaker U1",
+        },
+    )
+    _json(
+        root,
+        "Snapmaker/machine/Other Printer 0.6.json",
+        {
+            "type": "machine",
+            "name": "Other Printer 0.6",
+            "instantiation": "true",
+            "printer_model": "Other",
+            "nozzle_diameter": ["0.6"],
+        },
+    )
+    _json(
+        root,
+        "Snapmaker/process/fdm_process_common.json",
+        {
+            "type": "process",
+            "name": "fdm_process_common",
+            "instantiation": "false",
+            "layer_height": "0.2",
+            "sparse_infill_density": "15%",
+            "wipe_tower_filament": "0",
+        },
+    )
+    for name in (
+        "0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+        "0.16 High Quality @Snapmaker U1 (0.4 nozzle)",
+    ):
+        _json(
+            root,
+            f"Snapmaker/process/{name}.json",
+            {
+                "type": "process",
+                "name": name,
+                "inherits": "fdm_process_common",
+                "instantiation": "true",
+                "layer_height": name[:4],
+                "compatible_printers": ["Snapmaker U1 (0.4 nozzle)"],
+            },
+        )
+    _json(
+        root,
+        "Snapmaker/process/0.30 Other.json",
+        {
+            "type": "process",
+            "name": "0.30 Other",
+            "instantiation": "true",
+            "compatible_printers": ["Other Printer 0.6"],
+        },
+    )
+    _json(
+        root,
+        "Snapmaker/filament/Generic PLA.json",
+        {
+            "type": "filament",
+            "name": "Generic PLA",
+            "instantiation": "true",
+            "filament_type": ["PLA"],
+            "nozzle_temperature": ["210"],
+        },
+    )
+    _json(
+        root,
+        "OrcaFilamentLibrary/filament/Crash.json",
+        {"type": "filament", "name": "Crash", "instantiation": "true"},
+    )
+    presets.build_index(root)
+    presets._index.cache_clear()  # noqa: SLF001
+    return root
+
+
+@pytest.fixture
+def fake_install(monkeypatch):
+    """Installs unpack the fake slicer instead of downloading one."""
+
+    def release(family, tag):
+        return installer.Release(
+            tag=tag,
+            version=installer.version_of(tag),
+            name=tag,
+            published_at=None,
+            prerelease=False,
+            html_url=f"https://github.com/{family.repo}/releases/tag/{tag}",
+            asset_name="Snapmaker_Orca_Linux_ubuntu_2404_V2.3.5.zip",
+            asset_url="https://example.test/slicer.zip",
+            size=1,
+            sha256="ab" * 32,
+        )
+
+    def install_files(_url, _expected, target):
+        fake_slicer(target)
+        return "ab" * 32, 1
+
+    monkeypatch.setattr(installer, "release", release)
+    monkeypatch.setattr(installer, "install_files", install_files)
+
+
+def _run_jobs(db) -> None:
+    """What the worker would do with the queued install and slices."""
+    for v in db.scalars(
+        select(SlicerVersion).where(SlicerVersion.status == SlicerStatus.INSTALLING)
+    ).all():
+        service.install(db, v.id)
+    for job in db.scalars(select(SliceJob).where(SliceJob.status == "queued")).all():
+        service.execute(db, job.id)
+
+
+def _install(client, db, admin, tag: str = "v2.3.5") -> dict:
+    r = client.post(
+        "/api/v1/admin/slicers",
+        headers=auth(admin),
+        json={"family": "snapmaker-orca", "tag": tag},
+    )
+    assert r.status_code == 202, r.text
+    _run_jobs(db)
+    return r.json()
+
+
+# --------------------------------------------------------------------------
+# Installing.
+# --------------------------------------------------------------------------
+
+
+def test_an_install_is_tested_then_activated(client, db, make_user, fake_install):
+    admin = make_user("root", admin=True)
+    first = _install(client, db, admin)
+    assert first["status"] == "installing"
+    v = db.get(SlicerVersion, uuid.UUID(first["id"]))
+    assert v is not None
+    db.refresh(v)
+    # The first good version of a family becomes the active one.
+    assert v.status is SlicerStatus.ACTIVE, (v.error, v.test_result)
+    assert v.test_result is not None
+    assert v.test_result["ok"]
+    assert v.test_result["seconds"] == 469
+    assert v.sha256 == "ab" * 32
+    assert presets.version_root(v.folder).joinpath("AppRun").is_file()
+
+    again = client.post(
+        "/api/v1/admin/slicers",
+        headers=auth(admin),
+        json={"family": "snapmaker-orca", "tag": "v2.3.5"},
+    )
+    assert again.status_code == 409
+
+    second = _install(client, db, admin, "v2.4.3")
+    newer = db.get(SlicerVersion, uuid.UUID(second["id"]))
+    assert newer is not None
+    db.refresh(newer)
+    assert newer.status is SlicerStatus.INSTALLED  # tested, not switched to
+
+    listing = client.get("/api/v1/admin/slicers", headers=auth(admin)).json()
+    snap = next(f for f in listing if f["key"] == "snapmaker-orca")
+    assert snap["active"]["version"] == "2.3.5"
+    assert {x["version"] for x in snap["versions"]} == {"2.3.5", "2.4.3"}
+
+    refused = client.delete(f"/api/v1/admin/slicers/{v.id}", headers=auth(admin))
+    assert refused.status_code == 409
+    switched = client.post(
+        f"/api/v1/admin/slicers/{newer.id}/activate", headers=auth(admin)
+    )
+    assert switched.json()["status"] == "active"
+    db.refresh(v)
+    assert v.status is SlicerStatus.INSTALLED  # kept, to roll back to
+    gone = client.delete(f"/api/v1/admin/slicers/{v.id}", headers=auth(admin))
+    assert gone.status_code == 204
+    assert not presets.version_root(v.folder).exists()
+
+
+def test_a_version_whose_test_slice_fails_is_not_kept(
+    client, db, make_user, fake_install, monkeypatch
+):
+    monkeypatch.setitem(
+        FAMILIES, "snapmaker-orca", dataclasses.replace(FAMILY, test_filament="Crash")
+    )
+    admin = make_user("root", admin=True)
+    body = _install(client, db, admin)
+    v = db.get(SlicerVersion, uuid.UUID(body["id"]))
+    assert v is not None
+    db.refresh(v)
+    assert v.status is SlicerStatus.FAILED
+    assert "crashed" in (v.error or "")
+    assert not presets.version_root(v.folder).exists()
+
+
+def test_only_admins_manage_slicers(client, db, make_user):
+    user = make_user("bea")
+    assert client.get("/api/v1/admin/slicers", headers=auth(user)).status_code == 403
+    assert client.get("/api/v1/slicers", headers=auth(user)).status_code == 200
+
+
+def test_release_files_are_matched_per_family():
+    names = {
+        "orca-slicer": "OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.4.AppImage",
+        "snapmaker-orca": "Snapmaker_Orca_Linux_ubuntu_2404_V2.3.5.zip",
+        "bambu-studio": "BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage",
+    }
+    for key, name in names.items():
+        assert FAMILIES[key].asset.match(name), key
+    assert not FAMILIES["orca-slicer"].asset.match(
+        "OrcaSlicer_Linux_AppImage_Ubuntu2404_aarch64_V2.5.4.AppImage"
+    )
+    assert not FAMILIES["bambu-studio"].asset.match(
+        "BambuStudio_ubu22-v02.09.02.62-20261124164959.AppImage"
+    )
+    assert installer.version_of("v02.09.02.65") == "02.09.02.65"
+
+
+def test_only_a_real_appimage_is_unpacked(tmp_path):
+    bogus = tmp_path / "x.AppImage"
+    bogus.write_bytes(b"#!/bin/sh\necho hi\n")
+    with pytest.raises(installer.InstallError):
+        installer.squashfs_offset(bogus)
+    archive = tmp_path / "two.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.AppImage", "a")
+        z.writestr("b.AppImage", "b")
+    with pytest.raises(installer.InstallError):
+        installer.appimage_from_zip(archive, tmp_path)
+
+
+# --------------------------------------------------------------------------
+# Presets.
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def profiles(repo: Path) -> Path:
+    """The catalog's own presets, and a project saved with them."""
+    keycaps = {
+        "type": "process",
+        "name": "0.16 High Quality @Snapmaker U1 (0.4 nozzle) - Keycaps",
+        "inherits": "0.16 High Quality @Snapmaker U1 (0.4 nozzle)",
+        "from": "User",
+        "sparse_infill_density": "100%",
+        "wipe_tower_filament": "0",
+    }
+    pink = {
+        "type": "filament",
+        "name": "PLA Pure - Milky Pink",
+        "inherits": "Generic PLA",
+        "from": "User",
+        "default_filament_colour": ["#FF8899"],
+    }
+    write(
+        repo,
+        "profiles/snapmaker-orca/default/process/Keycaps.json",
+        json.dumps(keycaps),
+    )
+    write(repo, "profiles/snapmaker-orca/default/process/Keycaps.info", "sync = x")
+    write(repo, "profiles/snapmaker-orca/default/filament/Pink.json", json.dumps(pink))
+    saved = {
+        "printer_settings_id": "Snapmaker U1 (0.4 nozzle)",
+        "print_settings_id": keycaps["name"],
+        "filament_settings_id": [pink["name"]],
+        "filament_colour": ["#FF8899"],
+        "filament_type": ["PLA"],
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("3D/3dmodel.model", "<model/>")
+        z.writestr("Metadata/project_settings.config", json.dumps(saved))
+        z.writestr(
+            "Metadata/model_settings.config",
+            '<config><plate><metadata key="plater_id" value="1"/></plate>'
+            '<object id="1"><metadata key="extruder" value="1"/></object></config>',
+        )
+    path = repo / "models/keycaps/j/J.3mf"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(buf.getvalue())
+    return repo
+
+
+def _owner(db, catalog) -> User:
+    owner_id = db.scalar(
+        select(CatalogMember.user_id).where(CatalogMember.catalog_id == catalog.id)
+    )
+    user = db.get(User, owner_id)
+    assert user is not None
+    return user
+
+
+@pytest.fixture
+def ready(client, db, make_user, gh_catalog, profiles, fake_install) -> ProjectFile:  # noqa: PLR0913, PLR0917 — the whole setup
+    admin = make_user("root", admin=True)
+    _install(client, db, admin)
+    do_sync(db, gh_catalog, profiles)
+    project = live(db, gh_catalog)["keycaps/j"]
+    f = db.scalar(
+        select(ProjectFile).where(
+            ProjectFile.project_id == project.id, ProjectFile.rel_path == "J.3mf"
+        )
+    )
+    assert f is not None
+    return f
+
+
+def test_a_catalog_preset_is_flattened_for_the_command_line(
+    client, db, gh_catalog, ready
+):
+    del ready
+    v = service.active_version(db, "snapmaker-orca")
+    assert v is not None
+    ctx = presets.Context(db, gh_catalog.id, v.family, v.folder)
+    own = {p.name: p for p in presets.catalog_presets(db, gh_catalog.id, v.family)}
+    assert set(own) == {
+        "0.16 High Quality @Snapmaker U1 (0.4 nozzle) - Keycaps",
+        "PLA Pure - Milky Pink",
+    }
+    keycaps = own["0.16 High Quality @Snapmaker U1 (0.4 nozzle) - Keycaps"]
+    r = presets.resolve(ctx, "process", f"asset:{keycaps.asset_id}")
+    cli = presets.for_cli(r)
+    # Its own value, its parent's, and the grandparent's all arrive.
+    assert cli["sparse_infill_density"] == "100%"
+    assert cli["layer_height"] == "0.16"
+    assert cli["compatible_printers"] == ["Snapmaker U1 (0.4 nozzle)"]
+    assert cli["from"] == "User"
+    assert cli["inherits"] == "0.16 High Quality @Snapmaker U1 (0.4 nozzle)"
+    assert "wipe_tower_filament" not in cli  # "0" crashes the CLI
+
+    machine = presets.for_cli(
+        presets.resolve(ctx, "machine", "system:Snapmaker U1 (0.4 nozzle)")
+    )
+    assert machine["from"] == "system"
+    assert "inherits" not in machine
+    assert machine["machine_max_acceleration_x"] == ["20000"]
+
+
+def test_presets_are_filtered_by_the_machine(client, db, gh_catalog, ready):
+    del ready
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/catalogs/{gh_catalog.id}/slicing/presets"
+    machines = client.get(url, headers=headers, params={"family": "snapmaker-orca"})
+    assert machines.status_code == 200, machines.text
+    names = [m["name"] for m in machines.json()["machines"]]
+    assert names == ["Other Printer 0.6", "Snapmaker U1 (0.4 nozzle)"]  # visible only
+
+    u1 = client.get(
+        url,
+        headers=headers,
+        params={
+            "family": "snapmaker-orca",
+            "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        },
+    ).json()
+    processes = [p["name"] for p in u1["processes"]]
+    assert processes[0].endswith("- Keycaps")  # the catalog's first
+    assert "0.30 Other" not in processes
+    assert u1["machine"]["facts"]["bed"] == [270.0, 270.0]
+    filaments = {p["name"]: p for p in u1["filaments"]}
+    assert filaments["PLA Pure - Milky Pink"]["facts"]["color"] == "#FF8899"
+    assert "Generic PLA" in filaments
+
+
+# --------------------------------------------------------------------------
+# Slicing.
+# --------------------------------------------------------------------------
+
+
+def test_a_file_opens_in_the_lab_with_its_own_presets(
+    client, db, make_user, gh_catalog, ready
+):
+    f = ready
+    headers = auth(_owner(db, gh_catalog))
+    lab = client.get(
+        "/api/v1/lab/source",
+        headers=headers,
+        params={"kind": "project", "file_id": str(f.id)},
+    )
+    assert lab.status_code == 200, lab.text
+    body = lab.json()
+    assert body["family"] == "snapmaker-orca"
+    assert body["machine"] == "system:Snapmaker U1 (0.4 nozzle)"
+    assert body["process"].startswith("asset:")
+    assert body["filaments"][0].startswith("asset:")
+    assert body["slots"] == [
+        {
+            "slot": 1,
+            "color": "#FF8899",
+            "type": "PLA",
+            "preset": "PLA Pure - Milky Pink",
+        }
+    ]
+
+    stranger = make_user("eve")
+    hidden = client.get(
+        "/api/v1/lab/source",
+        headers=auth(stranger),
+        params={"kind": "project", "file_id": str(f.id)},
+    )
+    assert hidden.status_code == 404
+
+
+def test_a_slice_runs_caches_and_downloads(client, db, gh_catalog, ready):
+    f = ready
+    headers = auth(_owner(db, gh_catalog))
+    lab = client.get(
+        "/api/v1/lab/source",
+        headers=headers,
+        params={"kind": "project", "file_id": str(f.id)},
+    ).json()
+    body = {
+        "file_kind": "project",
+        "file_id": str(f.id),
+        "family": "snapmaker-orca",
+        "machine": lab["machine"],
+        "process": lab["process"],
+        "filaments": lab["filaments"],
+    }
+    started = client.post("/api/v1/slices", headers=headers, json=body)
+    assert started.status_code == 202, started.text
+    job = started.json()
+    assert job["status"] == "queued"
+    service.execute(db, uuid.UUID(job["id"]))
+
+    done = client.get(f"/api/v1/slices/{job['id']}", headers=headers).json()
+    assert done["status"] == "done", (done["error"], done["log_tail"])
+    assert done["summary"]["seconds"] == 469
+    assert done["summary"]["grams"] == 2.08
+    assert done["presets"]["process"]["name"].endswith("- Keycaps")
+    names = {x["name"]: x for x in done["files"]}
+    assert set(names) == {"J.gcode.3mf", "plate_1.gcode"}
+    assert names["plate_1.gcode"]["plate"] == 1
+
+    link = client.post(
+        f"/api/v1/slice-files/{names['J.gcode.3mf']['id']}/link", headers=headers
+    ).json()
+    got = client.get("/api/v1" + link["url"])
+    assert got.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(got.content)) as z:
+        seen = json.loads(z.read("Metadata/piezario-seen.json"))
+    process = seen["seen"]["process.json"]
+    assert process["sparse_infill_density"] == "100%"
+    assert seen["seen"]["filament_1.json"]["nozzle_temperature"] == ["210"]
+    assert seen["args"][-1] == "input.3mf"
+
+    again = client.post("/api/v1/slices", headers=headers, json=body)
+    assert again.json()["cache_hit"]
+    assert again.json()["id"] == job["id"]
+
+    history = client.get(
+        "/api/v1/lab/slices",
+        headers=headers,
+        params={"kind": "project", "file_id": str(f.id)},
+    ).json()
+    assert [h["id"] for h in history] == [job["id"]]
+
+
+def test_a_crashing_slice_fails_with_a_message(client, db, gh_catalog, ready):
+    f = ready
+    headers = auth(_owner(db, gh_catalog))
+    started = client.post(
+        "/api/v1/slices",
+        headers=headers,
+        json={
+            "file_kind": "project",
+            "file_id": str(f.id),
+            "family": "snapmaker-orca",
+            "machine": "system:Snapmaker U1 (0.4 nozzle)",
+            "process": "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+            "filaments": ["system:Crash"],
+        },
+    ).json()
+    service.execute(db, uuid.UUID(started["id"]))
+    failed = client.get(f"/api/v1/slices/{started['id']}", headers=headers).json()
+    assert failed["status"] == "failed"
+    assert "crashed" in failed["error"]
+    assert failed["files"] == []
+
+
+def test_a_bad_preset_reference_is_refused(client, db, gh_catalog, ready):
+    f = ready
+    headers = auth(_owner(db, gh_catalog))
+    r = client.post(
+        "/api/v1/slices",
+        headers=headers,
+        json={
+            "file_kind": "project",
+            "file_id": str(f.id),
+            "family": "snapmaker-orca",
+            "machine": "system:No Such Printer",
+            "process": "system:x",
+            "filaments": ["system:Generic PLA"],
+        },
+    )
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "SLICE_PRESET_INVALID"
+
+
+def test_no_active_slicer_is_explained(client, db, gh_catalog, profiles):
+    do_sync(db, gh_catalog, profiles)
+    project = live(db, gh_catalog)["keycaps/j"]
+    f = db.scalar(select(ProjectFile).where(ProjectFile.project_id == project.id))
+    assert f is not None
+    r = client.post(
+        "/api/v1/slices",
+        headers=auth(_owner(db, gh_catalog)),
+        json={
+            "file_kind": "project",
+            "file_id": str(f.id),
+            "family": "snapmaker-orca",
+            "machine": "system:a",
+            "process": "system:b",
+            "filaments": ["system:c"],
+        },
+    )
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "SLICER_NOT_INSTALLED"
+
+
+def test_the_fake_slicer_is_not_left_behind(tmp_path):
+    root = fake_slicer(tmp_path / "s")
+    assert (root / presets.INDEX_NAME).is_file()
+    shutil.rmtree(root)
