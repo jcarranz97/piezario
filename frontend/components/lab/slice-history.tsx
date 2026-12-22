@@ -13,6 +13,9 @@ import type { SliceJob } from "@/lib/types";
 
 import { duration } from "./plate-stats";
 
+/** A card inside another: a line around it instead of a shadow. */
+export const INNER_CARD = "border border-separator shadow-none";
+
 /** "Printed 3 times", or nothing when it never was. */
 export function PrintedBadge({ prints }: { prints: number }) {
   const { dict } = useI18n();
@@ -267,7 +270,7 @@ export function SliceHistory({
   const t = dict.lab;
   if (history.length === 0) return null;
   return (
-    <Card>
+    <Card className={INNER_CARD}>
       <Card.Header>
         <Card.Title className="text-sm">{t.history}</Card.Title>
       </Card.Header>

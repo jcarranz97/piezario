@@ -20,7 +20,7 @@ import { AllPlates, duration, PlateStats } from "./plate-stats";
 import { ModelViewer } from "./model-viewer";
 import { ALL_PLATES, PlateStrip } from "./plate-strip";
 import { filamentUses, ProcessSettingsButton, useProcessSettings } from "./process-settings";
-import { PrintedBadge, SliceChanges, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
+import { INNER_CARD, PrintedBadge, SliceChanges, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
 
 const API = "/api/slicing";
 
@@ -943,36 +943,43 @@ function Workbench({
           </div>
         </div>
         {/* What came of it, where it is being looked at. */}
-        <div className="mt-2 grid items-start gap-4 xl:grid-cols-2">
-          {job && (
-            <Result
-              job={job}
-              download={download}
-              onNoted={noted}
-              projectHref={projectHref}
-              print={
-                shownNumber != null ? (
-                  <SendPrint
-                    catalogId={catalogId}
-                    slug={slug}
-                    sliceId={job.id}
-                    plate={shownNumber}
-                    name={job.name ?? job.input_name}
-                    seconds={shownStats?.seconds ?? null}
-                    picture={slicedPlates.find((p) => p.plate === shownNumber)?.picture ?? null}
-                  />
-                ) : null
-              }
-            />
-          )}
-          <SliceHistory
-            history={history}
-            openId={job?.id ?? null}
-            onOpen={openSlice}
-            onDeleted={sliceDeleted}
-            onNamed={sliceNamed}
-          />
-        </div>
+        {(job || history.length > 0) && (
+          <Card className="mt-2">
+            <Card.Header>
+              <Card.Title>{t.slices}</Card.Title>
+            </Card.Header>
+            <Card.Content className="grid items-start gap-4 xl:grid-cols-2">
+              {job && (
+                <Result
+                  job={job}
+                  download={download}
+                  onNoted={noted}
+                  projectHref={projectHref}
+                  print={
+                    shownNumber != null ? (
+                      <SendPrint
+                        catalogId={catalogId}
+                        slug={slug}
+                        sliceId={job.id}
+                        plate={shownNumber}
+                        name={job.name ?? job.input_name}
+                        seconds={shownStats?.seconds ?? null}
+                        picture={slicedPlates.find((p) => p.plate === shownNumber)?.picture ?? null}
+                      />
+                    ) : null
+                  }
+                />
+              )}
+              <SliceHistory
+                history={history}
+                openId={job?.id ?? null}
+                onOpen={openSlice}
+                onDeleted={sliceDeleted}
+                onNamed={sliceNamed}
+              />
+            </Card.Content>
+          </Card>
+        )}
       </div>
     </div>
   );
@@ -996,7 +1003,7 @@ function Result({
   const t = dict.lab;
   if (job.status === "queued" || job.status === "running") {
     return (
-      <Card>
+      <Card className={INNER_CARD}>
         <Card.Content className="flex items-center gap-2 text-sm">
           <Spinner size="sm" />
           {t.stages[job.stage ?? "queued"] ?? t.slicing}
@@ -1024,7 +1031,7 @@ function Result({
   }
   const s = job.summary;
   return (
-    <Card>
+    <Card className={INNER_CARD}>
       <Card.Header>
         <Card.Title className="flex items-center gap-2 text-sm">
           {t.result}
