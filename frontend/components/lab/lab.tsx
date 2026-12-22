@@ -907,11 +907,12 @@ function Result({
           <a
             href={`/api/slice-files/${download.id}`}
             download={download.name}
-            className="inline-flex items-center gap-2 self-start rounded-lg border border-separator px-3 py-1.5 text-sm hover:border-accent"
+            title={download.name}
+            className="inline-flex max-w-full items-center gap-2 self-start rounded-lg border border-separator px-3 py-1.5 text-sm hover:border-accent"
           >
-            <LuDownload className="size-3.5" aria-hidden />
-            {download.name}
-            <span className="text-xs text-muted">{formatBytes(download.size_bytes)}</span>
+            <LuDownload className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{download.name}</span>
+            <span className="shrink-0 text-xs text-muted">{formatBytes(download.size_bytes)}</span>
           </a>
         )}
         {download && <SliceNotes key={job.id} job={job} onChange={onNoted} />}
