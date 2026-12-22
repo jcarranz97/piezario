@@ -3,7 +3,7 @@
 import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Select, Spinner } from "@heroui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { LuArrowLeft, LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
 import { SendPrint } from "@/components/printers/send-print";
@@ -180,6 +180,33 @@ function SliceTitle({ job }: { job: SliceJob }) {
 // A file is open.
 // --------------------------------------------------------------------------
 
+/**
+ * Whether the page is used with a finger. A list searched by typing does not
+ * survive there: the keyboard comes up, the page moves and the list closes.
+ */
+function useTouch(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const coarse = window.matchMedia("(pointer: coarse)");
+      coarse.addEventListener("change", changed);
+      return () => coarse.removeEventListener("change", changed);
+    },
+    () => window.matchMedia("(pointer: coarse)").matches,
+    () => false,
+  );
+}
+
+function Swatch({ color }: { color?: string | null }) {
+  if (color === undefined) return null;
+  return (
+    <span
+      className="inline-block size-3 rounded-full border border-separator"
+      style={{ backgroundColor: color ?? "transparent" }}
+      aria-hidden
+    />
+  );
+}
+
 function PresetPicker({
   label,
   items,
@@ -196,6 +223,35 @@ function PresetPicker({
   color?: string | null;
 }) {
   const { dict } = useI18n();
+  const touch = useTouch();
+  if (touch) {
+    return (
+      <label className="flex flex-col gap-1 text-xs font-medium text-muted">
+        <span className="flex items-center gap-1.5">
+          <Swatch color={color} />
+          {label}
+        </span>
+        {/* 16 px, or an iPhone zooms the page in. */}
+        <select
+          value={value ?? ""}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value || null)}
+          className="w-full truncate rounded-xl border border-separator bg-transparent px-3 py-2.5 text-base font-normal text-foreground outline-none focus:border-accent disabled:opacity-50"
+        >
+          {!items.some((i) => i.ref === value) && (
+            <option value="" disabled>
+              {dict.lab.choose}
+            </option>
+          )}
+          {items.map((i) => (
+            <option key={i.ref} value={i.ref}>
+              {i.source === "catalog" ? `${i.name} · ${dict.lab.catalogPreset}` : i.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   return (
     <ComboBox
       selectedKey={value}
@@ -207,13 +263,7 @@ function PresetPicker({
       fullWidth
     >
       <Label className="flex items-center gap-1.5 text-xs font-medium text-muted">
-        {color !== undefined && (
-          <span
-            className="inline-block size-3 rounded-full border border-separator"
-            style={{ backgroundColor: color ?? "transparent" }}
-            aria-hidden
-          />
-        )}
+        <Swatch color={color} />
         {label}
       </Label>
       <ComboBox.InputGroup>

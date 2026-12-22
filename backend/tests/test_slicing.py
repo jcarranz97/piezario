@@ -30,7 +30,13 @@ from app.projects.models import Project, ProjectFile
 from app.slices import plates as slice_plates
 from app.slicing import inspect3mf, installer, onbed, prepare, presets, service
 from app.slicing.families import FAMILIES
-from app.slicing.models import SliceJob, SliceJobFile, SlicerStatus, SlicerVersion
+from app.slicing.models import (
+    SliceJob,
+    SliceJobFile,
+    SlicePrint,
+    SlicerStatus,
+    SlicerVersion,
+)
 from app.users.models import User
 from tests.conftest import auth, write
 from tests.test_sync import do_sync, live
@@ -1093,7 +1099,8 @@ def test_a_printed_slice_is_remembered(client, db, make_user, gh_catalog, ready)
         ).json()
         ids.append(job["id"])
     first, second = (f"/api/v1/slices/{i}" for i in ids)
-    early = client.post(f"{first}/prints", headers=headers)
+    note = {"body": "  Came out clean on the U1  "}
+    early = client.post(f"{first}/comments", headers=headers, json=note)
     assert early.json()["error"]["code"] == "SLICE_NOT_READY"
     for i in ids:
         service.execute(db, uuid.UUID(i))
@@ -1104,14 +1111,13 @@ def test_a_printed_slice_is_remembered(client, db, make_user, gh_catalog, ready)
         return [p["id"] for p in past]
 
     assert order() == ids[::-1]  # the latest
-    assert client.post(f"{first}/prints", headers=headers).json()["prints"] == 1
-    assert client.post(f"{first}/prints", headers=headers).json()["prints"] == 2
+    db.add(SlicePrint(job_id=uuid.UUID(ids[0])))  # as a printer's end does
+    db.commit()
     assert order() == ids  # the most printed
-    undone = client.delete(f"{first}/prints/latest", headers=headers).json()
-    assert undone["prints"] == 1
-    assert undone["last_printed_at"]
+    seen = client.get(first, headers=headers).json()
+    assert seen["prints"] == 1
+    assert seen["last_printed_at"]
 
-    note = {"body": "  Came out clean on the U1  "}
     said = client.post(f"{first}/comments", headers=headers, json=note).json()
     (comment,) = said["comments"]
     assert comment["body"] == "Came out clean on the U1"
@@ -1119,7 +1125,8 @@ def test_a_printed_slice_is_remembered(client, db, make_user, gh_catalog, ready)
     blank = client.post(f"{first}/comments", headers=headers, json={"body": "  "})
     assert blank.status_code == 422
     stranger = auth(make_user("eve"))
-    assert client.post(f"{first}/prints", headers=stranger).status_code == 404
+    hers = client.post(f"{first}/comments", headers=stranger, json=note)
+    assert hers.status_code == 404
 
     # A name keeps it too, until it is taken away.
     named = client.patch(second, headers=headers, json={"name": "  Thin walls "})
@@ -1161,7 +1168,8 @@ def test_a_slice_is_deleted_for_good(client, db, make_user, gh_catalog, ready):
     assert (busy.status_code, busy.json()["error"]["code"]) == (409, "SLICE_RUNNING")
     for i in ids:
         service.execute(db, uuid.UUID(i))
-    client.post(f"{wrong}/prints", headers=headers)
+    db.add(SlicePrint(job_id=uuid.UUID(ids[0])))
+    db.commit()
     client.post(f"{wrong}/comments", headers=headers, json={"body": "warped"})
 
     def keys(i: str) -> dict[str, str]:

@@ -8,6 +8,7 @@ dependencies = [
     "cryptography>=44",
     "fastapi[standard]>=0.124",
     "httpx>=0.28",
+    "paho-mqtt>=2.2.0",
     "psycopg[binary]>=3.2",
     "pwdlib[argon2]>=0.3",
     "pydantic-settings>=2.12",

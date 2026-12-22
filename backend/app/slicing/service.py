@@ -1781,20 +1781,6 @@ def _finished(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceJob:
     return job
 
 
-def note_print(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceOut:
-    """Count one more print of a slice. Member."""
-    job = _finished(db, caller, slice_id)
-    feedback.add_print(db, job, caller.user)
-    return _out(db, job, caller.user.id)
-
-
-def undo_print(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> SliceOut:
-    """Take back the latest print counted. Member."""
-    job = _member_job(db, caller, slice_id)
-    feedback.undo_print(db, job)
-    return _out(db, job, caller.user.id)
-
-
 def comment(
     db: Session, caller: CallerInfo, slice_id: uuid.UUID, body: str
 ) -> SliceOut:

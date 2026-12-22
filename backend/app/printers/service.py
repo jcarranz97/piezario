@@ -17,6 +17,7 @@ from app.exceptions import AppExceptionError
 from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member, require_owner
+from app.printers import bambu, moonraker
 from app.printers.models import (
     RUNNING,
     Printer,
@@ -156,14 +157,17 @@ def add_printer(
 ) -> PrinterOut:
     """Add a printer by its address. Owner."""
     require_owner(db, catalog_id, caller.user)
-    if _taken(db, catalog_id, body.address, body.port):
+    port = body.port or (
+        bambu.PORT if body.kind is PrinterKind.BAMBU else moonraker.PORT
+    )
+    if _taken(db, catalog_id, body.address, port):
         raise PrinterExistsError
     p = Printer(
         catalog_id=catalog_id,
         name=(body.name or "").strip() or body.address,
-        kind=PrinterKind.MOONRAKER,
+        kind=body.kind,
         address=body.address,
-        port=body.port,
+        port=port,
         credentials=crypto.encrypt(body.api_key) if body.api_key else None,
         nozzles=[],
     )
@@ -212,7 +216,7 @@ def remove_printer(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> No
         job.status = PrintStatus.CANCELLED
         job.finished_at = utcnow()
     p.active = False
-    p.credentials = None
+    p.credentials = p.certificate = None
     _audit(db, caller, p, "printer.remove")
     db.commit()
 

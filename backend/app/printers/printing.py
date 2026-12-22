@@ -12,7 +12,6 @@ import logging
 import time
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,15 +19,19 @@ from app import storage
 from app.audit_log import service as audit
 from app.audit_log.models import ActionChannel
 from app.models import utcnow
-from app.printers import moonraker
-from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
+from app.printers.common import PrinterError, Voice
+from app.printers.models import RUNNING, Printer, PrinterKind, PrintJob, PrintStatus
 from app.slicing.models import SliceJob, SlicePrint
 
 logger = logging.getLogger(__name__)
 
 FREE = {"idle", "finished"}
 BUSY = {"printing", "paused"}
-SETTLE = dt.timedelta(seconds=30)  # for a print just started to show as such
+# For a print just started to show as such. A Bambu Lab reads the file first.
+SETTLE = {
+    PrinterKind.MOONRAKER: dt.timedelta(seconds=30),
+    PrinterKind.BAMBU: dt.timedelta(minutes=3),
+}
 LOOKS = 4  # at a printer that did not say whether it started
 ENDINGS = {
     "completed": PrintStatus.FINISHED,
@@ -36,9 +39,7 @@ ENDINGS = {
 }
 
 
-def attend(
-    db: Session, client: httpx.Client, printer: Printer, status: dict[str, Any]
-) -> None:
+def attend(db: Session, voice: Voice, printer: Printer, status: dict[str, Any]) -> None:
     """Follow what is printing, or start what is next. Commits."""
     if status["state"] in BUSY:
         # Whoever sent it: there is something on the bed now.
@@ -49,12 +50,12 @@ def attend(
         )
     )
     if job is not None:
-        _follow(db, client, job, status)
+        _follow(db, voice, job, status, SETTLE[printer.kind])
         db.commit()
         return
     db.commit()
     if printer.bed_clear and status["state"] in FREE:
-        _start_next(db, client, printer, status)
+        _start_next(db, voice, printer, status)
 
 
 # --------------------------------------------------------------------------
@@ -63,7 +64,11 @@ def attend(
 
 
 def _follow(
-    db: Session, client: httpx.Client, job: PrintJob, status: dict[str, Any]
+    db: Session,
+    voice: Voice,
+    job: PrintJob,
+    status: dict[str, Any],
+    settle: dt.timedelta,
 ) -> None:
     mine = status["job"] == job.filename
     if job.status is PrintStatus.UPLOADING and not (mine and status["state"] in BUSY):
@@ -75,25 +80,31 @@ def _follow(
         what, job.command = job.command, None
         db.commit()  # once, even if this stops here
         try:
-            moonraker.command(client, what)
+            voice.command(what)
             logger.info("print %s: %s", job.id, what)
-        except moonraker.PrinterError as exc:
+        except PrinterError as exc:
             job.error = str(exc)
         return  # what came of it shows at the next look
     if mine and status["state"] in BUSY:
         job.status = PrintStatus(status["state"])
+        if not job.options.get("seen"):
+            job.options = job.options | {"seen": True}
         if job.started_at is None:
             _started(db, job)
         return
-    ended = moonraker.ending(client, job.filename)
+    seen = bool(job.options.get("seen"))
+    settled = job.started_at is None or utcnow() - job.started_at > settle
+    ended = voice.ending(job.filename, seen=seen)
     if ended is not None:
         how, seconds = ended
         final = ENDINGS.get(how, PrintStatus.FAILED)
         said = status.get("error") or f"The printer stopped it ({how})."
         _end(db, job, final, seconds, said if final is PrintStatus.FAILED else None)
-    elif mine and status["state"] == "finished":
-        _end(db, job, PrintStatus.FINISHED, None, None)
-    elif job.started_at is None or utcnow() - job.started_at > SETTLE:
+    elif mine and status["state"] == "finished" and (seen or settled):
+        took = utcnow() - job.started_at if job.started_at and seen else None
+        seconds = int(took.total_seconds()) if took else None
+        _end(db, job, PrintStatus.FINISHED, seconds, None)
+    elif settled:
         _end(
             db,
             job,
@@ -152,22 +163,24 @@ def _end(
 def _changed(job: PrintJob, status: dict[str, Any]) -> str | None:
     """What is no longer as when the print was sent, if anything."""
     heads = {t["tool"]: t for t in status["toolheads"]}
+    # One nozzle for all is a printer whose filaments sit in slots.
+    word = "Slot" if status.get("nozzle") else "Toolhead"
     for slot in job.slots:
         tool = slot["tool"]
         head = heads.get(tool)
         if head is None:
-            return f"The printer has no toolhead {tool}."
+            return f"The printer has no {word.lower()} {tool}."
         if head["nozzle"] != job.options.get("nozzle"):
-            return f"Toolhead {tool} now has another nozzle ({head['nozzle']} mm)."
+            return f"{word} {tool} now has another nozzle ({head['nozzle']} mm)."
         if not head["filament"]:
-            return f"Toolhead {tool} has no filament."
+            return f"{word} {tool} has no filament."
         if head["filament"]["type"] != slot.get("loaded"):
-            return f"Toolhead {tool} now has another material."
+            return f"{word} {tool} now has another material."
     return None
 
 
 def _start_next(
-    db: Session, client: httpx.Client, printer: Printer, status: dict[str, Any]
+    db: Session, voice: Voice, printer: Printer, status: dict[str, Any]
 ) -> None:
     job = db.scalar(
         select(PrintJob)
@@ -190,26 +203,26 @@ def _start_next(
     try:
         with storage.open_blob(job.storage_key) as source:
             sha = job.storage_key.rsplit("/", 1)[-1]
-            moonraker.upload(client, source, job.filename, sha)
-        now = moonraker.read_status(client)
+            voice.upload(source, job.filename, sha)
+        now = voice.status()
         if now["state"] not in FREE:
             msg = "The printer started something else meanwhile."
-            raise moonraker.PrinterError(msg)
-    except (moonraker.PrinterError, OSError) as exc:
+            raise PrinterError(msg)
+    except (PrinterError, OSError) as exc:
         # Nothing was started: back to its place.
         job.status = PrintStatus.QUEUED
         job.error = str(exc)
         db.commit()
         return
     try:
-        moonraker.start(
-            client,
+        voice.start(
             job.filename,
+            job.plate,
             {int(s["slot"]): int(s["tool"]) for s in job.slots},
             job.options,
         )
-    except moonraker.PrinterError as exc:
-        if not _started_anyway(client, job.filename):
+    except PrinterError as exc:
+        if not _started_anyway(voice, job.filename):
             _end(db, job, PrintStatus.FAILED, None, str(exc))
             db.commit()
             return
@@ -218,14 +231,14 @@ def _start_next(
     db.commit()
 
 
-def _started_anyway(client: httpx.Client, filename: str) -> bool:
+def _started_anyway(voice: Voice, filename: str) -> bool:
     """Whether a printer that did not say so is printing the file."""
     for look in range(LOOKS):
         if look:
             time.sleep(2)
         try:
-            now = moonraker.read_status(client)
-        except moonraker.PrinterError:
+            now = voice.status()
+        except PrinterError:
             continue
         if now["job"] == filename and now["state"] in BUSY:
             return True

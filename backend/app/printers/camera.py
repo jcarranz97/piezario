@@ -19,8 +19,9 @@ from app.database import SessionLocal
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
 from app.models import utcnow
-from app.printers import moonraker
-from app.printers.models import Printer, PrinterFrame
+from app.printers import bambu, moonraker
+from app.printers.common import PrinterError
+from app.printers.models import Printer, PrinterFrame, PrinterKind
 from app.printers.service import member_printer
 from app.sources import crypto
 
@@ -88,20 +89,29 @@ class Watcher:
             self._picture(db, printer_id)
         return bool(ids)
 
+    def _snapmaker(
+        self, printer_id: uuid.UUID, address: str, port: int, key: str | None
+    ) -> bytes | None:
+        woken = self._woken.get(printer_id)
+        if woken is None or time.monotonic() - woken > AWAKE:
+            moonraker.wake_camera(address, port, key)
+            self._woken[printer_id] = time.monotonic()
+        with moonraker.connect(address, port, key) as client:
+            return moonraker.picture(client)
+
     def _picture(self, db: Session, printer_id: uuid.UUID) -> None:
         p = db.get_one(Printer, printer_id)
         key = crypto.decrypt(p.credentials) if p.credentials else None
-        address, port = p.address, p.port
+        address, port, kind, pem = p.address, p.port, p.kind, p.certificate
         db.commit()  # nothing held while the printer is asked
         image, error = None, None
         try:
-            woken = self._woken.get(printer_id)
-            if woken is None or time.monotonic() - woken > AWAKE:
-                moonraker.wake_camera(address, port, key)
-                self._woken[printer_id] = time.monotonic()
-            with moonraker.connect(address, port, key) as client:
-                image = moonraker.picture(client)
-        except moonraker.PrinterError as exc:
+            if kind is PrinterKind.BAMBU:
+                # Without its certificate it has not been met yet.
+                image = bambu.picture(address, key, pem) if key and pem else None
+            else:
+                image = self._snapmaker(printer_id, address, port, key)
+        except PrinterError as exc:
             self._woken.pop(printer_id, None)
             error = str(exc)
         frame = db.get_one(PrinterFrame, printer_id, populate_existing=True)

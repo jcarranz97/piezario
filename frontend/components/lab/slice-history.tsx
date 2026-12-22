@@ -3,7 +3,7 @@
 import { Button, Card, Chip, TextArea, TextField } from "@heroui/react";
 import Link from "next/link";
 import { useState } from "react";
-import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuUndo2, LuX } from "react-icons/lu";
+import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuX } from "react-icons/lu";
 
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { EditName } from "@/components/ui/edit-name";
@@ -61,23 +61,8 @@ export function SliceNotes({ job, onChange }: { job: SliceJob; onChange: (job: S
   return (
     <div className="flex flex-col gap-3 border-t border-separator pt-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => send("POST", "prints")}>
-          <LuPrinter className="size-3.5" aria-hidden /> {t.addPrint}
-        </Button>
         {job.prints > 0 ? (
-          <>
-            <PrintedBadge prints={job.prints} />
-            <Button
-              size="sm"
-              variant="ghost"
-              isIconOnly
-              isDisabled={busy}
-              aria-label={t.undoPrint}
-              onPress={() => send("DELETE", "prints/latest")}
-            >
-              <LuUndo2 className="size-3.5" aria-hidden />
-            </Button>
-          </>
+          <PrintedBadge prints={job.prints} />
         ) : (
           <span className="text-xs text-muted">{t.neverPrinted}</span>
         )}

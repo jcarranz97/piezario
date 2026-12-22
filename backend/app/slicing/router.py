@@ -208,18 +208,6 @@ def delete_slice(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> Response
     return Response(status_code=204)
 
 
-@router.post("/slices/{slice_id}/prints", response_model=SliceOut)
-def note_print(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
-    """Count one more print of a slice."""
-    return service.note_print(db, caller, slice_id)
-
-
-@router.delete("/slices/{slice_id}/prints/latest", response_model=SliceOut)
-def undo_print(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
-    """Take back the latest print counted."""
-    return service.undo_print(db, caller, slice_id)
-
-
 @router.post("/slices/{slice_id}/comments", response_model=SliceOut)
 def comment(
     db: DbSession, caller: Caller, slice_id: uuid.UUID, body: SliceCommentIn

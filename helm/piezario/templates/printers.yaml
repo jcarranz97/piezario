@@ -49,7 +49,8 @@ spec:
         {{- include "piezario.filesVolume" . | nindent 8 }}
 {{- if .Values.printers.subnets }}
 ---
-# Everything else keeps its network but for the printers' own port.
+# Everything else keeps its network but for the printers' own ports:
+# files (990), camera (6000) and status (8883) of a Bambu Lab, and Moonraker.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -75,8 +76,11 @@ spec:
             cidr: {{ . }}
         {{- end }}
       ports:
-        - { protocol: TCP, port: 1, endPort: 7124 }
-        - { protocol: TCP, port: 7126, endPort: 65535 }
+        - { protocol: TCP, port: 1, endPort: 989 }
+        - { protocol: TCP, port: 991, endPort: 5999 }
+        - { protocol: TCP, port: 6001, endPort: 7124 }
+        - { protocol: TCP, port: 7126, endPort: 8882 }
+        - { protocol: TCP, port: 8884, endPort: 65535 }
         - { protocol: UDP, port: 1, endPort: 65535 }
 {{- end }}
 {{- end }}

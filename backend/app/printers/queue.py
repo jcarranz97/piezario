@@ -21,7 +21,7 @@ from app.exceptions import AppExceptionError
 from app.models import utcnow
 from app.permissions import require_member
 from app.printers import gcode
-from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
+from app.printers.models import RUNNING, Printer, PrinterKind, PrintJob, PrintStatus
 from app.printers.schemas import (
     CheckIn,
     CheckOut,
@@ -236,12 +236,30 @@ def check(
 # --------------------------------------------------------------------------
 
 
-def _filename(name: str, plate: int, job_id: uuid.UUID) -> str:
+def _filename(name: str, plate: int, job_id: uuid.UUID, kind: PrinterKind) -> str:
     """Readable on the printer's screen, and nobody else's."""
     plain = unicodedata.normalize("NFKD", name.rsplit(".", 1)[0])
     ascii_ = plain.encode("ascii", "ignore").decode()
     stem = re.sub(r"[^A-Za-z0-9]+", "-", ascii_).strip("-")[:50] or "print"
-    return f"{stem}-p{plate}-{job_id.hex[:8]}.gcode"
+    ending = "gcode.3mf" if kind is PrinterKind.BAMBU else "gcode"
+    return f"{stem}-p{plate}-{job_id.hex[:8]}.{ending}"
+
+
+def _to_send(
+    db: Session, printer: Printer, sliced: SliceJob, plate: SliceJobFile
+) -> SliceJobFile:
+    """The file a printer takes: a plate's G-code, or a Bambu Lab the whole."""
+    if printer.kind is not PrinterKind.BAMBU:
+        return plate
+    whole = db.scalar(
+        select(SliceJobFile).where(
+            SliceJobFile.job_id == sliced.id,
+            SliceJobFile.rel_path.like("%.gcode.3mf"),
+        )
+    )
+    if whole is None:
+        raise PrintJobNotFoundError
+    return whole
 
 
 def _sliced_file(
@@ -333,8 +351,8 @@ def send(
         slice_job_id=sliced.id,
         plate=body.plate,
         name=name[:300],
-        storage_key=file.storage_key,
-        filename=_filename(name, body.plate, job_id),
+        storage_key=_to_send(db, printer, sliced, file).storage_key,
+        filename=_filename(name, body.plate, job_id, printer.kind),
         # With what each toolhead holds now, to notice if it is changed.
         slots=[
             s.model_dump() | {"loaded": _loaded(printer, s.tool)} for s in seen.slots

@@ -173,10 +173,10 @@ number that comes from the file, the project or a member is kept.
 The Lab opens a file on the part itself, read in the browser from the
 3MF or STL (plates, a filament per part, painted colours), and turns to
 the G-code once it is sliced. Earlier slices are listed, not opened: the
-most printed first, and one that was printed is recommended. Members
-count each print of a slice (`slice_prints`) and comment on it
-(`slice_comments`); a slice with either never expires, nor does the
-generated file it was made from.
+most printed first, and one that was printed is recommended. A print
+sent from here that finishes is counted (`slice_prints`), and members
+comment on a slice (`slice_comments`); one with either never expires, nor
+does the generated file it was made from.
 
 A project can have its own, in `project_preset_defaults`: a process, and
 a filament for each slot. The Lab starts with the project's defaults,
@@ -422,8 +422,14 @@ permissively licensed (NFR-029).
 
 ## Printers
 
-> **As built.** Only the Snapmaker U1 is supported so far; what is said
-> below of Bambu Lab printers is still a design. The bridge runs on the
+> **As built.** The Snapmaker U1 and Bambu Lab's P1 and A1 are
+> supported; of the second, a P1S with an AMS 2 Pro is what it was tried
+> on. A Bambu Lab is found by probing port 8883 rather than by
+> SSDP: its certificate names its serial, and the serial its model, so
+> only the access code has to be typed. Status needs neither LAN mode nor
+> Developer mode; being told what to do needs both. Its filaments come
+> from the AMS only, not from the spool holder. The camera of an X1 or an
+> H2 is another protocol, and is not read. The bridge runs on the
 > cluster's own network, without `hostNetwork`: it finds printers by
 > probing the configured subnets, not by mDNS, and asks each for its
 > status every two seconds instead of holding a WebSocket. A print is
@@ -441,7 +447,7 @@ them.
 
 | Kind | How it is found | Identity |
 |---|---|---|
-| Bambu Lab | SSDP announcements on UDP 2021 (`urn:bambulab-com:device:3dprinter:1`) | serial (USN), model, name, IP |
+| Bambu Lab | a probe of port 8883 across the subnet, and the certificate it shows | serial, and the model from it |
 | Klipper / Moonraker (Snapmaker U1) | mDNS `_moonraker._tcp`, else a probe of `/server/info` on port 7125 across the node's subnet | hostname, Klipper/Moonraker versions |
 
 Found printers are listed as **found, not added**. Adding one to a
@@ -519,7 +525,10 @@ Starting is two steps on the bridge:
 
 - **Bambu Lab** — upload the `.gcode.3mf` by implicit FTPS on port 990,
   then publish a `project_file` command naming it, the plate, and the
-  AMS mapping.
+  AMS mapping: one entry for each filament of the file, holding its slot
+  counted from 0, or -1 when the plate does not use it. Its answer
+  repeats the command, so it is kept apart from its state, and until it
+  is seen printing, "finished" is taken as the word on the print before.
 - **Moonraker** — `POST /server/files/upload` into `gcodes`, then
   `POST /printer/print/start`.
 
