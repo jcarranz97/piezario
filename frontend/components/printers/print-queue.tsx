@@ -277,7 +277,7 @@ export function PrintQueue({ printer, slug, onChange }: { printer: Printer; slug
 }
 
 function History({ printerId, slug, stamp }: { printerId: string; slug: string; stamp: string }) {
-  const { dict, locale, timeZone } = useI18n();
+  const { dict } = useI18n();
   const t = dict.printing;
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState<PrintJob[] | null>(null);
@@ -296,33 +296,43 @@ function History({ printerId, slug, stamp }: { printerId: string; slug: string; 
     <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer text-muted">{t.history}</summary>
       {jobs?.length === 0 && <p className="mt-2 text-muted">{t.noHistory}</p>}
-      <ul className="mt-2 flex flex-col gap-2">
-        {jobs?.map((j) => (
-          <li key={j.id} className="flex items-start gap-3">
-            <PrintPicture job={j} slug={slug} className="size-10" />
-            <div className="min-w-0 flex-1">
-              <span className="flex items-center gap-2">
-                <span className="min-w-0 truncate">
-                  <PrintName job={j} slug={slug} />
-                </span>
-                <Chip size="sm" variant="soft" color={j.status === "finished" ? "success" : j.status === "failed" ? "danger" : "default"}>
-                  {t.outcomes[j.status] ?? j.status}
-                </Chip>
-              </span>
-              <span className="text-xs text-muted">
-                {[
-                  j.finished_at ? formatDateTime(j.finished_at, { locale, timeZone }) : null,
-                  j.reported_seconds != null ? duration(j.reported_seconds) : null,
-                  j.requested_by ? t.by.replace("{who}", j.requested_by) : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              {j.error && <span className="block text-xs text-danger">{j.error}</span>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {jobs && <PastPrints jobs={jobs} slug={slug} />}
     </details>
+  );
+}
+
+/** Prints that ended: how, when, and how long they took. */
+export function PastPrints({ jobs, slug, withPrinter }: { jobs: PrintJob[]; slug: string; withPrinter?: boolean }) {
+  const { dict, locale, timeZone } = useI18n();
+  const t = dict.printing;
+  return (
+    <ul className="mt-2 flex flex-col gap-2 text-sm">
+      {jobs.map((j) => (
+        <li key={j.id} className="flex items-start gap-3">
+          <PrintPicture job={j} slug={slug} className="size-10" />
+          <div className="min-w-0 flex-1">
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 truncate">
+                <PrintName job={j} slug={slug} />
+              </span>
+              <Chip size="sm" variant="soft" color={j.status === "finished" ? "success" : j.status === "failed" ? "danger" : "default"}>
+                {t.outcomes[j.status] ?? j.status}
+              </Chip>
+            </span>
+            <span className="text-xs text-muted">
+              {[
+                withPrinter ? j.printer : null,
+                j.finished_at ? formatDateTime(j.finished_at, { locale, timeZone }) : null,
+                j.reported_seconds != null ? duration(j.reported_seconds) : null,
+                j.requested_by ? t.by.replace("{who}", j.requested_by) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {j.error && <span className="block text-xs text-danger">{j.error}</span>}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

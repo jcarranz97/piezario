@@ -895,6 +895,7 @@ export type PrintFinding = { level: "refused" | "warning"; code: string; facts: 
 export type PrintJob = {
   id: string;
   printer_id: string;
+  printer: string;
   project_id: string | null;
   slice_id: string | null;
   /** What was sliced, to open it in the Lab; null once it is gone. */

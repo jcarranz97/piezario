@@ -14,7 +14,7 @@ from sqlalchemy import select
 from websockets.sync.server import serve
 
 from app import storage
-from app.audit_log.models import ActionChannel
+from app.audit_log.models import ActionChannel, AuditLog
 from app.catalogs.models import CatalogMember
 from app.config import settings
 from app.imports.kinds import FileKind
@@ -395,7 +395,7 @@ def _queue(client, headers, catalog) -> dict[str, Any]:
     return p
 
 
-def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0917
+def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0915, PLR0917
     client, db, gh_catalog, printer, workshop, sliced
 ):
     headers = auth(_owner(db, gh_catalog))
@@ -457,6 +457,13 @@ def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0917
     assert (done["status"], done["reported_seconds"]) == ("finished", 171)
     prints = db.scalars(select(SlicePrint).where(SlicePrint.job_id == job.id)).all()
     assert len(prints) == 1  # counted by itself
+    # Its start is in the audit log, once, for whoever sent it.
+    starts = select(AuditLog).where(AuditLog.action == "print.start")
+    (start,) = db.scalars(starts).all()
+    assert start.actor_user_id == _owner(db, gh_catalog).id
+    assert start.channel is ActionChannel.SYSTEM
+    assert start.details["process"] == "0.20mm"
+    assert start.details["toolheads"] == {"1": 1, "2": 2}
 
     client.post(f"{url}/bed-clear", headers=headers)
     _round(db)
@@ -686,7 +693,7 @@ def test_a_u1_is_asked_for_its_camera_as_its_app_does():
 
 
 def test_a_print_leads_back_to_what_was_sliced(  # noqa: PLR0913, PLR0917
-    client, db, gh_catalog, printer, workshop, sliced
+    client, db, make_user, gh_catalog, printer, workshop, sliced
 ):
     del printer
     headers = auth(_owner(db, gh_catalog))
@@ -713,15 +720,22 @@ def test_a_print_leads_back_to_what_was_sliced(  # noqa: PLR0913, PLR0917
     assert (sent["file_kind"], sent["file_id"]) == ("project", str(file.id))
     client.post(f"/api/v1/print-jobs/{sent['id']}/cancel", headers=headers)
 
+    prints = f"/api/v1/projects/{project.id}/prints"
+    (row,) = client.get(prints, headers=headers).json()
+    assert (row["id"], row["printer"]) == (sent["id"], "Workshop")
+    assert client.get(prints, headers=auth(make_user("eve"))).status_code == 404
+
     # Its slice deleted, there is still the project.
     client.delete(f"/api/v1/slices/{job.id}", headers=headers)
     (row,) = client.get(f"{url}/history", headers=headers).json()
     assert (row["slice_id"], row["file_id"]) == (None, None)
     assert row["project_path"] == "chains/link"
+    # And the printer removed, the project still tells of it.
+    client.delete(url, headers=headers)
+    assert len(client.get(prints, headers=headers).json()) == 1
     project.active = False
     db.commit()
-    (row,) = client.get(f"{url}/history", headers=headers).json()
-    assert row["project_path"] is None
+    assert client.get(prints, headers=headers).status_code == 404
 
 
 # --- pictures -------------------------------------------------------------------

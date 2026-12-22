@@ -112,6 +112,7 @@ class PrintJobOut(BaseModel):
 
     id: uuid.UUID
     printer_id: uuid.UUID
+    printer: str
     project_id: uuid.UUID | None
     slice_id: uuid.UUID | None
     # What was sliced, to open it in the Lab; null once it is gone.

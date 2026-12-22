@@ -104,6 +104,14 @@ def look(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
     )
 
 
+@router.get("/projects/{project_id}/prints", response_model=list[PrintJobOut])
+def project_prints(
+    db: DbSession, caller: Caller, project_id: uuid.UUID
+) -> list[PrintJobOut]:
+    """What was printed of a project, on any printer."""
+    return queue.of_project(db, caller, project_id)
+
+
 def _png(image: bytes) -> Response:
     # The print it is of never changes; who may see it can.
     return Response(

@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 
 from app import storage
 from app.audit_log import service as audit
+from app.catalogs.exceptions import CatalogNotFoundError
 from app.customizer.models import CustomizerRun, CustomizerRunFile
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
 from app.models import utcnow
+from app.permissions import require_member
 from app.printers import gcode
 from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
 from app.printers.schemas import (
@@ -270,6 +272,7 @@ def out(db: Session, job: PrintJob) -> PrintJobOut:
     return PrintJobOut(
         id=job.id,
         printer_id=job.printer_id,
+        printer=db.get_one(Printer, job.printer_id).name,
         project_id=job.project_id,
         slice_id=job.slice_job_id,
         file_kind=file[0] if file else None,
@@ -369,8 +372,10 @@ def picture(db: Session, caller: CallerInfo, job_id: uuid.UUID) -> bytes:
     if job is None:
         raise PrintJobNotFoundError
     try:
-        member_printer(db, caller, job.printer_id)
-    except PrinterNotFoundError as exc:
+        # A printer since removed keeps its prints in the projects' history.
+        printer = db.get_one(Printer, job.printer_id)
+        require_member(db, printer.catalog_id, caller.user)
+    except CatalogNotFoundError as exc:
         raise PrintJobNotFoundError from exc
     if job.picture is None:
         raise PrintJobNotFoundError
@@ -481,6 +486,29 @@ def history(
         select(PrintJob)
         .where(
             PrintJob.printer_id == printer.id,
+            PrintJob.status.not_in([*RUNNING, PrintStatus.QUEUED]),
+        )
+        .order_by(PrintJob.finished_at.desc())
+        .limit(HISTORY)
+    )
+    return [out(db, j) for j in rows]
+
+
+def of_project(
+    db: Session, caller: CallerInfo, project_id: uuid.UUID
+) -> list[PrintJobOut]:
+    """What was printed of a project, on any printer. Member (FR-316)."""
+    project = db.get(Project, project_id)
+    if project is None or not project.active:
+        raise PrintJobNotFoundError
+    try:
+        require_member(db, project.catalog_id, caller.user)
+    except CatalogNotFoundError as exc:
+        raise PrintJobNotFoundError from exc
+    rows = db.scalars(
+        select(PrintJob)
+        .where(
+            PrintJob.project_id == project.id,
             PrintJob.status.not_in([*RUNNING, PrintStatus.QUEUED]),
         )
         .order_by(PrintJob.finished_at.desc())

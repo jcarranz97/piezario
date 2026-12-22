@@ -17,10 +17,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import storage
+from app.audit_log import service as audit
+from app.audit_log.models import ActionChannel
 from app.models import utcnow
 from app.printers import moonraker
 from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
-from app.slicing.models import SlicePrint
+from app.slicing.models import SliceJob, SlicePrint
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +82,8 @@ def _follow(
         return  # what came of it shows at the next look
     if mine and status["state"] in BUSY:
         job.status = PrintStatus(status["state"])
-        job.started_at = job.started_at or utcnow()
+        if job.started_at is None:
+            _started(db, job)
         return
     ended = moonraker.ending(client, job.filename)
     if ended is not None:
@@ -98,6 +101,30 @@ def _follow(
             None,
             status.get("error") or "The printer is no longer printing it.",
         )
+
+
+def _started(db: Session, job: PrintJob) -> None:
+    """Note that a print began, once, in the audit log too (FR-315)."""
+    job.started_at = utcnow()
+    printer = db.get_one(Printer, job.printer_id)
+    sliced = db.get(SliceJob, job.slice_job_id) if job.slice_job_id else None
+    audit.record(
+        db,
+        # For whom; what started it is this bridge.
+        actor_user_id=job.requested_by_user_id,
+        channel=ActionChannel.SYSTEM,
+        catalog_id=printer.catalog_id,
+        action="print.start",
+        target_type="printer",
+        target_id=printer.id,
+        details={
+            "printer": printer.name,
+            "job": str(job.id),
+            "file": job.name,
+            "process": sliced.presets["process"]["name"] if sliced else None,
+            "toolheads": {str(s["slot"]): s["tool"] for s in job.slots},
+        },
+    )
 
 
 def _end(
@@ -187,7 +214,7 @@ def _start_next(
             db.commit()
             return
     job.status = PrintStatus.PRINTING
-    job.started_at = utcnow()
+    _started(db, job)
     db.commit()
 
 
