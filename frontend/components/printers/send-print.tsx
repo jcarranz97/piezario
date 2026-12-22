@@ -273,7 +273,7 @@ function Form({
                       />
                       {h.tool}
                     </span>
-                    <span className={`flex items-center gap-1 ${h.filament && !fits ? "text-warning" : ""}`}>
+                    <span className={`flex items-center gap-1 text-center ${h.filament && !fits ? "text-warning" : ""}`}>
                       {h.filament && !fits && <LuTriangleAlert className="size-3" aria-hidden />}
                       {h.filament?.type ?? dict.printers.unloaded}
                     </span>
