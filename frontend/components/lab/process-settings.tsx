@@ -8,10 +8,26 @@ import { useI18n } from "@/i18n/provider";
 import type { ProcessSetting, ProcessSettings } from "@/lib/types";
 
 /** Where a setting's value comes from, when it is not the preset's. */
-type Origin = "here" | "file" | "project" | "slice";
+type Origin = "here" | "file" | "project" | "slice" | "part";
 type Values = Record<string, string>;
 
 export type Modified = { setting: ProcessSetting; value: string; origin: Origin };
+
+/** The settings that send the supports to a filament by its number. */
+const SUPPORT_SLOTS = ["support_filament", "support_interface_filament"];
+
+/**
+ * Where the supports go when the preset's filament is one of the part's.
+ *
+ * A preset that prints the interface in another material says "filament 2",
+ * thinking of a part in one colour. In a part with two, that is its second
+ * colour, and the other material comes after: the first number left free.
+ */
+function freeSlot(wanted: number, taken: number[]): number {
+  let slot = wanted;
+  while (taken.includes(slot)) slot += 1;
+  return slot;
+}
 
 /** Whether two values are one, however they are written. */
 function same(a: string, b: string): boolean {
@@ -19,6 +35,8 @@ function same(a: string, b: string): boolean {
   const number = /^-?\d+(\.\d+)?%?$/;
   return number.test(a) && number.test(b) && a.endsWith("%") === b.endsWith("%") && parseFloat(a) === parseFloat(b);
 }
+
+const ON = (v: string | undefined) => v !== undefined && parseFloat(v) > 0;
 
 /** A value as it is read. The names are the slicers' own, in English. */
 function shown(s: ProcessSetting, value: string): string {
@@ -45,13 +63,15 @@ function typed(s: ProcessSetting, text: string): string | null {
  * A process's settings and what is changed in them.
  *
  * A setting is what was changed here; else what the file says, else what
- * the project keeps, else the preset's. A slice opened from its link is
+ * the project keeps, else the preset's, with the supports' filament moved
+ * off the part's own colours (``taken``). A slice opened from its link is
  * taken as it was made, whatever the file and the project say now.
  */
 export function useProcessSettings(
   preset: { catalogId: string; family: string | null; machine: string | null; process: string | null },
   file: { kind: string; id: string },
   reopened: { family: string; changes: Values } | null,
+  taken: number[],
 ) {
   const { catalogId, family, machine, process } = preset;
   const path =
@@ -82,6 +102,7 @@ export function useProcessSettings(
   const { values, modified } = useMemo(() => {
     const values: Values = {};
     const modified: Modified[] = [];
+    const untouched: ProcessSetting[] = [];
     for (const s of data?.settings ?? []) {
       const layers: [Origin, string | null | undefined][] = [
         ["here", edits[s.key]],
@@ -96,11 +117,22 @@ export function useProcessSettings(
         // Another slicer may not have the choice.
         ([, v]) => v !== undefined && (v === null || s.kind !== "choice" || s.choices.some(([c]) => c === v)),
       ) ?? ["here", null];
+      if (SUPPORT_SLOTS.includes(s.key) && layers.every(([, v]) => v === undefined)) untouched.push(s);
       values[s.key] = value ?? s.value;
       if (value != null && !same(value, s.value)) modified.push({ setting: s, value, origin });
     }
+    if (values.enable_support === "1" || ON(values.raft_layers)) {
+      for (const s of untouched) {
+        const wanted = parseInt(s.value, 10);
+        // 0 is whatever the part prints with, and 1 its main filament.
+        const slot = wanted > 1 ? freeSlot(wanted, taken) : wanted;
+        if (slot === wanted) continue;
+        values[s.key] = String(slot);
+        modified.push({ setting: s, value: String(slot), origin: "part" });
+      }
+    }
     return { values, modified };
-  }, [data, edits, past]);
+  }, [data, edits, past, taken]);
 
   const set = useCallback((key: string, value: string | null) => setEdits((all) => ({ ...all, [key]: value })), []);
   const revertAll = useCallback(
@@ -127,8 +159,6 @@ export function useProcessSettings(
 }
 
 export type ProcessState = ReturnType<typeof useProcessSettings>;
-
-const ON = (v: string | undefined) => v !== undefined && parseFloat(v) > 0;
 
 /** What a process prints with a filament of its own choosing, by slot. */
 export function filamentUses(values: Values, preset: Record<string, string[]>): Record<string, string[]> {

@@ -995,7 +995,9 @@ def lab_source(
         file=src.out(),
         plates=seen.plates,
         slots=[
-            SlotOut(slot=s.slot, color=s.color, type=s.type, preset=s.preset)
+            SlotOut(
+                slot=s.slot, color=s.color, type=s.type, preset=s.preset, used=s.used
+            )
             for s in seen.slots
         ],
         saved_machine=seen.machine,

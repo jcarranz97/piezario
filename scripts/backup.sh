@@ -16,7 +16,8 @@ env="${1:-}"
 cmd="${2:-}"
 case "$env" in
   dev) namespace=piezario-dev ;;
-  *) echo "usage: $0 dev now|status|list|restore [DUMP]" >&2; exit 2 ;;
+  prod) namespace=piezario ;;
+  *) echo "usage: $0 dev|prod now|status|list|restore [DUMP]" >&2; exit 2 ;;
 esac
 release=piezario
 name="$release"

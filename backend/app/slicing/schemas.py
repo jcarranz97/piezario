@@ -187,6 +187,8 @@ class SlotOut(BaseModel):
     color: str | None
     type: str | None
     preset: str | None
+    # The part prints with it; else it is only listed in the file.
+    used: bool = True
 
 
 class SourceFileOut(BaseModel):

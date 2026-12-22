@@ -366,17 +366,18 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] Deduct a finished print's grams from the spools it used
 - [ ] Editing slicer presets in the browser, written back as uploads
 
-## Phase 8: Production 📅
+## Phase 8: Production 🚧
 
 Goal: the real catalog moves off the desktop app onto
-`piezario.dev.lan`. Until then everything runs in `piezario-dev`,
-whose data is disposable.
+`piezario.dev.lan`. It has been
+running, empty, since December 2026; `piezario-dev` is for trying things
+and its data is disposable.
 
-- [ ] `values-prod.yaml`: namespace `piezario`, release `piezario`,
+- [x] `values-prod.yaml`: namespace `piezario`, release `piezario`,
       hosts `piezario.dev.lan`, `api.…` and `mcp.…`
 - [ ] The production Secret, created out of band, and DNS records for
       the three hosts
-- [ ] Deployed only from `main` (`scripts/deploy.sh prod`)
+- [x] Deployed only from `main` (`scripts/deploy.sh prod`)
 - [ ] Backups running and one restore rehearsed before real data goes
       in (NFR-024)
 - [ ] The catalog imported, every project's files uploaded, and the

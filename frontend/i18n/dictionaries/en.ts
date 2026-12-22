@@ -1009,6 +1009,7 @@ const en = {
         file: "from the file",
         project: "from the project",
         slice: "from this slice",
+        part: "because the part already uses that filament",
       } as Record<string, string>,
     },
     slicer: "Slicer",

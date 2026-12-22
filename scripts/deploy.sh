@@ -3,15 +3,15 @@
 # release out. Run from a clean checkout of the hosted folders so the
 # image tag (the commit sha) describes exactly what is deployed.
 #
-#   scripts/deploy.sh dev
-#
-# Only `dev` exists so far; production gets values-prod.yaml later.
+#   scripts/deploy.sh dev     any commit
+#   scripts/deploy.sh prod    only what origin/main has
 set -euo pipefail
 
 env="${1:-}"
 case "$env" in
   dev) namespace=piezario-dev ;;
-  *) echo "usage: $0 dev" >&2; exit 2 ;;
+  prod) namespace=piezario ;;
+  *) echo "usage: $0 dev|prod" >&2; exit 2 ;;
 esac
 
 root="$(git rev-parse --show-toplevel)"
@@ -21,6 +21,14 @@ if [[ -n "$(git status --porcelain -- backend frontend mcp-server helm runtimes)
   echo "Uncommitted changes under backend/, frontend/, mcp-server/, helm/ or runtimes/." >&2
   echo "Commit them first; the image tag is the commit sha." >&2
   exit 1
+fi
+
+if [[ "$env" == prod ]]; then
+  git fetch --quiet origin main
+  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
+    echo "Production is deployed only from an up-to-date main." >&2
+    exit 1
+  fi
 fi
 
 registry="${PIEZARIO_REGISTRY:-192.168.1.206:30002}/piezario"
