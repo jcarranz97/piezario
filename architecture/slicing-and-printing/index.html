@@ -1262,10 +1262,10 @@ number that comes from the file, the project or a member is kept.</p>
 <p>The Lab opens a file on the part itself, read in the browser from the
 3MF or STL (plates, a filament per part, painted colours), and turns to
 the G-code once it is sliced. Earlier slices are listed, not opened: the
-most printed first, and one that was printed is recommended. Members
-count each print of a slice (<code>slice_prints</code>) and comment on it
-(<code>slice_comments</code>); a slice with either never expires, nor does the
-generated file it was made from.</p>
+most printed first, and one that was printed is recommended. A print
+sent from here that finishes is counted (<code>slice_prints</code>), and members
+comment on a slice (<code>slice_comments</code>); one with either never expires, nor
+does the generated file it was made from.</p>
 <p>A project can have its own, in <code>project_preset_defaults</code>: a process, and
 a filament for each slot. The Lab starts with the project's defaults,
 then what the file names, then the README's <code>profiles:</code>, then the
@@ -1489,8 +1489,14 @@ permissively licensed (NFR-029).</p>
 <hr />
 <h2 id="printers">Printers</h2>
 <blockquote>
-<p><strong>As built.</strong> Only the Snapmaker U1 is supported so far; what is said
-below of Bambu Lab printers is still a design. The bridge runs on the
+<p><strong>As built.</strong> The Snapmaker U1 and Bambu Lab's P1 and A1 are
+supported; of the second, a P1S with an AMS 2 Pro is what it was tried
+on. A Bambu Lab is found by probing port 8883 rather than by
+SSDP: its certificate names its serial, and the serial its model, so
+only the access code has to be typed. Status needs neither LAN mode nor
+Developer mode; being told what to do needs both. Its filaments come
+from the AMS only, not from the spool holder. The camera of an X1 or an
+H2 is another protocol, and is not read. The bridge runs on the
 cluster's own network, without <code>hostNetwork</code>: it finds printers by
 probing the configured subnets, not by mDNS, and asks each for its
 status every two seconds instead of holding a WebSocket. A print is
@@ -1515,8 +1521,8 @@ them.</p>
 <tbody>
 <tr>
 <td>Bambu Lab</td>
-<td>SSDP announcements on UDP 2021 (<code>urn:bambulab-com:device:3dprinter:1</code>)</td>
-<td>serial (USN), model, name, IP</td>
+<td>a probe of port 8883 across the subnet, and the certificate it shows</td>
+<td>serial, and the model from it</td>
 </tr>
 <tr>
 <td>Klipper / Moonraker (Snapmaker U1)</td>
@@ -1589,7 +1595,10 @@ cancel (FR-315).</p>
 <ul>
 <li><strong>Bambu Lab</strong> — upload the <code>.gcode.3mf</code> by implicit FTPS on port 990,
   then publish a <code>project_file</code> command naming it, the plate, and the
-  AMS mapping.</li>
+  AMS mapping: one entry for each filament of the file, holding its slot
+  counted from 0, or -1 when the plate does not use it. Its answer
+  repeats the command, so it is kept apart from its state, and until it
+  is seen printing, "finished" is taken as the word on the print before.</li>
 <li><strong>Moonraker</strong> — <code>POST /server/files/upload</code> into <code>gcodes</code>, then
   <code>POST /printer/print/start</code>.</li>
 </ul>
