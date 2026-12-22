@@ -468,7 +468,7 @@ def _system_suiting(
         if not visible:
             continue
         e = presets._pick(visible, name, vendor)  # noqa: SLF001
-        if kind == "filament" and e["vendor"] not in {vendor, presets.SHARED_VENDOR}:
+        if e["vendor"] not in {vendor, presets.SHARED_VENDOR}:  # as the desktop app
             continue
         if _suits(m, e["compatible_printers"], e["condition"]):
             out.append((name, e))
