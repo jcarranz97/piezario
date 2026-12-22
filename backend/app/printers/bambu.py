@@ -1,30 +1,40 @@
-"""Reading a Bambu Lab printer over the local network (IR-007).
+"""Speaking to a Bambu Lab printer over the local network (IR-007).
 
 It talks over MQTT, on a connection that stays open: a P1 or an A1 tells
-everything once when asked, then only what changes. Two questions are all
-that is ever sent from here, so this half cannot make a printer do
-anything. Bambu's cloud is never used.
+everything once when asked, then only what changes. Files go over FTPS and
+its camera has a port of its own. Bambu's cloud is never used.
+
+Watching takes two questions and changes nothing. All it can be told is
+at the end: print a file, pause, resume and cancel. There is no way here to
+send it G-code, a temperature or a move (FR-314). It only obeys in LAN
+mode with Developer mode on.
 
 Its certificate is its own maker's, not one a system trusts, but it names
 the printer's serial. The first one seen is kept, and the access code is
 sent to nobody who cannot show that same one.
 """
 
+import contextlib
+import ftplib
+import itertools
 import json
 import logging
 import re
+import socket
 import ssl
+import struct
 import threading
 import time
 import uuid
-from typing import Any
+import zipfile
+from typing import Any, BinaryIO
 
 import paho.mqtt.client as mqtt
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 from paho.mqtt.enums import CallbackAPIVersion
 
-from app.printers.errors import Identity, PrinterError
+from app.printers.common import Identity, PrinterError
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +70,14 @@ MODELS = {
     "030": "Bambu Lab A1 mini",
     "039": "Bambu Lab A1",
 }
+FILES_PORT = 990
+FILES_TIMEOUT = 30.0
+CAMERA_PORT = 6000
+LARGEST = 4 * 1024 * 1024  # of a picture
+ANSWER = 10.0  # seconds for it to say what it makes of a command
+REST = 3.0  # seconds; told to print a file just written, a P1 may not
+COMMANDS = {"pause": "pause", "resume": "resume", "cancel": "stop"}
+_SAFE_NAME = re.compile(r"[A-Za-z0-9._-]{1,120}\.gcode\.3mf")
 _SERIAL = re.compile(r"[A-Z0-9]{8,40}")
 
 
@@ -260,6 +278,9 @@ class Link:
         self._told = threading.Event()  # everything, on this connection
         self._error: str | None = None
         self._asked = 0.0
+        self._numbers = itertools.count(1000)
+        self._answers: dict[str, dict[str, Any]] = {}
+        self._answered = threading.Condition(self._lock)
         self._patience = time.monotonic() + TIMEOUT
         self._client = mqtt.Client(
             CallbackAPIVersion.VERSION2,
@@ -294,6 +315,33 @@ class Link:
                 status_of(self._report),
                 identity_of(self.serial, self._report, self._info),
             )
+
+    def raw(self) -> dict[str, Any]:
+        """Its own words for how it is, few of them looked at."""
+        with self._lock:
+            keys = ("subtask_name", "gcode_state", "print_error")
+            return {k: self._report.get(k) for k in keys}
+
+    def tell(self, command: str, **said: object) -> None:
+        """Have it do something. Raises if it says no; silence is not a no."""
+        if not self._told.is_set():
+            msg = "The printer does not answer."
+            raise PrinterError(msg)
+        number = str(next(self._numbers))
+        order = {"print": {"sequence_id": number, "command": command, **said}}
+        self._client.publish(f"device/{self.serial}/request", json.dumps(order))
+        with self._answered:
+            self._answered.wait_for(lambda: number in self._answers, ANSWER)
+            answer = self._answers.pop(number, None)
+        if answer is None:
+            logger.warning("%s: nothing said of %s", self.serial[-4:], command)
+            return
+        if str(answer.get("result", "success")).lower() != "success":
+            why = str(answer.get("reason") or "it did not say why")[:300]
+            if "verify" in why.lower():
+                why = "turn on Developer mode, in its network settings"
+            msg = f"The printer refused: {why}."
+            raise PrinterError(msg)
 
     # What follows runs in the connection's own thread.
 
@@ -349,8 +397,15 @@ class Link:
         with self._lock:
             for known, key in ((self._report, "print"), (self._info, "info")):
                 news = said.get(key)
-                if isinstance(news, dict):
-                    merge(known, news)
+                if not isinstance(news, dict):
+                    continue
+                if key == "print" and news.get("command") != "push_status":
+                    # An answer repeats what was asked, which is not how it is.
+                    if "result" in news:
+                        self._answers[str(news.get("sequence_id"))] = news
+                        self._answered.notify_all()
+                    continue
+                merge(known, news)
             if "gcode_state" in self._report:
                 self._told.set()
 
@@ -370,7 +425,175 @@ class Links:
             link = self._open[key] = Link(address, port, code, pem)
         return link
 
+    def of(self, key: uuid.UUID) -> Link | None:
+        """The printer's connection, if there is one."""
+        return self._open.get(key)
+
     def keep(self, keys: set[uuid.UUID]) -> None:
         """Hang up on every other printer."""
         for key in self._open.keys() - keys:
             self._open.pop(key).close()
+
+
+# --- its camera -----------------------------------------------------------------
+
+
+def _exactly(sock: ssl.SSLSocket, size: int) -> bytes:
+    out = bytearray()
+    while len(out) < size:
+        part = sock.recv(min(65536, size - len(out)))
+        if not part:
+            msg = "The printer's camera does not answer."
+            raise PrinterError(msg)
+        out += part
+    return bytes(out)
+
+
+def picture(address: str, code: str, pem: str) -> bytes | None:
+    """What a P1 or an A1 sees now; it sends pictures one after another."""
+    hello = struct.pack("<IIII", 0x40, 0x3000, 0, 0)
+    hello += USER.encode().ljust(32, b"\0") + code.encode()[:32].ljust(32, b"\0")
+    try:
+        with (
+            socket.create_connection((address, CAMERA_PORT), TIMEOUT) as plain,
+            only(pem).wrap_socket(plain) as sock,
+        ):
+            sock.sendall(hello)
+            size = int.from_bytes(_exactly(sock, 16)[:4], "little")
+            if not 0 < size <= LARGEST:
+                return None
+            image = _exactly(sock, size)
+    except OSError as exc:
+        msg = "The printer's camera does not answer."
+        raise PrinterError(msg) from exc
+    whole = image.startswith(b"\xff\xd8") and image.rstrip(b"\0").endswith(b"\xff\xd9")
+    return image if whole else None
+
+
+# --- what it can be told to do --------------------------------------------------
+
+
+class _Files(ftplib.FTP_TLS):
+    """FTP under TLS from the first byte, which the library does not do."""
+
+    _plain_or_not: socket.socket | None = None
+
+    @property
+    def sock(self) -> socket.socket | None:
+        return self._plain_or_not
+
+    @sock.setter
+    def sock(self, value: socket.socket | None) -> None:  # pyright: ignore[reportIncompatibleVariableOverride]
+        if value is not None and not isinstance(value, ssl.SSLSocket):
+            value = self.context.wrap_socket(value)
+        self._plain_or_not = value
+
+
+def filaments_in(source: BinaryIO) -> int:
+    """How many filaments a sliced file declares, used by the plate or not."""
+    try:
+        with zipfile.ZipFile(source) as z:
+            made = json.loads(z.read("Metadata/project_settings.config"))
+            return len(made["filament_colour"])
+    except (KeyError, TypeError, ValueError, zipfile.BadZipFile):
+        return 0
+    finally:
+        source.seek(0)
+
+
+def put(address: str, code: str, pem: str, source: BinaryIO, filename: str) -> None:
+    """Write a file to its card, and check that all of it is there."""
+    size = source.seek(0, 2)
+    source.seek(0)
+    try:
+        with _Files(context=only(pem)) as ftp:
+            ftp.connect(address, FILES_PORT, FILES_TIMEOUT)
+            ftp.login(USER, code)
+            ftp.prot_p()
+            ftp.voidcmd("TYPE I")
+            data = ftp.transfercmd(f"STOR {filename}")
+            try:
+                while block := source.read(256 * 1024):
+                    data.sendall(block)
+                # It never answers a goodbye, so none is waited for.
+                with contextlib.suppress(OSError):
+                    data.shutdown(socket.SHUT_WR)
+            finally:
+                data.close()
+            ftp.voidresp()
+            there = ftp.size(filename)
+    except (*ftplib.all_errors, EOFError) as exc:
+        logger.warning("sending %s: %r", filename, exc)
+        msg = "The file could not be written to the printer. Has it a card in?"
+        raise PrinterError(msg) from exc
+    if there != size:
+        msg = "The file did not arrive whole."
+        raise PrinterError(msg)
+
+
+def mapping(tools: dict[int, int], filaments: int) -> list[int]:
+    """The slot for each filament of the file, both from 0; -1 for one unused."""
+    return [tools.get(n, 0) - 1 for n in range(1, max(filaments, *tools, 1) + 1)]
+
+
+class Voice:
+    """A Bambu Lab, as the bridge speaks to every printer."""
+
+    def __init__(self, link: Link) -> None:
+        self._link = link
+        self._filaments = 0
+
+    def status(self) -> dict[str, Any]:
+        """How it is now."""
+        return self._link.look()[0]
+
+    def upload(self, source: BinaryIO, filename: str, sha256: str) -> None:
+        """Put a file among its own."""
+        del sha256  # it has no way to check one
+        self._filaments = filaments_in(source)
+        address, _port, code, pem = self._link.made_with
+        put(address, code, pem, source, filename)
+        time.sleep(REST)
+
+    def start(
+        self, filename: str, plate: int, tools: dict[int, int], options: dict[str, Any]
+    ) -> None:
+        """Print a plate of an uploaded file, each filament from its slot."""
+        if not _SAFE_NAME.fullmatch(filename):
+            msg = "That file name cannot be printed."
+            raise PrinterError(msg)
+        self._link.tell(
+            "project_file",
+            param=f"Metadata/plate_{int(plate)}.gcode",
+            url=f"ftp:///{filename}",
+            file="",
+            md5="",
+            # By which it is told apart from everybody else's.
+            subtask_name=filename,
+            project_id="0",
+            profile_id="0",
+            task_id="0",
+            subtask_id="0",
+            bed_type="auto",
+            bed_levelling=bool(options.get("bed_level", False)),
+            flow_cali=bool(options.get("flow_calibrate", False)),
+            timelapse=bool(options.get("timelapse", False)),
+            vibration_cali=False,
+            layer_inspect=False,
+            use_ams=True,
+            ams_mapping=mapping(tools, self._filaments),
+        )
+
+    def command(self, what: str) -> None:
+        """Pause, resume or cancel."""
+        self._link.tell(COMMANDS[what], param="")
+
+    def ending(self, filename: str, *, seen: bool) -> tuple[str, int | None] | None:
+        """How it ended, while it still says so; it keeps no history."""
+        raw = self._link.raw()
+        if not seen or raw["subtask_name"] != filename:
+            return None  # what it says may be of the print before
+        if raw["gcode_state"] != "FAILED":
+            return None
+        fault = _whole(raw["print_error"])
+        return ("error" if fault not in {0, CANCELLED} else "cancelled"), None

@@ -153,7 +153,7 @@ function PrinterCard({
             </Alert.Content>
           </Alert>
         )}
-        {here && p.kind === "moonraker" && <PrinterCamera printerId={p.id} name={p.name} />}
+        {here && <PrinterCamera printerId={p.id} name={p.name} />}
         {here && busy && s && (
           <NowPrinting printer={p} slug={slug}>
             <ProgressBar aria-label={t.progress} value={percent}>

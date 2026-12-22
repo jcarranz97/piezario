@@ -15,7 +15,7 @@ import socket
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from types import FrameType
 from typing import Any
@@ -30,7 +30,7 @@ from app.jobs.models import JobStatus
 from app.jobs.worker import wait_for_schema
 from app.models import utcnow
 from app.printers import bambu, camera, moonraker, printing
-from app.printers.errors import Identity, PrinterError
+from app.printers.common import Identity, PrinterError
 from app.printers.models import Printer, PrinterKind, PrinterScan, PrintJob
 from app.printers.schemas import PICTURE_BYTES
 from app.sources import crypto
@@ -175,21 +175,54 @@ def look_at_file(
     db.commit()
 
 
-def tend(db: Session, answer: Answer) -> None:
+def tend(db: Session, answer: Answer, links: bambu.Links) -> None:
     """Follow or start the printer's prints, after a look at it."""
     p = db.get(Printer, answer.target.id)
     if p is None or not p.active or answer.status is None:
         return
     t = answer.target
-    if t.kind is not PrinterKind.MOONRAKER:
-        return  # only looked at, so far
     try:
+        if t.kind is PrinterKind.BAMBU:
+            link = links.of(t.id)
+            if link is not None:
+                printing.attend(db, bambu.Voice(link), p, answer.status)
+            return
         with moonraker.connect(t.address, t.port, t.api_key) as client:
-            printing.attend(db, client, p, answer.status)
+            printing.attend(db, moonraker.Voice(client), p, answer.status)
             look_at_file(db, client, p, answer.status["job"])
     except PrinterError as exc:
         db.rollback()
         logger.warning("printer %s: %s", t.id, exc)
+
+
+class Tending:
+    """Tends printers side by side, never one of them twice at once.
+
+    Sending a file to one can take minutes; the others go on meanwhile.
+    """
+
+    def __init__(self, links: bambu.Links) -> None:
+        self._links = links
+        self._pool = ThreadPoolExecutor(8)
+        self._going: dict[uuid.UUID, Future[None]] = {}
+
+    def see_to(self, answer: Answer) -> None:
+        """Tend a printer, unless it still is being tended."""
+        key = answer.target.id
+        going = self._going.get(key)
+        if going is None or going.done():
+            self._going[key] = self._pool.submit(self._tend, answer)
+
+    def _tend(self, answer: Answer) -> None:
+        try:
+            with SessionLocal() as db:
+                tend(db, answer, self._links)
+        except Exception:
+            logger.exception("tending printer %s", answer.target.id)
+
+    def close(self) -> None:
+        """Wait for what is going on."""
+        self._pool.shutdown()
 
 
 def _open(address: str, port: int) -> bool:
@@ -281,6 +314,7 @@ def main() -> None:
     watching.start()
     estimates = Estimates()
     links = bambu.Links()
+    tending = Tending(links)
     identified: dict[uuid.UUID, dt.datetime] = {}
     # Apart, so a scan of silent addresses does not hold up the status.
     with ThreadPoolExecutor(8) as askers, ThreadPoolExecutor(64) as knockers:
@@ -296,13 +330,14 @@ def main() -> None:
                     with SessionLocal() as db:
                         record(db, answer)
                         db.commit()
-                        tend(db, answer)
+                    tending.see_to(answer)
                 with SessionLocal() as db:
                     run_scan(db, knockers)
             except Exception:
                 logger.exception("bridge round failed")
             time.sleep(max(0.0, EVERY - (time.monotonic() - began)))
     unwatch.set()
+    tending.close()
     links.keep(set())
     watching.join(5)
     logger.info("printer bridge stopped")

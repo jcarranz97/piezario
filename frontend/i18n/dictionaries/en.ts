@@ -945,6 +945,7 @@ const en = {
     flow: "Calibrate the extrusion flow",
     before: "Before printing",
     tools: "Choose the toolhead each filament comes from",
+    slots: "Choose the slot each filament comes from",
     beforeHelp: "These delay the start. Without levelling, it uses the last measurement of the bed.",
     timelapse: "Record a timelapse",
     anyway: "I have read the warnings: send it anyway",
@@ -954,7 +955,6 @@ const en = {
     goPrinters: "Go to Printers",
     findings: {
       model: "It was sliced for {sliced} and this is a {printer}.",
-      only_watched: "Nothing can be sent to a Bambu Lab printer from here yet, only watched.",
       unknown_toolheads: "The printer has not said what toolheads it has yet.",
       no_toolhead: "Choose a toolhead for filament {slot}.",
       nozzle: "Toolhead {tool} has a {printer} mm nozzle and it was sliced for {sliced} mm.",
@@ -962,6 +962,15 @@ const en = {
       material: "Toolhead {tool} holds {printer} and it was sliced for {sliced}.",
       shared: "Several filaments come from one toolhead: they will print in the same colour.",
       cool_bed: "It was sliced with the bed at {bed} °C, too cool for it to stick. Slice it again before printing.",
+    } as Record<string, string>,
+    /** For a printer whose filaments sit in slots. */
+    slotFindings: {
+      unknown_toolheads: "The printer has not said what slots it has yet. Filaments come from the AMS.",
+      no_toolhead: "Choose a slot for filament {slot}.",
+      nozzle: "The nozzle is {printer} mm and it was sliced for {sliced} mm.",
+      empty: "Slot {tool} has no filament.",
+      material: "Slot {tool} holds {printer} and it was sliced for {sliced}.",
+      shared: "Several filaments come from one slot: they will print in the same colour.",
     } as Record<string, string>,
     next: "Queue",
     nextUp: "Next",

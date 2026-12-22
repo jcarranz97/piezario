@@ -11,9 +11,18 @@ from typing import BinaryIO
 
 EDGE = 256 * 1024
 _SETTING = re.compile(
-    r"^; (printer_model|nozzle_diameter|first_layer_bed_temperature) = (.*)$",
+    r"^; (printer_model|nozzle_diameter|first_layer_bed_temperature|curr_bed_type"
+    r"|\w+_plate_temp_initial_layer) = (.*)$",
     re.MULTILINE,
 )
+# Bambu Studio gives a temperature for each plate, and the plate put in.
+PLATES = {
+    "Cool Plate": "cool_plate_temp_initial_layer",
+    "Engineering Plate": "eng_plate_temp_initial_layer",
+    "High Temp Plate": "hot_plate_temp_initial_layer",
+    "Textured PEI Plate": "textured_plate_temp_initial_layer",
+    "Supertack Plate": "supertack_plate_temp_initial_layer",
+}
 
 
 @dataclass(frozen=True)
@@ -39,7 +48,10 @@ def read(handle: BinaryIO, size: int) -> Made:
         except (KeyError, ValueError):
             return None
 
+    plate = PLATES.get(found.get("curr_bed_type", "").strip(), "")
     bed = number("first_layer_bed_temperature")
+    if bed is None:
+        bed = number(plate)
     return Made(
         found.get("printer_model", "").strip() or None,
         number("nozzle_diameter"),

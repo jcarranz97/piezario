@@ -949,6 +949,7 @@ const es: Dictionary = {
     flow: "Calibrar el flujo de extrusión",
     before: "Antes de imprimir",
     tools: "Elige de qué cabezal sale cada filamento",
+    slots: "Elige de qué ranura sale cada filamento",
     beforeHelp: "Todo esto retrasa el inicio. Sin nivelar, usa la última medición de la cama.",
     timelapse: "Grabar timelapse",
     anyway: "Revisé los avisos: enviarlo de todos modos",
@@ -958,7 +959,6 @@ const es: Dictionary = {
     goPrinters: "Ir a Impresoras",
     findings: {
       model: "Se laminó para {sliced} y esta es una {printer}.",
-      only_watched: "A las Bambu Lab todavía no se les puede enviar desde aquí, solo ver cómo están.",
       unknown_toolheads: "La impresora aún no ha dicho qué cabezales tiene.",
       no_toolhead: "Elige un cabezal para el filamento {slot}.",
       nozzle: "El cabezal {tool} tiene boquilla de {printer} mm y se laminó para {sliced} mm.",
@@ -966,6 +966,15 @@ const es: Dictionary = {
       material: "El cabezal {tool} tiene {printer} y se laminó para {sliced}.",
       shared: "Varios filamentos salen del mismo cabezal: se imprimirán del mismo color.",
       cool_bed: "Se laminó con la cama a {bed} °C, demasiado fría para que se pegue. Lamina otra vez antes de imprimir.",
+    } as Record<string, string>,
+    /** For a printer whose filaments sit in slots. */
+    slotFindings: {
+      unknown_toolheads: "La impresora aún no ha dicho qué ranuras tiene. Los filamentos salen del AMS.",
+      no_toolhead: "Elige una ranura para el filamento {slot}.",
+      nozzle: "La boquilla es de {printer} mm y se laminó para {sliced} mm.",
+      empty: "La ranura {tool} no tiene filamento.",
+      material: "La ranura {tool} tiene {printer} y se laminó para {sliced}.",
+      shared: "Varios filamentos salen de la misma ranura: se imprimirán del mismo color.",
     } as Record<string, string>,
     next: "En cola",
     nextUp: "Sigue",

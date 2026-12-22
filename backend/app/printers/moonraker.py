@@ -16,7 +16,7 @@ import httpx
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as websocket
 
-from app.printers.errors import Identity, PrinterError
+from app.printers.common import Identity, PrinterError
 
 PORT = 7125
 TIMEOUT = 4.0
@@ -396,3 +396,34 @@ def ending(client: httpx.Client, filename: str) -> tuple[str, int | None] | None
         seconds = _number(job.get("total_duration"))
         return status, int(seconds) if seconds else None
     return None
+
+
+class Voice:
+    """Moonraker, as the bridge speaks to every printer."""
+
+    def __init__(self, client: httpx.Client) -> None:
+        self._client = client
+
+    def status(self) -> dict[str, Any]:
+        """How it is now."""
+        return read_status(self._client)
+
+    def upload(self, source: BinaryIO, filename: str, sha256: str) -> None:
+        """Put a file among its own."""
+        upload(self._client, source, filename, sha256)
+
+    def start(
+        self, filename: str, plate: int, tools: dict[int, int], options: dict[str, Any]
+    ) -> None:
+        """Print an uploaded file, which is of one plate."""
+        del plate
+        start(self._client, filename, tools, options)
+
+    def command(self, what: str) -> None:
+        """Pause, resume or cancel."""
+        command(self._client, what)
+
+    def ending(self, filename: str, *, seen: bool) -> tuple[str, int | None] | None:
+        """How the print ended, by the printer's own history."""
+        del seen
+        return ending(self._client, filename)

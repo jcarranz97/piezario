@@ -21,7 +21,7 @@ from app.imports.kinds import FileKind
 from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.printers import bambu, bridge, camera, moonraker, printing
-from app.printers.errors import PrinterError
+from app.printers.common import PrinterError
 from app.printers.models import Printer, PrinterFrame, PrintJob, PrintStatus
 from app.projects.models import FileOrigin, Project, ProjectFile
 from app.slicing.models import (
@@ -170,7 +170,7 @@ def _round(db, identified=None) -> None:
         answer = bridge.ask(target, estimates, bambu.Links())
         bridge.record(db, answer)
         db.commit()
-        bridge.tend(db, answer)
+        bridge.tend(db, answer, bambu.Links())
     db.expire_all()
 
 

@@ -363,8 +363,9 @@ Goal: the bot can answer "what does the pencil with a name cost" and
       shown, not said (FR-312)
 - [x] Bambu Lab printers: found on the network, added with their access
       code, and watched over MQTT (FR-309 – FR-311)
-- [ ] Bambu Lab printers: sending over FTPS, with the AMS mapping, and
+- [x] Bambu Lab printers: sending over FTPS, with the AMS mapping, and
       their camera (FR-312 – FR-314, FR-320)
+- [ ] Bambu Lab printers: printing from the spool holder, without an AMS
 - [ ] Deduct a finished print's grams from the spools it used
 - [ ] Editing slicer presets in the browser, written back as uploads
 

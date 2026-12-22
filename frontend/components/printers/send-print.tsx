@@ -124,6 +124,8 @@ function Form({
   const refused = seen?.findings.some((f) => f.level === "refused") ?? true;
   const warned = seen?.findings.some((f) => f.level === "warning") ?? false;
 
+  // One nozzle fed from slots, instead of a toolhead for each filament.
+  const slots = !!printer?.status?.nozzle;
   const heads = printer?.status?.toolheads ?? [];
   const grams = seen?.slots.reduce((sum, s) => sum + (s.grams ?? 0), 0) ?? 0;
   // In the colours it will come out in, not those it was sliced with.
@@ -231,7 +233,7 @@ function Form({
           </label>
         )}
         {seen?.slots.map((s) => (
-          <fieldset key={s.slot} className="flex flex-col gap-1.5" aria-label={t.tools}>
+          <fieldset key={s.slot} className="flex flex-col gap-1.5" aria-label={slots ? t.slots : t.tools}>
             <legend className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted">
               <span
                 className="size-3 rounded-full border border-separator"
@@ -256,7 +258,7 @@ function Form({
                       type="radio"
                       className="sr-only"
                       name={`slot-${s.slot}`}
-                      aria-label={`${t.with.replace("{n}", String(h.tool))}: ${h.filament?.type ?? dict.printers.unloaded}`}
+                      aria-label={`${(slots ? dict.printers.slot : t.with).replace("{n}", String(h.tool))}: ${h.filament?.type ?? dict.printers.unloaded}`}
                       checked={s.tool === h.tool}
                       disabled={!h.filament}
                       onChange={() =>
@@ -290,7 +292,7 @@ function Form({
                 ) : (
                   <LuTriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                 )}
-                {findingText(t.findings, f)}
+                {findingText(slots ? { ...t.findings, ...t.slotFindings } : t.findings, f)}
               </li>
             ))}
           </ul>

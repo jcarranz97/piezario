@@ -422,13 +422,14 @@ permissively licensed (NFR-029).
 
 ## Printers
 
-> **As built.** The Snapmaker U1 is fully supported. A Bambu Lab printer
-> can be found, added and watched (tried on a P1S with an AMS 2 Pro);
-> sending it a print and its camera are still a design, and the Lab
-> refuses to send to it. It is found by probing port 8883 rather than by
+> **As built.** The Snapmaker U1 and Bambu Lab's P1 and A1 are
+> supported; of the second, a P1S with an AMS 2 Pro is what it was tried
+> on. A Bambu Lab is found by probing port 8883 rather than by
 > SSDP: its certificate names its serial, and the serial its model, so
 > only the access code has to be typed. Status needs neither LAN mode nor
-> Developer mode; being told what to do will need both. The bridge runs on the
+> Developer mode; being told what to do needs both. Its filaments come
+> from the AMS only, not from the spool holder. The camera of an X1 or an
+> H2 is another protocol, and is not read. The bridge runs on the
 > cluster's own network, without `hostNetwork`: it finds printers by
 > probing the configured subnets, not by mDNS, and asks each for its
 > status every two seconds instead of holding a WebSocket. A print is
@@ -524,7 +525,10 @@ Starting is two steps on the bridge:
 
 - **Bambu Lab** — upload the `.gcode.3mf` by implicit FTPS on port 990,
   then publish a `project_file` command naming it, the plate, and the
-  AMS mapping.
+  AMS mapping: one entry for each filament of the file, holding its slot
+  counted from 0, or -1 when the plate does not use it. Its answer
+  repeats the command, so it is kept apart from its state, and until it
+  is seen printing, "finished" is taken as the word on the print before.
 - **Moonraker** — `POST /server/files/upload` into `gcodes`, then
   `POST /printer/print/start`.
 
