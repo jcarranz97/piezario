@@ -326,15 +326,20 @@ function Workbench({
   // The family's machines.
   useEffect(() => {
     if (!family) return;
+    let live = true;
     getJson<SlicerPresets>(`catalogs/${catalogId}/slicing/presets?family=${family}`)
       .then((p) => {
+        if (!live) return;
         setMachines(p.machines);
         // A file may ask for a printer the catalog does not offer; and the
         // only printer there is needs no choosing.
         const only = p.machines.length === 1 ? p.machines[0].ref : null;
         setMachine((cur) => (cur && p.machines.some((m) => m.ref === cur) ? cur : only));
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
   }, [catalogId, family]);
 
   // What suits the chosen machine.
@@ -343,10 +348,13 @@ function Workbench({
       setPresets(null);
       return;
     }
+    // A reply for a printer since changed must not land on the new one.
+    let live = true;
     getJson<SlicerPresets>(
       `catalogs/${catalogId}/slicing/presets?family=${family}&machine=${encodeURIComponent(machine)}&project=${source.file.project_id}`,
     )
       .then((p) => {
+        if (!live) return;
         setPresets(p);
         // What was picked here, then the project's default, then what the
         // file names, then the catalog's default.
@@ -367,7 +375,10 @@ function Workbench({
           }),
         );
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
   }, [catalogId, family, machine, source]);
 
   // Poll a slice until it settles.
