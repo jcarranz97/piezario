@@ -622,7 +622,7 @@
   <a href="#phase-5-slicing-lab-printing" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 5: Slicing, Lab &amp; Printing 📅
+        Phase 5: Slicing, Lab &amp; Printing ✅
       
     </span>
   </a>
@@ -1333,7 +1333,7 @@ generated on the server. Design:
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Disable switch and run history (FR-280)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Saved form values per project, offered after a generation</li>
 </ul>
-<h2 id="phase-5-slicing-lab-printing">Phase 5: Slicing, Lab &amp; Printing 📅</h2>
+<h2 id="phase-5-slicing-lab-printing">Phase 5: Slicing, Lab &amp; Printing ✅</h2>
 <p>Goal: open any printable file — synced, uploaded or just generated — in
 the browser, slice it on the server with the catalog's own presets, see
 exactly how it will print, and send it to a printer in the house. No
@@ -1341,50 +1341,67 @@ slicer installed anywhere. Design:
 <a href="../architecture/slicing-and-printing/"><code>architecture/slicing-and-printing.md</code></a>.</p>
 <p>Slicing:</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Spike: OrcaSlicer, Snapmaker Orca and Bambu Studio slicing
-      headless in a container, resolving <code>inherits</code> against their
-      vendor profiles, exporting <code>.gcode.3mf</code></li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>slicer-base</code> image and the <code>piezario-slicers</code> volume; OrcaSlicer
-      2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio 2.9.2.65 as the
-      first versions (FR-301, FR-318)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <strong>Admin → Slicers</strong>: install from upstream releases, checksum,
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Spike: Snapmaker Orca slicing headless in a container, resolving
+      <code>inherits</code> against its vendor profiles, exporting <code>.gcode.3mf</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Multi-filament files: a filament per slot, the ones a process
+      prints with, and the prime tower</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The same spike for Bambu Studio; OrcaSlicer dropped, as nothing
+      in the house needs it</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>slicer-base</code> image; versions unpacked into the file store
+      (FR-301, FR-318)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <strong>Admin → Slicers</strong>: install from upstream releases, checksum,
       reference-slice test, activate, roll back, remove (FR-319)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>profiles_dir</code> import and preset resolution in the sandbox, with
-      errors for presets whose parent is missing (FR-299)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Slice jobs: queue, cache, result storage, expiry, "save to
-      project" (FR-302, FR-306, FR-307, FR-308)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Slice summary and cost card from the result, so a generated
-      variant gets its real price (FR-303)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Default presets from the file's own settings, saved slicing
-      defaults, then <code>profiles:</code> (FR-300)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Snapmaker Orca 2.4.3 (2.3.5 crashes on files with plates) and
+      Bambu Studio 2.9.2.65 as the first versions</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>profiles_dir</code> import and preset resolution, with errors for
+      presets whose parent is missing (FR-299)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Slice jobs: queue, cache, result storage, expiry (FR-302, FR-308)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> "Save to project" (FR-307), and a price guessed from the Lab's
+      slices until one is saved (FR-322)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Slice summary and filament + machine cost from the result
+      (FR-303)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Default presets from the file's own settings (FR-300)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Each catalog chooses the slicer presets it offers</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Saved slicing defaults, per project and per catalog (FR-300)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A project's <code>profiles:</code> (FR-300)</li>
 </ul>
 <p>Lab:</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Spike: <code>gcode-preview</code> against our own three.js renderer on the
-      largest <code>.gcode.3mf</code> in the catalog; permissive licences only
-      (NFR-027, NFR-029)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <strong>Lab</strong> tab, file picker, recent slices, and <strong>Open in the Lab</strong>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Our own three.js renderer (extrusions as instanced beads), no
+      viewer library; permissive licences only (NFR-029)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Measured on the largest G-code in the catalog and on 110 MB
+      (NFR-027)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <strong>Lab</strong> tab, file picker, recent slices, and <strong>Open in the Lab</strong>
       on project and generated files (FR-304)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Plate view, options panel with slot-to-filament and spool
-      mapping (FR-300, FR-306)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> G-code preview: layers, moves, playback, colour by feature,
-      filament or speed, per-filament totals (FR-305)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Plate switcher and options panel with slot-to-filament mapping
+      (FR-300)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A spool from the inventory for each slot (FR-300)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> G-code preview: layers, moves, colour by feature or filament,
+      per-filament totals (FR-305)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Playback, colour by speed, travel, retractions and filament
+      changes, time and grams by line type (FR-305)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Change process settings in the Lab, from the file, per project or
+      per slice (FR-321)</li>
 </ul>
 <p>Printers:</p>
+<p>Only the Snapmaker U1 for now. Bambu Lab printers are in Phase 7.</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Spike: the Snapmaker U1's Moonraker API on the LAN, and Bambu LAN
-      / Developer mode on the house's printers and firmware</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Printer bridge: <code>hostNetwork</code> Deployment, discovery by SSDP, mDNS
-      and subnet probe, network policy (FR-309, NFR-025)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Add, edit and remove printers with encrypted credentials (FR-310,
-      NFR-026)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Live status over MQTT and Moonraker; <strong>Printers</strong> tab (FR-311,
-      NFR-028)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Send to print from the Lab with model, nozzle and filament checks
-      (FR-312)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Per-printer queue with the bed-clear gate; pause, resume, cancel;
-      audit (FR-313 – FR-315)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Print history per printer and per project (FR-316)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> The U1's Moonraker API on the LAN: status, toolheads, sending,
+      starting with a toolhead for each filament</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Printer bridge: one Deployment, a probe of the local subnet, and a
+      network policy that keeps everything else off it (FR-309, NFR-025)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Add printers, found or by address, and remove them; credentials
+      encrypted (FR-310, NFR-026)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Live status; <strong>Printers</strong> tab (FR-311, NFR-028)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Send to print from the Lab with model, nozzle, material and bed
+      temperature checks (FR-312)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Per-printer queue with the bed-clear gate; pause, resume, cancel,
+      reorder (FR-313, FR-314)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> What members ask of a printer, and each start, audited (FR-315)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Print history per printer and per project, with the real time
+      (FR-316)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> A picture of each print, and the way back to its slice (FR-311)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Watch a Snapmaker U1 through its camera (FR-320)</li>
 </ul>
 <h2 id="phase-6-mcp-server">Phase 6: MCP Server 📅</h2>
 <p>Goal: the bot can answer "what does the pencil with a name cost" and
@@ -1410,8 +1427,12 @@ slicer installed anywhere. Design:
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> S3-compatible storage backend (MinIO) if the disk volume becomes
       limiting (§5)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Cross-catalog kits, if a second catalog ever appears</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Printer camera snapshots on the Printers tab, where the printer
-      exposes one</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Rename a printer and change its address or key from the page; the
+      API already takes it (FR-310)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Warn when a loaded filament's colour differs from its slot's; it is
+      shown, not said (FR-312)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Bambu Lab printers: discovery by SSDP, status over MQTT, sending
+      over FTPS (FR-309 – FR-314)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Deduct a finished print's grams from the spools it used</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Editing slicer presets in the browser, written back as uploads</li>
 </ul>
