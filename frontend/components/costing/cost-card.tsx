@@ -155,6 +155,18 @@ function grams(value: string | null): string {
   return value === null ? "—" : `${Number(Number(value).toFixed(1))} g`;
 }
 
+/**
+ * The per-kg rate a file was priced at; null when several filaments each
+ * have their own, listed below it. A file with no breakdown was priced at
+ * the chosen filament's rate, or else the catalog's default.
+ */
+function fileRate(card: Card_, f: CostGroup["files"][number]): string | null {
+  if (f.filament === null || f.materials.length > 1) return null;
+  if (f.materials.length === 1) return f.materials[0].rate;
+  const chosen = card.filament_options.find((o) => o.key === card.filament_key);
+  return chosen?.price_per_kg ?? card.rates.filament_per_kg;
+}
+
 function Lines({ lines, currency }: { lines: CostLine[]; currency: string }) {
   const { dict } = useI18n();
   return (
@@ -382,35 +394,38 @@ function GroupRows({
             ]}
             note={perUnit.trim() || undefined}
           />
-          {group.files.map((f) => (
-            <div key={f.file_id}>
-              <Detail
-                name={shortName(f.rel_path)}
-                title={f.rel_path}
-                meta={grams(f.grams)}
-                amount={money(c, f.filament)}
-              />
-              {f.materials.length > 1 &&
-                f.materials.map((m, i) => (
-                  <Detail
-                    key={i}
-                    indent
-                    name={
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className="inline-block size-3 shrink-0 rounded-full border border-separator"
-                          style={{ backgroundColor: m.color ?? "transparent" }}
-                          aria-hidden
-                        />
-                        {`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
-                      </span>
-                    }
-                    meta={grams(m.grams)}
-                    amount={money(c, m.cost)}
-                  />
-                ))}
-            </div>
-          ))}
+          {group.files.map((f) => {
+            const rate = fileRate(card, f);
+            return (
+              <div key={f.file_id}>
+                <Detail
+                  name={shortName(f.rel_path)}
+                  title={f.rel_path}
+                  meta={rate === null ? grams(f.grams) : `${grams(f.grams)} @ ${money(c, rate)}/kg`}
+                  amount={money(c, f.filament)}
+                />
+                {f.materials.length > 1 &&
+                  f.materials.map((m, i) => (
+                    <Detail
+                      key={i}
+                      indent
+                      name={
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className="inline-block size-3 shrink-0 rounded-full border border-separator"
+                            style={{ backgroundColor: m.color ?? "transparent" }}
+                            aria-hidden
+                          />
+                          {`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
+                        </span>
+                      }
+                      meta={grams(m.grams)}
+                      amount={money(c, m.cost)}
+                    />
+                  ))}
+              </div>
+            );
+          })}
         </Row>
       )}
       {r.machine !== null && (
