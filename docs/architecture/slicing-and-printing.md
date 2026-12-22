@@ -6,7 +6,7 @@ and a print running on a printer in the house, from the browser, without
 installing a slicer.
 
 Today that path leaves Piezario at the download button: the file is
-opened in OrcaSlicer or Snapmaker Orca on someone's desktop, sliced with
+opened in Bambu Studio or Snapmaker Orca on someone's desktop, sliced with
 the presets in the catalog's `profiles/` folder, and sent to the printer
 from there. This page is that path carried onto the server.
 
@@ -17,7 +17,7 @@ from there. This page is that path carried onto the server.
 | Piece | Where it runs | What it does |
 |---|---|---|
 | Profile import | Sync (backend) | Reads `profiles/` into slicer presets (FR-299) |
-| Slicers | Sandbox runner | The real OrcaSlicer, Snapmaker Orca and Bambu Studio, headless, at versions an admin installs and activates from the web (FR-301, FR-318, FR-319) |
+| Slicers | Sandbox runner | The real Snapmaker Orca and Bambu Studio, headless, at versions an admin installs and activates from the web (FR-301, FR-318, FR-319) |
 | Slice jobs | Worker + sandbox | Queue, cache, store the result and its slice summary (FR-302, FR-303) |
 | Lab | Browser | Plates, slicing options, G-code preview, send to print (FR-304 – FR-306) |
 | Printer bridge | Its own Deployment, on the host network | Discovery, live status, uploads, print commands (FR-309 – FR-314) |
@@ -68,7 +68,6 @@ because a preset only carries its overrides and names its parent in
 
 ```text
 profiles/
-├── orca-slicer/<scope>/{machine,process,filament}/*.json
 ├── snapmaker-orca/<scope>/{machine,process,filament}/*.json
 └── bambu-studio/<scope>/{machine,process,filament}/*.json
 ```
@@ -112,6 +111,19 @@ upstream documentation:
 - a process's `wipe_tower_filament` of `"0"` (the desktop's "default")
   crashes the CLI, so it is left out.
 
+A preset can also `include` pieces kept in files of their own, which go
+over what it inherits and under what it says itself. Bambu Studio 2.9
+keeps each printer's start, end and filament-change G-code that way, so
+missing them would start a P1S with a generic sequence. Resolved, a P1S
+machine, process and filament match a project saved by the desktop
+program but for the newer version's own changes.
+
+The **build plate** is always passed (`curr_bed_type`). Left unsaid, the
+command line takes a cool plate: PLA at 35 °C, PETG on a cold bed. It is
+the file's own plate when it was saved for the same printer, else the
+printer's usual one, else textured PEI. Each plate's result shows the
+bed's temperature.
+
 A 3MF is also completed before it is sliced. One that looks like a Bambu
 project (a `BambuStudio-…` application tag, or objects assigned to
 plates) is read by the CLI as one, and the CLI then reads the printer,
@@ -119,7 +131,12 @@ process, filaments and bed from the project's own settings without
 checking they exist. Generated files (the catalog's `bambu3mf.py` claims
 the Bambu dialect so Bambu Studio keeps its plates) have none, and the
 CLI crashes; such a file is given project settings built from the chosen
-presets first. Separately, Snapmaker Orca 2.3.5's CLI crashes on any
+presets first. A file that does have settings has them replaced the same
+way, keeping only its colours and where its prime tower stood: what the
+presets leave unsaid would otherwise come from the printer it was saved
+for. A project saved by a Bambu Studio newer than the command line reads
+is refused for its version number alone, so it is relabelled with one it
+accepts. Separately, Snapmaker Orca 2.3.5's CLI crashes on any
 file with plates (it asks the GUI, which does not exist, for a filament
 count); 2.4.3 fixed it. A `.gcode.3mf` is refused: it is already sliced.
 
@@ -143,7 +160,9 @@ the file's, the CLI prints everything with the first, so the Lab asks
 for the filaments the process names and the API refuses a slice without
 them. And slots that share a preset are taken for one filament, which
 turns the prime tower off; `--filament-colour`, one per slot, tells them
-apart.
+apart. Nor does it look for room for that tower as the desktop does: it
+fails when the tower leaves the bed or meets a part. The worker then
+tries again along the bed's edges.
 
 The Lab opens a file on the part itself, read in the browser from the
 3MF or STL (plates, a filament per part, painted colours), and turns to
@@ -155,7 +174,12 @@ generated file it was made from.
 
 A project can have its own, in `project_preset_defaults`: a process, and
 a filament for each slot. The Lab starts with the project's defaults,
-then what the file names, then the catalog's defaults.
+then what the file names, then the README's `profiles:`, then the
+catalog's defaults.
+
+A slot can be given a **spool** from the inventory, which sets its colour
+and prices its grams. The Lab proposes the one whose very colour the file
+asks for, as a generated part takes its colours from the inventory.
 
 With those, a slice on the server matched the desktop slicer's settings
 key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).
@@ -165,12 +189,12 @@ offers presets of one family together.
 
 | Family | Upstream | First version | Printers it is used for |
 |---|---|---|---|
-| `orca-slicer` | OrcaSlicer (`OrcaSlicer/OrcaSlicer` releases) | 2.5.4 | Bambu Lab, and anything else Orca ships |
-| `snapmaker-orca` | Snapmaker Orca (Snapmaker's OrcaSlicer fork, releases) | 2.3.5 | Snapmaker U1 |
+| `snapmaker-orca` | Snapmaker Orca (Snapmaker's OrcaSlicer fork, releases) | 2.4.3 | Snapmaker U1 |
 | `bambu-studio` | Bambu Studio (`bambulab/BambuStudio` releases) | 2.9.2.65 | Bambu Lab, with Bambu Studio's own presets |
 
-The first versions are the ones the catalog's presets were saved with,
-on the desktop, when this phase was planned (2026-12-21). The versions
+OrcaSlicer itself was planned as a third family and dropped: every
+printer in the house has a slicer of its own above. A catalog's
+`profiles/orca-slicer/` is left alone and not offered. The versions
 running at any moment are whatever an admin last activated, shown on
 the admin's **Slicers** page and on every slice (FR-318).
 
@@ -188,8 +212,7 @@ installed version, mounted read-only into each slice Job at `/slicer`:
 
 ```text
 <file store>/slicers/
-├── orca-slicer/2.5.4/          ← the unpacked AppImage
-├── snapmaker-orca/2.3.5/
+├── snapmaker-orca/2.4.3/       ← the unpacked AppImage
 └── bambu-studio/02.09.02.65/
 ```
 
@@ -346,13 +369,18 @@ After, it shows the G-code (FR-305):
 G-code is parsed in a Web Worker into typed arrays per layer, from the
 comments the slicers already write (`;LAYER_CHANGE`, `;TYPE:` in Orca,
 `; FEATURE:` in Bambu Studio, `Tn` for tool changes), and drawn with
-three.js, which the customizer preview already ships. A `.gcode.3mf` is
-unzipped in the browser with `fflate` as the preview does today. Files
-of 100 MB must stay interactive (NFR-027); the first spike decides
-between `gcode-preview` (MIT, three.js) as a base and a small renderer
-of our own. Either way it is drawn to look like the desktop slicers:
-their feature colours, the bed at the real size from the machine
-preset, and the layer and move sliders where they put them.
+three.js, which the customizer preview already ships. Each segment is one
+instance of a shared bead that the vertex shader stretches between its
+two ends, so the parsed arrays go to the graphics card as they are and
+scrubbing, playing and recolouring touch nothing. Above 400,000 segments
+the inside of the print is left out below the layers being looked at.
+
+Measured (NFR-027): 110 MB of G-code, 3.4 million segments, parse in 2 s
+off the main thread and draw in 9 ms a frame on integrated graphics with
+two compute units; the largest plate in the catalog, 79 MB, in less. The
+grams by line type add up to the slicer's own total; the time by line
+type is its total shared out by length over speed, and is marked as an
+estimate.
 
 Viewers under the GPL family — Mainsail's (Sindarius), PrusaSlicer's
 `libvgcode` — are not candidates, nor is code copied out of the slicers'
@@ -493,8 +521,7 @@ permissively licensed — MIT, BSD, Apache-2.0 (NFR-029). The G-code
 viewer, the 3MF preview and every library the frontend or backend
 imports fall under that rule.
 
-The slicers are a different case. OrcaSlicer, Snapmaker Orca and Bambu
-Studio are AGPL-3.0 programs, and Piezario runs them unmodified, as
+The slicers are a different case. Snapmaker Orca and Bambu Studio are AGPL-3.0 programs, and Piezario runs them unmodified, as
 separate processes, through their command line — it does not link,
 import or copy their code, so their licence does not extend to
 Piezario's. Piezario does not redistribute them either: an admin's
@@ -507,18 +534,9 @@ Slicers page links to that release and its source.
 
 Each is the first task of its part of the phase.
 
-- **Headless slicer CLIs.** Confirm OrcaSlicer 2.5.4, Snapmaker Orca
-  2.3.5 and Bambu Studio 2.9.2.65 slice headless from an extracted
-  AppImage in `slicer-base` (with `xvfb` if their CLI still needs a
-  display), resolve `inherits` against their bundled vendor profiles,
-  and export `.gcode.3mf`; and which of their releases publish
-  checksums.
 - **The Snapmaker U1's API.** Confirm it exposes Moonraker on the LAN as
   Snapmaker Orca's upload uses it, and what it reports about its
   toolheads' filaments.
 - **Bambu firmware.** Which models and firmware versions in the house
   need Developer mode for LAN control, and whether the A1's MQTT
   differs from the P1S's.
-- **G-code viewer.** `gcode-preview` against our own three.js renderer,
-  measured on the largest `.gcode.3mf` in the catalog. Permissive
-  licences only.

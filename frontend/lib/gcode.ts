@@ -54,6 +54,7 @@ const ALIASES: Record<string, string> = {
   "floating vertical shell": "internal solid infill",
 };
 const OTHER = FEATURES.length - 1;
+const CUSTOM = FEATURES.findIndex((f) => f.name === "Custom");
 
 function featureOf(name: string): number {
   const key = name.trim().toLowerCase();
@@ -288,6 +289,7 @@ export function parseGcode(text: string): Toolpath {
     fed[feature].set(tool, (fed[feature].get(tool) ?? 0) + extruded);
     featureSeen.add(feature);
     toolSeen.add(tool);
+    if (feature === CUSTOM) return; // the purge line is not what one looks at
     if (nx < min[0]) min[0] = nx;
     if (ny < min[1]) min[1] = ny;
     if (nz < min[2]) min[2] = nz;
@@ -416,7 +418,7 @@ export function parseGcode(text: string): Toolpath {
     layerZ: layerZs,
     features,
     tools: [...toolSeen].sort((a, b) => a - b),
-    bounds: out.n ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] },
+    bounds: max[0] >= min[0] ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] },
     speeds: { min: fastest ? slowest : 0, max: fastest },
     shell: out.n > LARGE ? shellOf(segments) : null,
     travel: travel.done(),

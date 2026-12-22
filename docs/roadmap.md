@@ -273,37 +273,40 @@ Slicing:
       `inherits` against its vendor profiles, exporting `.gcode.3mf`
 - [x] Multi-filament files: a filament per slot, the ones a process
       prints with, and the prime tower
-- [ ] The same spike for OrcaSlicer and Bambu Studio
+- [x] The same spike for Bambu Studio; OrcaSlicer dropped, as nothing
+      in the house needs it
 - [x] `slicer-base` image; versions unpacked into the file store
       (FR-301, FR-318)
 - [x] **Admin → Slicers**: install from upstream releases, checksum,
       reference-slice test, activate, roll back, remove (FR-319)
-- [ ] Install OrcaSlicer 2.5.4, Snapmaker Orca 2.4.3 (2.3.5 crashes on
-      files with plates) and Bambu Studio 2.9.2.65 as the first versions
+- [x] Snapmaker Orca 2.4.3 (2.3.5 crashes on files with plates) and
+      Bambu Studio 2.9.2.65 as the first versions
 - [x] `profiles_dir` import and preset resolution, with errors for
       presets whose parent is missing (FR-299)
 - [x] Slice jobs: queue, cache, result storage, expiry (FR-302, FR-308)
-- [ ] "Save to project" (FR-306, FR-307)
+- [x] "Save to project" (FR-307)
 - [x] Slice summary and filament + machine cost from the result
       (FR-303)
 - [x] Default presets from the file's own settings (FR-300)
 - [x] Each catalog chooses the slicer presets it offers
 - [x] Saved slicing defaults, per project and per catalog (FR-300)
-- [ ] A project's `profiles:` (FR-300)
+- [x] A project's `profiles:` (FR-300)
 
 Lab:
 
 - [x] Our own three.js renderer (extrusions as instanced beads), no
       viewer library; permissive licences only (NFR-029)
-- [ ] Measure it on the largest `.gcode.3mf` in the catalog (NFR-027)
+- [x] Measured on the largest G-code in the catalog and on 110 MB
+      (NFR-027)
 - [x] **Lab** tab, file picker, recent slices, and **Open in the Lab**
       on project and generated files (FR-304)
 - [x] Plate switcher and options panel with slot-to-filament mapping
       (FR-300)
-- [ ] Spool mapping (FR-306)
+- [x] A spool from the inventory for each slot (FR-300)
 - [x] G-code preview: layers, moves, colour by feature or filament,
       per-filament totals (FR-305)
-- [ ] Playback and colour by speed (FR-305)
+- [x] Playback, colour by speed, travel, retractions and filament
+      changes, time and grams by line type (FR-305)
 
 Printers:
 

@@ -786,7 +786,7 @@ the browser; see
 
 - **FR-299**: Sync must import the catalog's slicer presets from
   `profiles_dir` (default `profiles/`), one tree per slicer family
-  (`orca-slicer`, `snapmaker-orca`, `bambu-studio`), each preset with
+  (`snapmaker-orca`, `bambu-studio`), each preset with
   its kind (machine, process, filament), name and `inherits`. Presets
   must be resolved against the vendor profiles of the family's pinned
   slicer, in the sandbox, and their facts stored — printer model,
@@ -799,8 +799,8 @@ the browser; see
   family. Defaults come from the file's own recorded settings, then the
   project's saved slicing defaults, then the README's `profiles:`.
 - **FR-301**: Slicing must run in the sandbox (NFR-011) with the
-  unmodified upstream slicer of the preset's family — OrcaSlicer,
-  Snapmaker Orca or Bambu Studio — at the version an admin activated
+  unmodified upstream slicer of the preset's family — Snapmaker Orca or
+  Bambu Studio — at the version an admin activated
   (FR-319). Piezario must not reimplement slicing.
 - **FR-302**: Slice jobs must be asynchronous and cached by the input
   file's hash, the resolved presets' hashes, the plate, the slot mapping
