@@ -14,6 +14,7 @@ from app.customizer import models as _customizer_models  # noqa: F401
 from app.database import Base
 from app.inventory import models as _inventory_models  # noqa: F401
 from app.jobs import models as _jobs_models  # noqa: F401
+from app.printers import models as _printers_models  # noqa: F401
 from app.projects import models as _projects_models  # noqa: F401
 from app.slices import models as _slices_models  # noqa: F401
 from app.slicing import models as _slicing_models  # noqa: F401

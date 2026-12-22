@@ -1,7 +1,7 @@
 """What members note about a slice: that it was printed, and comments.
 
-A slice somebody printed or commented on is one to come back to, so it
-is kept past the expiry period, with the generated file it came from.
+A slice somebody named, printed or commented on is one to come back to, so
+it is kept past the expiry period, with the generated file it came from.
 """
 
 import uuid
@@ -10,16 +10,19 @@ from typing import Any
 from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.printers.models import PrintJob
 from app.slicing.models import SliceComment, SliceJob, SlicePrint
 from app.slicing.schemas import SliceCommentOut
 from app.users.models import User
 
 
 def kept() -> ColumnElement[bool]:
-    """Whether a slice has been printed or commented on."""
+    """Whether a slice has been named, printed or commented on."""
     return or_(
+        SliceJob.name.is_not(None),
         exists().where(SlicePrint.job_id == SliceJob.id),
         exists().where(SliceComment.job_id == SliceJob.id),
+        exists().where(PrintJob.slice_job_id == SliceJob.id),
     )
 
 

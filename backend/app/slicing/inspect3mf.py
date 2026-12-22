@@ -21,6 +21,7 @@ MODEL_SETTINGS = "Metadata/model_settings.config"
 MODEL = "3D/3dmodel.model"
 MAX_BYTES = 8 * 1024 * 1024
 CHUNK = 1024 * 1024
+MAX_CHANGES = 400
 
 _PLATE = re.compile(r"<plate>(.*?)</plate>", re.DOTALL)
 _EXTRUDER = re.compile(r'key="extruder"\s+value="(\d+)"')
@@ -50,6 +51,8 @@ class Inspection:
     bed_type: str | None = None
     # Where its prime tower stood, x and y.
     tower: tuple[str, str] | None = None
+    # Process settings saved in it that differ from its preset's.
+    changes: dict[str, str] = field(default_factory=dict[str, str])
     plates: int = 1
     slots: list[Slot] = field(default_factory=list[Slot])
 
@@ -120,6 +123,22 @@ def _slot_colours(z: zipfile.ZipFile, model_text: str) -> dict[int, str]:
     return out
 
 
+def _changes(data: dict[str, Any]) -> dict[str, str]:
+    """The process settings changed by whoever saved the file.
+
+    The slicers list them: the process's first, as one text, then each
+    filament's and the printer's.
+    """
+    listed = _list(data.get("different_settings_to_system"))
+    keys = listed[0].split(";") if listed else []
+    out: dict[str, str] = {}
+    for key in keys[:MAX_CHANGES]:
+        if (value := data.get(key)) is not None:
+            first = _list(value)[:1] if isinstance(value, list) else [str(value)]
+            out[key] = first[0][:200] if first else ""
+    return out
+
+
 def inspect(handle: BinaryIO) -> Inspection:
     """Read a 3MF's settings; an empty inspection for a bare mesh."""
     out = Inspection()
@@ -143,6 +162,7 @@ def inspect(handle: BinaryIO) -> Inspection:
     out.process = data.get("print_settings_id") or None
     out.printer_model = data.get("printer_model") or None
     out.bed_type = data.get("curr_bed_type") or None
+    out.changes = _changes(data)
     tower = _list(data.get("wipe_tower_x")), _list(data.get("wipe_tower_y"))
     if tower[0] and tower[1]:
         out.tower = tower[0][0], tower[1][0]

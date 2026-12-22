@@ -64,6 +64,17 @@ worker:
     requests: { cpu: 100m, memory: 192Mi }
     limits: { cpu: "1", memory: 768Mi }
 
+# The printer bridge (FR-309 to FR-316): finds and watches the printers.
+printers:
+  enabled: true
+  # Networks to look for printers in, as CIDR blocks, e.g. 10.0.0.0/24.
+  # Empty: printers are added by address, and no policy keeps the other
+  # components off them.
+  subnets: []
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { memory: 384Mi }
+
 # The customizer (FR-271 to FR-281). The worker starts each run as a Job
 # in this namespace, from the runtime's image, with no network (a
 # NetworkPolicy denies all traffic to and from the runs) and no access to

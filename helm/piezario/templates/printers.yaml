@@ -1,0 +1,82 @@
+{{- if .Values.printers.enabled }}
+{{- $name := printf "%s-printers" (include "piezario.fullname" .) -}}
+{{- $image := include "piezario.image" (dict "root" . "repository" .Values.backend.image.repository) -}}
+# The printer bridge: the only component that talks to printers (NFR-025).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  # Never two at once: a printer must hear from one voice.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "piezario.selector" (dict "root" . "component" "printers") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "piezario.selector" (dict "root" . "component" "printers") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "piezario.podSecurity" . | nindent 8 }}
+      containers:
+        - name: printers
+          image: {{ $image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "app.printers.bridge"]
+          env:
+            {{- include "piezario.appEnv" . | nindent 12 }}
+            - name: PRINTER_SUBNETS
+              value: {{ .Values.printers.subnets | toJson | quote }}
+          volumeMounts:
+            - name: files
+              mountPath: /data/files
+              readOnly: true  # it only sends what is there
+          resources:
+            {{- toYaml .Values.printers.resources | nindent 12 }}
+          securityContext:
+            {{- include "piezario.containerSecurity" . | nindent 12 }}
+      volumes:
+        {{- include "piezario.filesVolume" . | nindent 8 }}
+{{- if .Values.printers.subnets }}
+---
+# Everything else keeps its network but for the printers' own port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-only-the-bridge
+  labels:
+    {{- include "piezario.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: ["backend", "worker", "frontend", "mcp"]
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml .Values.printers.subnets | nindent 14 }}
+    - to:
+        {{- range .Values.printers.subnets }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: 1, endPort: 7124 }
+        - { protocol: TCP, port: 7126, endPort: 65535 }
+        - { protocol: UDP, port: 1, endPort: 65535 }
+{{- end }}
+{{- end }}

@@ -293,6 +293,31 @@ the grams in the cost card; the preset is what the slicer uses. A
 filament preset whose colour or material differs from the slot's is
 allowed and shown.
 
+### Changing the process
+
+The Lab shows a process setting by setting and takes changes (FR-321). A
+setting is what the member changed, else what the `.3mf` was saved with,
+else what the project keeps, else the preset's. Only the differences from
+the preset are sent and stored with the slice.
+
+The slicers' command line does not say what its settings are, so the list
+— names, tabs, limits, choices — is Piezario's own, in
+`slicing/process_settings.py`. It doubles as the allow-list: nothing that
+holds G-code or runs a program is on it. The values are the slicer's. What
+no preset says is learnt from a version's test slice and kept beside its
+preset index, in `piezario-process.json`; testing a version again rebuilds
+nothing but fills it in if it is missing.
+
+Two things were learnt by giving both slicers every setting and choice:
+
+- They replace a value they do not know with another and say nothing. The
+  finished slice's settings are compared with those asked for, and any
+  difference is shown.
+- Bambu Studio puts some settings back as they used to be in projects with
+  an older version number, tree supports among them. Projects are labelled
+  with the current version, except those of several plates from before
+  1.5.9, where the number also says how the plates are laid out.
+
 ### Running it
 
 A slice is a job like a customizer run: queued, polled, cached, run in
@@ -390,6 +415,14 @@ permissively licensed (NFR-029).
 ---
 
 ## Printers
+
+> **As built.** Only the Snapmaker U1 is supported so far; what is said
+> below of Bambu Lab printers is still a design. The bridge runs on the
+> cluster's own network, without `hostNetwork`: it finds printers by
+> probing the configured subnets, not by mDNS, and asks each for its
+> status every two seconds instead of holding a WebSocket. A print is
+> started with the U1's own command, which takes a toolhead for each
+> filament; Moonraker's plain start does not.
 
 ### Discovery
 

@@ -18,10 +18,12 @@ from app.slicing import service
 from app.slicing.schemas import (
     InstallIn,
     LabSourceOut,
+    NameIn,
     PresetChoiceIn,
     PresetChoiceOut,
     PresetDefaultsIn,
     PresetsOut,
+    ProcessSettingsOut,
     ProjectDefaultsIn,
     ReleaseOut,
     SliceCommentIn,
@@ -58,6 +60,27 @@ def list_presets(  # noqa: PLR0913, PLR0917
 ) -> PresetsOut:
     """Machines, and for one machine the processes and filaments that suit it."""
     return service.list_presets(db, caller, catalog_id, family, machine, project)
+
+
+@router.get(
+    "/catalogs/{catalog_id}/slicing/process-settings",
+    response_model=ProcessSettingsOut,
+)
+def process_settings(  # noqa: PLR0913, PLR0917
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    family: str = Query(max_length=30),
+    machine: str = Query(max_length=400),
+    process: str = Query(max_length=400),
+    kind: Literal["project", "run"] | None = None,
+    file_id: uuid.UUID | None = None,
+) -> ProcessSettingsOut:
+    """A process's settings, and what a file and its project change in them."""
+    file = (kind, file_id) if kind and file_id else None
+    return service.process_settings(
+        db, caller, catalog_id, (family, machine, process), file
+    )
 
 
 @router.get("/catalogs/{catalog_id}/slicing/spools", response_model=list[SpoolOut])
@@ -168,6 +191,14 @@ def save_to_project(
 ) -> SliceOut:
     """Keep a slice as one of its project's files."""
     return service.save_to_project(db, caller, slice_id, replace=body.replace)
+
+
+@router.patch("/slices/{slice_id}", response_model=SliceOut)
+def name_slice(
+    db: DbSession, caller: Caller, slice_id: uuid.UUID, body: NameIn
+) -> SliceOut:
+    """Name a slice."""
+    return service.name_slice(db, caller, slice_id, body.name)
 
 
 @router.delete("/slices/{slice_id}", status_code=204)

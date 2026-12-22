@@ -128,3 +128,60 @@ def test_file_content_inline_vs_attachment(client, db, gh_catalog, repo):
         f"/api/v1/files/{files['README.md'].id}/content", headers=headers
     )
     assert readme.headers["content-type"].startswith("text/plain")
+
+
+def test_where_a_project_is_sold(client, db, make_user, gh_catalog, repo):
+    do_sync(db, gh_catalog, repo)
+    grid = f"/api/v1/catalogs/{gh_catalog.id}/projects"
+    headers = auth(ana(db))
+    ids = {
+        p["path"]: p["id"] for p in client.get(grid, headers=headers).json()["items"]
+    }
+    ysisi = f"/api/v1/projects/{ids['keychains/ysisi']}"
+
+    def sell(project: str, **body):
+        return client.post(f"{project}/listings", headers=headers, json=body)
+
+    etsy = "https://www.etsy.com/listing/1/name-tag"
+    assert sell(ysisi, url=etsy).json()["place"] == "Etsy"
+    # Pasted without https, and a shop that is part of a larger site.
+    market = sell(ysisi, url="www.facebook.com/marketplace/item/2").json()
+    assert market["url"] == "https://www.facebook.com/marketplace/item/2"
+    assert market["place"] == "Facebook Marketplace"
+    assert sell(ysisi, url=etsy).status_code == 409
+    kit = f"/api/v1/projects/{ids['kit']}"
+    assert sell(kit, url="https://shop.test/a", place=" etsy ").json()["place"] == (
+        "Etsy"
+    )
+    assert sell(kit, url="https://shop.test/b").json()["place"] == "shop.test"
+    for bad in ("javascript:alert(1)", "ftp://a.test/x", "not a link", ""):
+        assert sell(kit, url=bad).status_code == 422, bad
+
+    page = client.get(grid, headers=headers).json()
+    assert {f["value"]: f["count"] for f in page["facets"]["places"]} == {
+        "Etsy": 2,
+        "Facebook Marketplace": 1,
+        "shop.test": 1,
+    }
+
+    def sold(place: str) -> set[str]:
+        found = client.get(grid, headers=headers, params={"place": place}).json()
+        return {p["path"] for p in found["items"]}
+
+    assert sold("*") == {"keychains/ysisi", "kit"}
+    assert sold("Facebook Marketplace") == {"keychains/ysisi"}
+
+    # A sync has nothing to say about it.
+    write(repo, "models/keychains/ysisi/README.md", "# Ysisi\n\nNew words.")
+    do_sync(db, gh_catalog, repo)
+    detail = client.get(ysisi, headers=headers).json()
+    assert detail["description"] == "New words."
+    assert [x["place"] for x in detail["listings"]] == ["Etsy", "Facebook Marketplace"]
+    assert detail["places"] == ["Etsy", "Facebook Marketplace"]
+
+    link = f"/api/v1/listings/{market['id']}"
+    stranger = auth(make_user("eve"))
+    assert client.delete(link, headers=stranger).status_code == 404
+    assert client.delete(link, headers=headers).status_code == 204
+    assert client.delete(link, headers=headers).status_code == 404
+    assert sold("Facebook Marketplace") == set()

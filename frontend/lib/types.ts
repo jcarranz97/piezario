@@ -170,7 +170,12 @@ export type ProjectCard = {
   content_updated_at: string;
   /** Created on the server; not in the catalog's repository (FR-293). */
   server_only: boolean;
+  /** The shops it is sold in. */
+  places: string[];
 };
+
+/** Where a project is sold. */
+export type Listing = { id: string; place: string; url: string };
 
 export type Facet = { value: string; count: number };
 
@@ -179,7 +184,7 @@ export type ProjectPage = {
   total: number;
   limit: number;
   offset: number;
-  facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[] };
+  facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[]; places: Facet[] };
 };
 
 export type ProjectFile = {
@@ -222,6 +227,7 @@ export type DownloadLink = {
 export type ProjectDetail = ProjectCard & {
   /** Members may edit its README, path and files here. */
   editable: boolean;
+  listings: Listing[];
   body: string;
   status: string | null;
   materials: string[];
@@ -517,6 +523,8 @@ export type CostCard = {
     editable_readme: boolean;
   };
   notes: string[];
+  /** The slice from the Lab it is guessed from, until one is saved. */
+  unsaved: { slice_id: string; name: string; file_kind: "project" | "run"; file_id: string | null } | null;
 };
 
 export type SupplyUse = {
@@ -595,6 +603,8 @@ export type CustomizerForm = {
 
 export type CustomizerRun = {
   id: string;
+  /** What a member calls it. */
+  name: string | null;
   project_id: string;
   status: "queued" | "running" | "done" | "failed";
   cache_hit: boolean;
@@ -762,8 +772,37 @@ export type SlicePlate = {
   cost: SliceCost | null;
 };
 
+/** One process setting, named as the slicers name it. */
+export type ProcessSetting = {
+  key: string;
+  label: string;
+  kind: "bool" | "int" | "float" | "percent" | "float_or_percent" | "choice";
+  tab: string;
+  group: string;
+  unit: string | null;
+  low: number;
+  high: number;
+  choices: [string, string][];
+  advanced: boolean;
+  /** Another setting, values, and whether it must be anything but those. */
+  when: [string, string[], boolean][];
+  /** What the preset makes it. */
+  value: string;
+};
+
+export type ProcessSettings = {
+  settings: ProcessSetting[];
+  /** What the file changes, which comes over what the project does. */
+  own: Record<string, string>;
+  /** What the file changes and cannot be used. */
+  left_out: string[];
+  project: Record<string, string>;
+};
+
 export type SliceJob = {
   id: string;
+  /** What a member calls it. */
+  name: string | null;
   status: "queued" | "running" | "done" | "failed";
   stage: string | null;
   error: string | null;
@@ -772,9 +811,11 @@ export type SliceJob = {
   version: string;
   presets: {
     machine: { ref: string; name: string };
-    process: { ref: string; name: string };
+    process: { ref: string; name: string; changes?: Record<string, string> };
     filaments: { ref: string; name: string; spool?: { name: string; color: string | null; hex: string | null } }[];
   };
+  /** Process settings it was made with instead of the preset's. */
+  changes: { label: string; value: string; used: string | null }[];
   input_name: string;
   project_id: string | null;
   project_title: string | null;
@@ -800,4 +841,90 @@ export type SliceJob = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+};
+
+// --- Printers (FR-309 to FR-311) ---------------------------------------------
+
+export type PrinterState = "connecting" | "idle" | "printing" | "paused" | "finished" | "error" | "offline";
+
+export type Toolhead = {
+  tool: number;
+  nozzle: number | null;
+  temperature: number | null;
+  target: number | null;
+  active: boolean;
+  filament: { type: string | null; color: string | null } | null;
+};
+
+export type Printer = {
+  id: string;
+  name: string;
+  address: string;
+  port: number;
+  has_api_key: boolean;
+  model: string | null;
+  serial: string | null;
+  firmware: string | null;
+  nozzles: number[];
+  state: PrinterState;
+  /** The last it said; kept while offline. */
+  status: {
+    error: string | null;
+    job: string | null;
+    progress: number | null;
+    elapsed: number | null;
+    remaining: number | null;
+    layer: number | null;
+    layers: number | null;
+    bed: { temperature: number | null; target: number | null };
+    toolheads: Toolhead[];
+  } | null;
+  status_at: string | null;
+  contact_error: string | null;
+  /** Said clear since the last print; without it nothing starts. */
+  bed_clear: boolean;
+  /** Of what it is printing, when it was not sent from here. */
+  has_picture: boolean;
+  /** What it prints for the catalog, then what waits. */
+  jobs: PrintJob[];
+};
+
+export type PrintSlot = { slot: number; tool: number; type: string | null; color: string | null; grams: number | null };
+
+/** Something in the way of a print, or worth a second look. */
+export type PrintFinding = { level: "refused" | "warning"; code: string; facts: Record<string, string> };
+
+export type PrintJob = {
+  id: string;
+  printer_id: string;
+  printer: string;
+  project_id: string | null;
+  slice_id: string | null;
+  /** What was sliced, to open it in the Lab; null once it is gone. */
+  file_kind: "project" | "run" | null;
+  file_id: string | null;
+  project_path: string | null;
+  plate: number;
+  name: string;
+  /** Its name on the printer. */
+  filename: string;
+  has_picture: boolean;
+  slots: PrintSlot[];
+  estimated_seconds: number | null;
+  status: "queued" | "uploading" | "printing" | "paused" | "finished" | "failed" | "cancelled";
+  /** Asked for and not done yet. */
+  command: "pause" | "resume" | "cancel" | null;
+  error: string | null;
+  requested_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  reported_seconds: number | null;
+};
+
+export type PrinterScan = {
+  id: string;
+  status: "queued" | "running" | "done" | "failed";
+  found: { address: string; port: number; name: string; model: string; nozzles: number[]; added: boolean }[];
+  error: string | null;
 };

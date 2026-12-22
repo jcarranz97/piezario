@@ -25,6 +25,7 @@ import { LuDownload, LuFlaskConical, LuPlus, LuRefreshCw, LuSettings2, LuX } fro
 
 import { saveCustomizerDefaultsAction, setCustomizerEnabledAction } from "@/actions/customizer.action";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { EditName } from "@/components/ui/edit-name";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import { assetUrl, formatBytes } from "@/lib/urls";
@@ -567,10 +568,12 @@ function History({
   runs,
   onLoad,
   onDeleted,
+  onNamed,
 }: {
   runs: CustomizerRun[];
   onLoad: (run: CustomizerRun) => void;
   onDeleted: (id: string) => void;
+  onNamed: (run: CustomizerRun) => void;
 }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.customizer;
@@ -677,7 +680,8 @@ function History({
                       onDeleted={deleted}
                     >
                       <p className="font-medium">
-                        {run.files.map((f) => baseName(f.rel_path)).join(", ") ||
+                        {run.name ||
+                          run.files.map((f) => baseName(f.rel_path)).join(", ") ||
                           formatDateTime(run.created_at, { locale, timeZone })}
                       </p>
                       {lost([run])}
@@ -685,6 +689,7 @@ function History({
                     </ConfirmDelete>
                   )}
                 </div>
+                <EditName name={run.name} url={url(run)} onSaved={onNamed} />
                 <code className="truncate text-xs text-muted" title={run.argv.join(" ")}>
                   {run.argv.join(" ") || "—"}
                 </code>
@@ -801,6 +806,10 @@ export function Customizer({
     }
   }
 
+  function named(next: CustomizerRun) {
+    setHistory((list) => list.map((r) => (r.id === next.id ? { ...r, name: next.name } : r)));
+  }
+
   function forget(id: string) {
     setHistory((list) => list.filter((r) => r.id !== id));
     if (run?.id === id) {
@@ -898,7 +907,7 @@ export function Customizer({
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-muted">{form.enabled ? (form.error ?? t.unavailable) : t.disabled}</p>
           {error && <p className="text-sm text-danger">{error}</p>}
-          <History runs={history} onLoad={load} onDeleted={forget} />
+          <History runs={history} onLoad={load} onDeleted={forget} onNamed={named} />
         </Card.Content>
       </Card>
     );
@@ -1061,7 +1070,7 @@ export function Customizer({
             </div>
           )}
 
-          <History runs={history} onLoad={load} onDeleted={forget} />
+          <History runs={history} onLoad={load} onDeleted={forget} onNamed={named} />
         </Card.Content>
       </Card>
     </SampleText.Provider>

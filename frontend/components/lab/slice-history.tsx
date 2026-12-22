@@ -1,15 +1,20 @@
 "use client";
 
 import { Button, Card, Chip, TextArea, TextField } from "@heroui/react";
+import Link from "next/link";
 import { useState } from "react";
 import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuUndo2, LuX } from "react-icons/lu";
 
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { EditName } from "@/components/ui/edit-name";
 import { useI18n } from "@/i18n/provider";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import type { SliceJob } from "@/lib/types";
 
 import { duration } from "./plate-stats";
+
+/** A card inside another: a line around it instead of a shadow. */
+export const INNER_CARD = "border border-separator shadow-none";
 
 /** "Printed 3 times", or nothing when it never was. */
 export function PrintedBadge({ prints }: { prints: number }) {
@@ -129,6 +134,23 @@ export function SliceNotes({ job, onChange }: { job: SliceJob; onChange: (job: S
   );
 }
 
+/** The process settings a slice was made with instead of its preset's. */
+export function SliceChanges({ job }: { job: SliceJob }) {
+  const { dict } = useI18n();
+  const t = dict.lab.settings;
+  if (job.changes.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-0.5 text-xs">
+      {job.changes.map((c) => (
+        <li key={c.label}>
+          {c.label}: <span className="font-medium">{c.value}</span>
+          {c.used !== null && <span className="text-warning"> · {t.notUsed.replace("{used}", c.used)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Deletes a slice for good, once confirmed. */
 function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void }) {
   const { dict } = useI18n();
@@ -142,7 +164,7 @@ function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void 
       onDeleted={onDeleted}
       className="absolute right-1 top-1"
     >
-      <p className="font-medium">{job.presets.process.name}</p>
+      <p className="font-medium">{job.name ?? job.presets.process.name}</p>
       {job.prints > 0 && <p>{t.removePrinted.replace("{printed}", printed.toLowerCase())}</p>}
       <p>{t.removeBody}</p>
     </ConfirmDelete>
@@ -150,7 +172,15 @@ function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void 
 }
 
 /** Keeps a slice as one of its project's files, over an older one if told. */
-export function SaveSlice({ job, onChange }: { job: SliceJob; onChange: (job: SliceJob) => void }) {
+export function SaveSlice({
+  job,
+  projectHref,
+  onChange,
+}: {
+  job: SliceJob;
+  projectHref: string | null;
+  onChange: (job: SliceJob) => void;
+}) {
   const { dict } = useI18n();
   const t = dict.lab.past;
   const [busy, setBusy] = useState(false);
@@ -183,9 +213,19 @@ export function SaveSlice({ job, onChange }: { job: SliceJob; onChange: (job: Sl
 
   if (job.saved_as) {
     return (
-      <p className="flex items-center gap-1.5 text-xs text-muted">
-        <LuCheck className="size-3.5 text-success" aria-hidden /> {t.savedAs.replace("{path}", job.saved_as)}
-      </p>
+      <div className="flex flex-col gap-1 text-xs text-muted">
+        <p className="flex items-center gap-1.5">
+          <LuCheck className="size-3.5 shrink-0 text-success" aria-hidden /> {t.savedAs.replace("{path}", job.saved_as)}
+        </p>
+        {projectHref && (
+          <p>
+            {t.nowPriced}{" "}
+            <Link href={projectHref} className="font-medium text-accent hover:underline">
+              {t.seeProject}
+            </Link>
+          </p>
+        )}
+      </div>
     );
   }
   return (
@@ -218,39 +258,51 @@ export function SliceHistory({
   openId,
   onOpen,
   onDeleted,
+  onNamed,
 }: {
   history: SliceJob[];
   openId: string | null;
   onOpen: (job: SliceJob) => void;
   onDeleted: (id: string) => void;
+  onNamed: (job: SliceJob) => void;
 }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.lab;
   if (history.length === 0) return null;
   return (
-    <Card>
+    <Card className={INNER_CARD}>
       <Card.Header>
         <Card.Title className="text-sm">{t.history}</Card.Title>
       </Card.Header>
       <Card.Content>
         <ul className="flex flex-col gap-1">
           {history.map((h, i) => (
-            <li key={h.id} className="relative">
+            <li
+              key={h.id}
+              className={`relative rounded-md hover:bg-default ${h.id === openId ? "bg-default" : ""}`}
+            >
+              <EditName
+                name={h.name}
+                url={`/api/slicing/slices/${h.id}`}
+                onSaved={onNamed}
+                className="px-2 pt-1.5 pr-10 text-sm"
+              />
               <button
                 type="button"
                 onClick={() => onOpen(h)}
                 aria-pressed={h.id === openId}
-                className={`flex w-full flex-col gap-0.5 rounded-md py-1.5 pl-2 pr-9 text-left text-sm hover:bg-default ${
-                  h.id === openId ? "bg-default" : ""
-                }`}
+                className="flex w-full flex-col gap-0.5 rounded-md py-1.5 pl-2 pr-9 text-left text-sm"
               >
                 <span className="font-medium">{h.presets.process.name}</span>
                 <span className="text-xs text-muted">
                   {[...new Set(h.presets.filaments.map((f) => f.spool?.name ?? f.name))].join(", ")}
                 </span>
+                {h.changes.length > 0 && (
+                  <span className="line-clamp-2 text-xs">{h.changes.map((c) => `${c.label}: ${c.value}`).join(" · ")}</span>
+                )}
                 <span className="text-xs text-muted">
                   {[
-                    formatDate(h.created_at, { locale, timeZone }),
+                    formatDateTime(h.created_at, { locale, timeZone }),
                     h.status === "done" ? null : t.status[h.status],
                     h.summary?.seconds != null ? duration(h.summary.seconds) : null,
                     h.summary?.grams != null ? `${h.summary.grams.toFixed(1)} g` : null,

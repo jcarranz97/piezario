@@ -18,6 +18,8 @@ export async function ActivityFeed({ entries }: { entries: AuditEntry[] }) {
           username: String(e.details.username ?? ""),
           commit: String(e.details.commit_sha ?? "").slice(0, 7),
           repo: String(e.details.repo ?? ""),
+          file: String(e.details.file ?? ""),
+          printer: String(e.details.printer ?? e.details.name ?? ""),
           to: String(e.details.to ?? ""),
           removed: String(e.details.removed ?? ""),
           role:

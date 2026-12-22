@@ -7,7 +7,7 @@ import { forward, isUuid } from "@/lib/api-proxy";
  */
 const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^slicers$/ },
-  { method: "GET", pattern: /^catalogs\/UUID\/slicing\/(presets|choice|spools)$/ },
+  { method: "GET", pattern: /^catalogs\/UUID\/slicing\/(presets|choice|spools|process-settings)$/ },
   { method: "PUT", pattern: /^catalogs\/UUID\/slicing\/(choice|default)$/ },
   { method: "PUT", pattern: /^projects\/UUID\/slicing\/default$/ },
   { method: "GET", pattern: /^catalogs\/UUID\/lab\/(files|slices)$/ },
@@ -15,6 +15,7 @@ const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^slices$/ },
   { method: "GET", pattern: /^slices\/UUID$/ },
   { method: "POST", pattern: /^slices\/UUID\/(prints|comments|save)$/ },
+  { method: "PATCH", pattern: /^slices\/UUID$/ },
   { method: "DELETE", pattern: /^slices\/UUID$/ },
   { method: "DELETE", pattern: /^slices\/UUID\/(prints\/latest|comments\/UUID)$/ },
   { method: "GET", pattern: /^admin\/slicers$/ },
@@ -34,7 +35,7 @@ async function handle(request: Request, { params }: { params: Promise<{ path: st
   const { path } = await params;
   if (!allowed(request.method, path)) return new Response("Not found", { status: 404 });
   const search = new URL(request.url).search;
-  const body = request.method === "POST" || request.method === "PUT" ? await request.text() : undefined;
+  const body = request.method === "POST" || request.method === "PUT" || request.method === "PATCH" ? await request.text() : undefined;
   return forward(`/${path.map(encodeURIComponent).join("/")}${search}`, {
     method: request.method,
     headers: body ? { "content-type": "application/json" } : undefined,
@@ -45,4 +46,5 @@ async function handle(request: Request, { params }: { params: Promise<{ path: st
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
+export const PATCH = handle;
 export const DELETE = handle;

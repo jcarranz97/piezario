@@ -13,3 +13,14 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (!isUuid(id)) return new Response("Not found", { status: 404 });
   return forward(`/customizer-runs/${id}`, { method: "DELETE" });
 }
+
+/** Name one. */
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) return new Response("Not found", { status: 404 });
+  return forward(`/customizer-runs/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: await request.text(),
+  });
+}

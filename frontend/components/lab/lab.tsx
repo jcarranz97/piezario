@@ -3,22 +3,24 @@
 import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Select, Spinner } from "@heroui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowLeft, LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
+import { SendPrint } from "@/components/printers/send-print";
 import { useI18n } from "@/i18n/provider";
 import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets, Spool } from "@/lib/types";
 import type { ModelPlate } from "@/lib/model-file";
 import { loadModel, loadPlate } from "@/lib/plate-paths";
 import { modelThumbnail, plateThumbnail } from "@/lib/plate-thumbnail";
 import { toolColor } from "@/lib/toolpath-mesh";
-import { formatBytes, projectUrl } from "@/lib/urls";
+import { formatBytes, labUrl, projectUrl } from "@/lib/urls";
 
 import { GcodeViewer } from "./gcode-viewer";
 import { AllPlates, duration, PlateStats } from "./plate-stats";
 import { ModelViewer } from "./model-viewer";
 import { ALL_PLATES, PlateStrip } from "./plate-strip";
-import { PrintedBadge, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
+import { filamentUses, ProcessSettingsButton, useProcessSettings } from "./process-settings";
+import { INNER_CARD, PrintedBadge, SliceChanges, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
 
 const API = "/api/slicing";
 
@@ -48,10 +50,6 @@ export function Lab({
 // --------------------------------------------------------------------------
 // No file yet: pick one, or reopen a recent slice.
 // --------------------------------------------------------------------------
-
-function labHref(slug: string, kind: string, id: string): string {
-  return `/${slug}/lab?kind=${kind}&file=${id}`;
-}
 
 function Picker({ catalogId, slug }: { catalogId: string; slug: string }) {
   const { dict } = useI18n();
@@ -104,7 +102,7 @@ function Picker({ catalogId, slug }: { catalogId: string; slug: string }) {
               {files.map((f) => (
                 <li key={f.id}>
                   <Link
-                    href={labHref(slug, f.kind, f.id)}
+                    href={labUrl(slug, f.kind, f.id)}
                     className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-default"
                   >
                     <LuLayers className="size-4 shrink-0 text-muted" aria-hidden />
@@ -133,7 +131,7 @@ function Picker({ catalogId, slug }: { catalogId: string; slug: string }) {
                 <li key={s.id}>
                   {s.file_kind && s.file_id ? (
                     <Link
-                      href={`${labHref(slug, s.file_kind, s.file_id)}&slice=${s.id}`}
+                      href={labUrl(slug, s.file_kind, s.file_id, { id: s.id })}
                       className="flex flex-col rounded-md px-2 py-1.5 text-sm hover:bg-default"
                     >
                       <SliceTitle job={s} />
@@ -159,14 +157,14 @@ function SliceTitle({ job }: { job: SliceJob }) {
   return (
     <>
       <span className="flex items-center gap-2">
-        <span className="truncate font-medium">{job.input_name}</span>
+        <span className="truncate font-medium">{job.name ?? job.input_name}</span>
         <Chip size="sm" variant={job.status === "failed" ? "secondary" : "soft"}>
           {t.status[job.status]}
         </Chip>
         <PrintedBadge prints={job.prints} />
       </span>
       <span className="truncate text-xs text-muted">
-        {[job.project_title, job.presets.process.name].filter(Boolean).join(" · ")}
+        {[job.name ? job.input_name : null, job.project_title, job.presets.process.name].filter(Boolean).join(" · ")}
       </span>
       {job.summary?.seconds != null && (
         <span className="text-xs text-muted">
@@ -352,6 +350,8 @@ function Workbench({
   const [spools, setSpools] = useState<Spool[]>([]);
   // By slot: a spool's place in the list, or null for none on purpose.
   const [picked, setPicked] = useState<Record<number, number | null>>({});
+  // The slice a link opened, whose settings the pickers start from.
+  const [reopened, setReopened] = useState<SliceJob | null>(null);
   // Which pickers were changed by hand: a default does not undo that.
   const touched = useRef(new Set<string>());
 
@@ -363,26 +363,59 @@ function Workbench({
 
   // The file, the slicers, what the file asks for, and its last slice.
   useEffect(() => {
+    let live = true;
     Promise.all([
       getJson<LabSource>(`lab/source?kind=${kind}&file_id=${fileId}`),
       getJson<SlicerFamily[]>("slicers"),
       getJson<SliceJob[]>(`lab/slices?kind=${kind}&file_id=${fileId}`),
     ])
-      .then(([src, fams, past]) => {
+      .then(async ([src, fams, past]) => {
+        const wanted = new URLSearchParams(window.location.search).get("slice");
+        // Earlier slices are offered, not opened: the part comes first. One
+        // asked for by its link may be older than those listed.
+        const asked = !wanted
+          ? null
+          : (past.find((p) => p.id === wanted) ??
+            (await getJson<SliceJob>(`slices/${encodeURIComponent(wanted)}`).catch(() => null)));
+        const opened = asked?.file_id === fileId ? asked : null;
+        if (!live) return;
         setSource(src);
         const active = fams.filter((f) => f.active);
         setFamilies(active);
+        setHistory(past);
+        setJob(opened);
+        const used = opened?.presets;
+        if (used && active.some((f) => f.key === opened.family) && used.filaments.length === src.filaments.length) {
+          // Its settings, to change from there; no default takes their place.
+          touched.current.add("process");
+          src.slots.forEach((s) => touched.current.add(`filament-${s.slot}`));
+          setFamily(opened.family);
+          setMachine(used.machine.ref);
+          setProcess(used.process.ref);
+          setFilaments(used.filaments.map((f) => f.ref));
+          setReopened(opened);
+          return;
+        }
         setFamily(src.family ?? active[0]?.key ?? null);
         setMachine(src.machine);
         setProcess(src.process);
         setFilaments(src.filaments);
-        setHistory(past);
-        const wanted = new URLSearchParams(window.location.search).get("slice");
-        // Earlier slices are offered, not opened: the part comes first.
-        setJob(past.find((p) => p.id === wanted) ?? null);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
   }, [kind, fileId]);
+
+  // The spools it was sliced with, once both are here.
+  useEffect(() => {
+    if (!reopened || spools.length === 0) return;
+    const used = reopened.presets.filaments.map(({ spool }) => {
+      const at = spool ? spools.findIndex((s) => s.name === spool.name && s.color === spool.color) : -1;
+      return at < 0 ? null : at;
+    });
+    setPicked((all) => ({ ...Object.fromEntries(used.map((n, i) => [i, n])), ...all }));
+  }, [reopened, spools]);
 
   useEffect(() => {
     getJson<Spool[]>(`catalogs/${catalogId}/slicing/spools`)
@@ -464,6 +497,7 @@ function Workbench({
 
   // Keyed by the files, not the job: polling hands over a new job each time.
   const files = job?.files;
+  const jobId = job?.id;
   const plates = useMemo(
     () => (files ?? []).filter((f) => f.plate !== null).sort((a, b) => (a.plate ?? 0) - (b.plate ?? 0)),
     [files],
@@ -471,9 +505,11 @@ function Workbench({
   const download = job?.files.find((f) => f.plate === null) ?? null;
   // A slice opens on what it will print; without one there is the part.
   useEffect(() => {
-    setPlate(plates[0]?.id ?? null);
+    const at = new URLSearchParams(window.location.search);
+    const wanted = at.get("slice") === jobId ? Number(at.get("plate")) : 0;
+    setPlate((plates.find((p) => p.plate === wanted) ?? plates[0])?.id ?? null);
     setView(plates.length > 0 ? "gcode" : "model");
-  }, [plates]);
+  }, [plates, jobId]);
 
   // The part itself, plate by plate.
   const fileName = source?.file.name;
@@ -517,13 +553,17 @@ function Workbench({
 
   function openSlice(past: SliceJob) {
     setJob(past);
-    router.replace(`${labHref(slug, kind, fileId)}&slice=${past.id}`, { scroll: false });
+    router.replace(labUrl(slug, kind, fileId, { id: past.id }), { scroll: false });
+  }
+  function sliceNamed(next: SliceJob) {
+    setHistory((all) => all.map((h) => (h.id === next.id ? { ...h, name: next.name } : h)));
+    setJob((cur) => (cur?.id === next.id ? { ...cur, name: next.name } : cur));
   }
   function sliceDeleted(id: string) {
     setHistory((all) => all.filter((h) => h.id !== id));
     if (job?.id === id) {
       setJob(null); // back to the part
-      router.replace(labHref(slug, kind, fileId), { scroll: false });
+      router.replace(labUrl(slug, kind, fileId), { scroll: false });
     }
     refreshHistory();
   }
@@ -539,9 +579,21 @@ function Workbench({
 
   // The file's filaments, and any more the process prints with: a support
   // interface in another material, say, whatever the file itself uses.
+  const settings = useProcessSettings(
+    { catalogId, family, machine, process },
+    { kind, id: fileId },
+    useMemo(
+      () => reopened && { family: reopened.family, changes: reopened.presets.process.changes ?? {} },
+      [reopened],
+    ),
+  );
   const uses = useMemo(
-    () => (presets?.processes.find((p) => p.ref === process)?.facts.uses ?? {}) as Record<string, string[]>,
-    [presets, process],
+    () =>
+      filamentUses(
+        settings.values,
+        (presets?.processes.find((p) => p.ref === process)?.facts.uses ?? {}) as Record<string, string[]>,
+      ),
+    [presets, process, settings.values],
   );
   const slots = useMemo(() => {
     const own = source?.slots ?? [];
@@ -564,7 +616,7 @@ function Workbench({
   }, [presets, slots]);
   const chosen = filaments.slice(0, slots.length);
   const ready =
-    family && machine && process && slots.length > 0 && chosen.length === slots.length && chosen.every(Boolean);
+    family && machine && process && settings.ready && slots.length > 0 && chosen.length === slots.length && chosen.every(Boolean);
 
   /**
    * The spool a slot prints with: the one picked, else the one whose very
@@ -596,6 +648,7 @@ function Workbench({
           machine,
           process,
           filaments: chosen,
+          changes: settings.changes,
           spools: slots.map((_, i) => {
             const s = spoolOf(i);
             return s && { filament_id: s.filament_id, color: s.color };
@@ -610,6 +663,22 @@ function Workbench({
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Keep the changed settings as what the project's files start with. */
+  async function keepChanges(changes: Record<string, string>): Promise<string | null> {
+    if (!source) return null;
+    try {
+      const r = await fetch(`${API}/projects/${source.file.project_id}/slicing/default?family=${family}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ changes }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+      return null;
+    } catch (e) {
+      return (e as Error).message;
     }
   }
 
@@ -701,7 +770,7 @@ function Workbench({
                 <Alert.Content>
                   <Alert.Title>{t.past.reuse}</Alert.Title>
                   <Alert.Description className="flex flex-col items-start gap-2">
-                    <span>{best.presets.process.name}</span>
+                    <span>{best.name ?? best.presets.process.name}</span>
                     <PrintedBadge prints={best.prints} />
                     <Button size="sm" variant="secondary" onPress={() => openSlice(best)}>
                       {t.past.reuseOpen}
@@ -783,6 +852,7 @@ function Workbench({
                     onChange={(level, on) => saveDefault(level, on ? process : null)}
                   />
                 )}
+                {process && <ProcessSettingsButton state={settings} onKeep={keepChanges} />}
                 {slots.map((s, i) => (
                   <div key={s.slot} className="flex flex-col gap-3">
                     <PresetPicker
@@ -828,13 +898,6 @@ function Workbench({
             {error && <p className="text-sm text-danger">{error}</p>}
           </Card.Content>
         </Card>
-        {job && <Result job={job} download={download} onNoted={noted} />}
-        <SliceHistory
-          history={history}
-          openId={job?.id ?? null}
-          onOpen={openSlice}
-          onDeleted={sliceDeleted}
-        />
       </div>
       <div className="flex min-w-0 flex-col gap-2">
         {plates.length > 0 && (
@@ -879,6 +942,44 @@ function Workbench({
             )}
           </div>
         </div>
+        {/* What came of it, where it is being looked at. */}
+        {(job || history.length > 0) && (
+          <Card className="mt-2">
+            <Card.Header>
+              <Card.Title>{t.slices}</Card.Title>
+            </Card.Header>
+            <Card.Content className="grid items-start gap-4 xl:grid-cols-2">
+              {job && (
+                <Result
+                  job={job}
+                  download={download}
+                  onNoted={noted}
+                  projectHref={projectHref}
+                  print={
+                    shownNumber != null ? (
+                      <SendPrint
+                        catalogId={catalogId}
+                        slug={slug}
+                        sliceId={job.id}
+                        plate={shownNumber}
+                        name={job.name ?? job.input_name}
+                        seconds={shownStats?.seconds ?? null}
+                        picture={slicedPlates.find((p) => p.plate === shownNumber)?.picture ?? null}
+                      />
+                    ) : null
+                  }
+                />
+              )}
+              <SliceHistory
+                history={history}
+                openId={job?.id ?? null}
+                onOpen={openSlice}
+                onDeleted={sliceDeleted}
+                onNamed={sliceNamed}
+              />
+            </Card.Content>
+          </Card>
+        )}
       </div>
     </div>
   );
@@ -888,8 +989,13 @@ function Result({
   job,
   download,
   onNoted,
+  projectHref,
+  print,
 }: {
   job: SliceJob;
+  projectHref: string | null;
+  /** To send the plate being looked at to a printer. */
+  print: ReactNode;
   download: SliceJob["files"][number] | null;
   onNoted: (job: SliceJob) => void;
 }) {
@@ -897,7 +1003,7 @@ function Result({
   const t = dict.lab;
   if (job.status === "queued" || job.status === "running") {
     return (
-      <Card>
+      <Card className={INNER_CARD}>
         <Card.Content className="flex items-center gap-2 text-sm">
           <Spinner size="sm" />
           {t.stages[job.stage ?? "queued"] ?? t.slicing}
@@ -925,7 +1031,7 @@ function Result({
   }
   const s = job.summary;
   return (
-    <Card>
+    <Card className={INNER_CARD}>
       <Card.Header>
         <Card.Title className="flex items-center gap-2 text-sm">
           {t.result}
@@ -936,10 +1042,12 @@ function Result({
           )}
         </Card.Title>
         <Card.Description className="text-xs">
+          {job.name && <span className="block font-medium text-foreground">{job.name}</span>}
           {job.presets.process.name} · {job.family} {job.version}
         </Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-3 text-sm">
+        <SliceChanges job={job} />
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
           {s?.seconds != null && (
             <>
@@ -1007,7 +1115,8 @@ function Result({
             <span className="shrink-0 text-xs text-muted">{formatBytes(download.size_bytes)}</span>
           </a>
         )}
-        {download && <SaveSlice key={`save-${job.id}`} job={job} onChange={onNoted} />}
+        {download && print}
+        {download && <SaveSlice key={`save-${job.id}`} job={job} projectHref={projectHref} onChange={onNoted} />}
         {download && <SliceNotes key={job.id} job={job} onChange={onNoted} />}
       </Card.Content>
     </Card>

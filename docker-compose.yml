@@ -65,6 +65,18 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Finds and watches the printers; the only one that talks to them.
+  printers:
+    image: piezario-backend
+    container_name: piezario-printers
+    environment: *backend-env
+    command: ["python", "-m", "app.printers.bridge"]
+    volumes:
+      - files:/data/files:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   frontend:
     build: ./frontend
     container_name: piezario-frontend

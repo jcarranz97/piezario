@@ -239,6 +239,7 @@ def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
     user = db.get(User, run.requested_by_user_id) if run.requested_by_user_id else None
     return RunOut(
         id=run.id,
+        name=run.name,
         project_id=run.project_id,
         status=run.status.value,
         cache_hit=cache_hit,
@@ -343,6 +344,16 @@ def get_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> RunOut:
     return _out(db, member_run(db, caller, run_id))
 
 
+def name_run(
+    db: Session, caller: CallerInfo, run_id: uuid.UUID, name: str | None
+) -> RunOut:
+    """Give a run a name, or take it away. Member."""
+    run = member_run(db, caller, run_id)
+    run.name = name or None
+    db.commit()
+    return _out(db, run)
+
+
 def list_runs(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> list[RunOut]:
     """The project's recent runs, newest first. Member (FR-280)."""
     project = _member_project(db, caller, project_id)
@@ -389,6 +400,14 @@ def _fail(run: CustomizerRun, error: str, log: str | None = None) -> None:
 def _last_line(log: str) -> str:
     lines = [ln.strip() for ln in log.strip().splitlines() if ln.strip()]
     return lines[-1][:500] if lines else "The generator failed without saying why."
+
+
+def give_up(db: Session, run_id: uuid.UUID, why: str) -> None:
+    """Fail a run whose worker never got to say how it went. Commits."""
+    run = db.get(CustomizerRun, run_id)
+    if run is not None and run.status not in {JobStatus.DONE, JobStatus.FAILED}:
+        _fail(run, why)
+        db.commit()
 
 
 def execute(db: Session, run_id: uuid.UUID) -> None:
@@ -557,7 +576,8 @@ def expire(db: Session, now: dt.datetime | None = None) -> int:
 
     now = now or utcnow()
     cutoff = now - dt.timedelta(days=settings.CUSTOMIZER_EXPIRE_DAYS)
-    # A part whose slice was printed or commented on stays openable.
+    # One with a name was meant to be found again, and a part whose slice
+    # was named, printed or commented on stays openable.
     wanted = select(CustomizerRunFile.run_id).where(
         CustomizerRunFile.id.in_(feedback.runs_kept())
     )
@@ -567,6 +587,7 @@ def expire(db: Session, now: dt.datetime | None = None) -> int:
             CustomizerRun.expired_at.is_(None),
             func.coalesce(CustomizerRun.last_downloaded_at, CustomizerRun.finished_at)
             < cutoff,
+            CustomizerRun.name.is_(None),
             CustomizerRun.id.not_in(wanted),
         )
     ).all()

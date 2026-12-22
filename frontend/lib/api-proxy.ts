@@ -32,7 +32,8 @@ export async function forward(
     cache: "no-store",
   });
   if (upstream.status === 204) return new Response(null, { status: 204 });
-  return new Response(await upstream.text(), {
+  // As bytes: a camera's picture passes through here too.
+  return new Response(await upstream.arrayBuffer(), {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
   });

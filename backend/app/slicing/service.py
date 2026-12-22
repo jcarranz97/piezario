@@ -18,7 +18,7 @@ import shutil
 import uuid
 import zipfile
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -49,9 +49,18 @@ from app.jobs import service as jobs
 from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member
+from app.printers.models import RUNNING, PrintJob, PrintStatus
 from app.projects.models import Project, ProjectFile
 from app.slices import extract, plates as slice_plates
-from app.slicing import families, feedback, inspect3mf, installer, prepare, presets
+from app.slicing import (
+    families,
+    feedback,
+    inspect3mf,
+    installer,
+    prepare,
+    presets,
+    process_settings as ps,
+)
 from app.slicing.models import (
     CatalogPresetChoice,
     ProjectPresetDefaults,
@@ -69,8 +78,11 @@ from app.slicing.schemas import (
     PresetDefaultsIn,
     PresetOut,
     PresetsOut,
+    ProcessSettingOut,
+    ProcessSettingsOut,
     ProjectDefaultsIn,
     ReleaseOut,
+    SliceChangeOut,
     SliceCostOut,
     SliceFileOut,
     SliceIn,
@@ -674,8 +686,78 @@ def save_project_defaults(
         else:
             slots.pop(str(slot), None)
     row.filaments = slots
+    if data.changes is not None:
+        row.changes = _clean(family, data.changes)
     row.updated_by_user_id = caller.user.id
     db.commit()
+
+
+def _clean(family: str, changes: dict[str, str]) -> dict[str, str]:
+    try:
+        return ps.clean_all(family, changes)
+    except ps.SettingError as exc:
+        raise SlicingError("SLICE_SETTING_INVALID", str(exc)) from exc
+
+
+def process_settings(
+    db: Session,
+    caller: CallerInfo,
+    catalog_id: uuid.UUID,
+    preset: tuple[str, str, str],
+    file: tuple[str, uuid.UUID] | None,
+) -> ProcessSettingsOut:
+    """A process's settings, and what a file and its project change. Member.
+
+    ``preset`` is the family and the machine's and process's references.
+    """
+    _member_catalog(db, caller, catalog_id)
+    family, machine, process = preset
+    v = _require_active(db, family)
+    try:
+        ctx = _ctx(db, catalog_id, v)
+        m = presets.resolve(ctx, "machine", machine)
+        values = presets.resolve(ctx, "process", process, m.vendor).settings
+    except presets.PresetError as exc:
+        raise SlicingError("SLICE_PRESET_INVALID", str(exc)) from exc
+    own_values = ps.defaults(presets.version_root(v.folder))
+    has = own_values if own_values is not None else values
+    listed = [
+        ProcessSettingOut(
+            key=s.key,
+            label=s.label,
+            kind=s.kind,
+            tab=s.tab,
+            group=s.group,
+            unit=s.unit,
+            low=s.low,
+            high=s.high,
+            choices=list(ps.choices(family, s)),
+            advanced=s.advanced,
+            when=[(w.key, list(w.values), w.other) for w in s.when],
+            value=ps.one(values[s.key] if s.key in values else has[s.key]),
+        )
+        for s in ps.SETTINGS.values()
+        if s.key in has
+    ]
+    out = ProcessSettingsOut(settings=listed, own={}, left_out=[], project={})
+    if file is None:
+        return out
+    src = _source(db, caller, *file)
+    if src.project.catalog_id != catalog_id:
+        raise NotFoundError("file")
+    row = db.get(ProjectPresetDefaults, (src.project.id, family))
+    out.project = {k: x for k, x in (row.changes if row else {}).items() if k in has}
+    if src.rel_path.lower().endswith(".3mf"):
+        with storage.open_blob(src.key) as handle:
+            changes = inspect3mf.inspect(handle).changes
+        for key, value in changes.items():
+            usable = ps.fit(family, key, value) if key in has else None
+            if usable is None:
+                s = ps.SETTINGS.get(key)
+                out.left_out.append(s.label if s else key)
+            else:
+                out.own[key] = usable
+    return out
 
 
 def _own_choice(
@@ -931,17 +1013,47 @@ def lab_source(
 
 
 def _resolve_all(
-    ctx: presets.Context, machine: str, process: str, filaments: list[str]
+    ctx: presets.Context,
+    machine: str,
+    process: str,
+    filaments: list[str],
+    changes: dict[str, str],
 ) -> tuple[presets.Resolved, presets.Resolved, list[presets.Resolved]]:
     m = presets.resolve(ctx, "machine", machine)
     p = presets.resolve(ctx, "process", process, m.vendor)
+    p = replace(p, settings=ps.apply(p.settings, changes))
     fs = [presets.resolve(ctx, "filament", f, m.vendor) for f in filaments]
     return m, p, fs
 
 
+def _for_cli(
+    m: presets.Resolved,
+    p: presets.Resolved,
+    fs: list[presets.Resolved],
+    changes: dict[str, str],
+) -> list[dict[str, Any]]:
+    """The settings as the command line takes them, saying which were changed.
+
+    A slicer's project says so too, and Bambu Studio goes by it: a tree
+    support nobody is known to have asked for becomes a normal one.
+    """
+    files = [presets.for_cli(r) for r in (m, p, *fs)]
+    changed = set(changes)
+    if ps.one(p.settings.get("support_type")) == "tree(auto)":
+        changed.add("support_type")
+    if changed:
+        files[1][prepare.CHANGED] = [";".join(sorted(changed))]
+    return files
+
+
+def _changes(job: SliceJob) -> dict[str, str]:
+    process = job.presets.get("process")
+    return dict(process.get("changes") or {}) if isinstance(process, dict) else {}
+
+
 # How a slice is run, beyond its file and presets. Raised when that
 # changes, so a result made the old way is not handed back as the same.
-RECIPE = 3
+RECIPE = 5
 
 
 def _key(
@@ -1011,8 +1123,11 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
     src = _source(db, caller, body.file_kind, body.file_id)
     v = _require_active(db, body.family)
     ctx = _ctx(db, src.project.catalog_id, v)
+    changes = _clean(body.family, body.changes)
     try:
-        m, p, fs = _resolve_all(ctx, body.machine, body.process, body.filaments)
+        m, p, fs = _resolve_all(
+            ctx, body.machine, body.process, body.filaments, changes
+        )
     except presets.PresetError as exc:
         raise SlicingError("SLICE_PRESET_INVALID", str(exc)) from exc
     needed = max(presets.filament_uses(p.settings), default=1)
@@ -1021,7 +1136,7 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
             "SLICE_FILAMENT_MISSING",
             f"This process prints with filament {needed}; choose one for it.",
         )
-    files = [presets.for_cli(r) for r in (m, p, *fs)]
+    files = _for_cli(m, p, fs, changes)
     spools = _spools(db, src.project.catalog_id, body.spools, len(fs))
     key = _key(src.sha, v, files, spools)
     cached = db.scalar(
@@ -1055,7 +1170,8 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
         slicer_version_id=v.id,
         presets={
             "machine": {"ref": m.ref, "name": m.name},
-            "process": {"ref": p.ref, "name": p.name},
+            "process": {"ref": p.ref, "name": p.name}
+            | ({"changes": changes} if changes else {}),
             "filaments": [
                 {"ref": f.ref, "name": f.name} | ({"spool": s} if s else {})
                 for f, s in zip(fs, spools, strict=True)
@@ -1133,6 +1249,14 @@ def _colours(path: Path, own: list[str | None]) -> list[str]:
     ]
 
 
+def _write_process(root: Path, process: dict[str, Any], suffix: str) -> None:
+    # A 3MF says itself what was changed, for each of its presets.
+    said = {
+        k: v for k, v in process.items() if k != prepare.CHANGED or suffix != ".3mf"
+    }
+    (root / "process.json").write_text(json.dumps(said), encoding="utf-8")
+
+
 def _write_run(  # noqa: PLR0913, PLR0917
     root: Path,
     data: bytes | None,
@@ -1156,7 +1280,7 @@ def _write_run(  # noqa: PLR0913, PLR0917
     machine, process, *filaments = files
     process["curr_bed_type"] = prepare.bed_type(root / name, machine)
     (root / "machine.json").write_text(json.dumps(machine), encoding="utf-8")
-    (root / "process.json").write_text(json.dumps(process), encoding="utf-8")
+    _write_process(root, process, suffix)
     names: list[str] = []
     for i, f in enumerate(filaments, start=1):
         fname = f"filament_{i}.json"
@@ -1193,15 +1317,40 @@ def _prepare_input(
     if suffix != ".3mf":
         return None
     try:
-        reads = _family(v.family).reads or v.version
-        if prepare.prepare(root / "input.3mf", files, reads):
+        reads = _family(v.family).reads
+        if prepare.prepare(
+            root / "input.3mf", files, reads or v.version, renew=reads is None
+        ):
             logger.info("slice %s: project settings added to the input", job.id)
     except prepare.AlreadySlicedError:
         return "This file is already sliced: it holds G-code, not a model."
     return None
 
 
-def _result_error(root: Path, exit_code: int) -> str:
+# Where the slicers say, in their log only, what was wrong with a setting.
+_REASON = re.compile(
+    r"Param values in 3mf/config error:\s*\n(?P<params>(?:[a-z0-9_]+: .+\n?)+)"
+    r"|got error when validate: (?P<check>.+)"
+)
+
+
+def _reason(log: str) -> str | None:
+    m = _REASON.search(log)
+    if m is None:
+        return None
+    if m["check"]:
+        return m["check"].strip()
+    lines: list[str] = []
+    for line in m["params"].strip().splitlines():
+        key, _, said = line.partition(": ")
+        s = ps.SETTINGS.get(key)
+        lines.append(f"{s.label if s else key}: {said}")
+    return "; ".join(lines)
+
+
+def _result_error(root: Path, exit_code: int, log: str = "") -> str:
+    if reason := _reason(log):
+        return f"The slicer refused the settings. {reason}"
     try:
         result = json.loads((root / RESULT).read_text(encoding="utf-8"))
         code = int(result.get("return_code", exit_code))
@@ -1235,6 +1384,7 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
             _ref(refs["machine"]),
             _ref(refs["process"]),
             [_ref(f) for f in refs["filaments"]],
+            _changes(job),
         )
     except presets.PresetError as exc:
         _fail(job, str(exc))
@@ -1245,7 +1395,7 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
         _fail(job, "The file to slice no longer exists.")
         _finish(db, job)
         return
-    files = [presets.for_cli(r) for r in (m, p, *fs)]
+    files = _for_cli(m, p, fs, _changes(job))
     root = rundir.assemble(job.id, [])
     own_colours = [
         ((slot.get("spool") or {}).get("hex") if isinstance(slot, dict) else None)
@@ -1280,14 +1430,28 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
                 outcome.log,
             )
         elif outcome.exit_code != 0 or not out.is_file():
-            _fail(job, _result_error(root, outcome.exit_code or 0), outcome.log)
+            _fail(
+                job,
+                _result_error(root, outcome.exit_code or 0, outcome.log),
+                outcome.log,
+            )
         else:
             _store(db, job, out, outcome.log)
+            _compare(job, presets.version_root(v.folder), out, p.settings)
     except RunnerError as exc:
         _fail(job, str(exc))
     finally:
         rundir.remove(job.id)
     _finish(db, job)
+
+
+def give_up(db: Session, slice_id: uuid.UUID, why: str) -> None:
+    """Fail a slice whose worker never got to say how it went. Commits."""
+    job = db.get(SliceJob, slice_id)
+    if job is not None and job.status not in {JobStatus.DONE, JobStatus.FAILED}:
+        _fail(job, why)
+        rundir.remove(job.id)
+        _finish(db, job)
 
 
 # What the command line says when the prime tower has no room where it is.
@@ -1313,7 +1477,7 @@ def _run(  # noqa: PLR0913, PLR0917
     outcome = None
     for spot in spots:
         placed = process if spot is None else _with_tower(process, spot)
-        (root / "process.json").write_text(json.dumps(placed), encoding="utf-8")
+        _write_process(root, placed, Path(argv[-1]).suffix)
         for stale in (OUTPUT, RESULT):
             (root / stale).unlink(missing_ok=True)
         outcome = get_runner().run(
@@ -1370,6 +1534,34 @@ def _summary(out: Path) -> dict[str, Any]:
         ],
         "per_plate": per_plate,
     }
+
+
+def _compare(job: SliceJob, root: Path, out: Path, given: dict[str, Any]) -> None:
+    """Note the changes the slicer did not take, and learn its own values.
+
+    It puts something else in place of a value it does not accept, and
+    says nothing.
+    """
+    try:
+        with zipfile.ZipFile(out) as z:
+            used = json.loads(z.read(prepare.SETTINGS))
+    except (KeyError, ValueError, zipfile.BadZipFile):
+        return
+    changes = _changes(job)
+    if not changes:
+        try:
+            ps.learn(root, used, given)
+        except OSError:
+            logger.exception("slice %s: the slicer's values were not kept", job.id)
+        return
+    other = {
+        k: ps.one(used[k])
+        for k, v in changes.items()
+        if k in used and not ps.same(used[k], v)
+    }
+    if other:
+        process = job.presets["process"] | {"used": other}
+        job.presets = job.presets | {"process": process}
 
 
 def _store(db: Session, job: SliceJob, out: Path, log: str) -> None:
@@ -1492,6 +1684,19 @@ def _costs(
     return _cost(rates, job.summary, spools), plates
 
 
+def _changes_out(job: SliceJob) -> list[SliceChangeOut]:
+    process = job.presets.get("process")
+    used = process.get("used") or {} if isinstance(process, dict) else {}
+    return [
+        SliceChangeOut(
+            label=ps.SETTINGS[k].label if k in ps.SETTINGS else k,
+            value=ps.describe(k, v),
+            used=ps.describe(k, used[k]) if k in used else None,
+        )
+        for k, v in _changes(job).items()
+    ]
+
+
 def _out(
     db: Session,
     job: SliceJob,
@@ -1525,7 +1730,9 @@ def _out(
         family=job.family,
         version=v.version if v else "?",
         presets=job.presets,
+        changes=_changes_out(job),
         input_name=job.input_name,
+        name=job.name,
         project_id=job.project_id,
         project_title=project.title if project else None,
         file_kind=kind,
@@ -1669,8 +1876,34 @@ def save_to_project(
     return _out(db, job, caller.user.id)
 
 
+def name_slice(
+    db: Session, caller: CallerInfo, slice_id: uuid.UUID, name: str | None
+) -> SliceOut:
+    """Give a slice a name, or take it away. Member."""
+    job = _member_job(db, caller, slice_id)
+    job.name = name or None
+    db.commit()
+    return _out(db, job, caller.user.id)
+
+
 def remove_rows(db: Session, caller: CallerInfo, job: SliceJob) -> set[str]:
-    """Delete a slice's rows, unsaved; the stored files it leaves behind."""
+    """Delete a slice's rows, unsaved; the stored files it leaves behind.
+
+    Not while a printer has it to print, or is printing it.
+    """
+    if db.scalar(
+        select(
+            exists().where(
+                PrintJob.slice_job_id == job.id,
+                PrintJob.status.in_([*RUNNING, PrintStatus.QUEUED]),
+            )
+        )
+    ):
+        raise SlicingError(
+            "SLICE_PRINTING",
+            "This slice is in a printer's queue; take it out of there first.",
+            status_code=409,
+        )
     keys = set(
         db.scalars(
             select(SliceJobFile.storage_key).where(SliceJobFile.job_id == job.id)

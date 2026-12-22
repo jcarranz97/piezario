@@ -5,9 +5,12 @@ same job and no broker is needed.
 """
 
 import datetime as dt
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.jobs.models import Job, JobStatus
@@ -57,15 +60,55 @@ def finish(db: Session, job: Job, error: str | None = None) -> None:
     db.commit()
 
 
-def requeue_stale(db: Session, older_than: dt.timedelta) -> int:
-    """Put back jobs left running by a worker that died. Commits."""
-    cutoff = utcnow() - older_than
-    jobs = db.scalars(
-        select(Job).where(Job.status == JobStatus.RUNNING, Job.started_at < cutoff)
+# Jobs that may simply be run again from the start.
+AGAIN = {RUN_SLICE, RUN_CUSTOMIZER}
+TRIES = 2
+# Between a job being marked running and its worker holding it.
+SETTLE = dt.timedelta(seconds=30)
+CUT_SHORT = "It was cut short more than once: the worker stopped while running it."
+
+
+def _lock(job_id: uuid.UUID) -> int:
+    return int.from_bytes(job_id.bytes[:8], "big", signed=True)
+
+
+@contextmanager
+def holding(db: Session, job_id: uuid.UUID) -> Iterator[None]:
+    """Hold a job while it runs, on a connection of its own.
+
+    However the worker dies, the database lets go of it then, which is how
+    ``recover`` knows.
+    """
+    engine = db.get_bind().engine
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(select(func.pg_advisory_lock(_lock(job_id))))
+        try:
+            yield
+        finally:
+            conn.execute(select(func.pg_advisory_unlock(_lock(job_id))))
+
+
+def recover(db: Session) -> list[Job]:
+    """Put back the jobs of workers that died; those given up on. Commits.
+
+    One that is cut short every time is most likely what kills them.
+    """
+    given_up: list[Job] = []
+    rows = db.scalars(
+        select(Job).where(
+            Job.status == JobStatus.RUNNING, Job.started_at < utcnow() - SETTLE
+        )
     ).all()
-    for job in jobs:
+    for job in rows:
+        if not db.scalar(select(func.pg_try_advisory_xact_lock(_lock(job.id)))):
+            continue  # somebody is at it
+        if job.kind in AGAIN and job.attempts < TRIES:
+            job.status = JobStatus.QUEUED
+            job.run_after = utcnow()
+            continue
         job.status = JobStatus.FAILED
         job.error = "The worker stopped while running this job."
         job.finished_at = utcnow()
+        given_up.append(job)
     db.commit()
-    return len(jobs)
+    return given_up

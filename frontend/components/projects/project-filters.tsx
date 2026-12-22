@@ -26,10 +26,12 @@ export function ProjectFilters({
   categories,
   tags,
   capabilities,
+  places,
 }: {
   categories: Facet[];
   tags: Facet[];
   capabilities: Facet[];
+  places: Facet[];
 }) {
   const { dict } = useI18n();
   const t = dict.projects;
@@ -61,7 +63,7 @@ export function ProjectFilters({
 
   const selectedCaps = params.getAll("cap");
   const active = Boolean(
-    params.get("q") || params.get("category") || params.get("tag") || selectedCaps.length,
+    params.get("q") || params.get("category") || params.get("tag") || params.get("place") || selectedCaps.length,
   );
 
   return (
@@ -136,12 +138,43 @@ export function ProjectFilters({
             </Select.Popover>
           </Select>
         )}
+        {places.length > 0 && (
+          <Select
+            aria-label={dict.selling.title}
+            selectedKey={params.get("place") ?? ALL}
+            onSelectionChange={(key) => update({ place: key === ALL ? null : String(key) })}
+            className="min-w-40"
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item id={ALL} textValue={dict.selling.any}>
+                  {dict.selling.any}
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item id="*" textValue={dict.selling.anywhere}>
+                  {dict.selling.anywhere}
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                {places.map((p) => (
+                  <ListBox.Item key={p.value} id={p.value} textValue={p.value}>
+                    {p.value} <span className="text-muted">({p.count})</span>
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        )}
         {active && (
           <Button
             variant="ghost"
             onPress={() => {
               setSearch("");
-              update({ q: null, category: null, tag: null, cap: null });
+              update({ q: null, category: null, tag: null, place: null, cap: null });
             }}
           >
             {t.clear}

@@ -7,6 +7,12 @@ export function projectUrl(slug: string, path: string): string {
   return `/${slug}/projects/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** A file in the Lab, on one of its slices if given. */
+export function labUrl(slug: string, kind: string, fileId: string, slice?: { id: string; plate?: number }): string {
+  const at = slice ? `&slice=${slice.id}${slice.plate ? `&plate=${slice.plate}` : ""}` : "";
+  return `/${slug}/lab?kind=${kind}&file=${fileId}${at}`;
+}
+
 /** A file through the frontend's own route, which adds the session. */
 export function fileUrl(fileId: string, opts: { download?: boolean } = {}): string {
   return `/api/files/${fileId}${opts.download ? "?download=1" : ""}`;
