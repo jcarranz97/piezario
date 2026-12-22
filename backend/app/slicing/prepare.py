@@ -11,8 +11,11 @@ Studio keeps its plates) do not, and the command line crashes.
 
 So such a file is given project settings before it is sliced: the
 presets chosen in the Lab, merged the way a slicer saves them, with a
-filament's values listed once per slot. They only have to be present;
-the presets handed on the command line are what the slice uses.
+filament's values listed once per slot.
+
+A file that has settings has them replaced the same way. What the presets
+do not mention would otherwise come from the file, and a file saved for
+another printer slices with that printer's bed and tower, or not at all.
 """
 
 import json
@@ -28,7 +31,20 @@ SETTINGS = "Metadata/project_settings.config"
 MODEL = "3D/3dmodel.model"
 MODEL_SETTINGS = "Metadata/model_settings.config"
 _BAMBU_APP = re.compile(rb'<metadata name="Application">\s*BambuStudio-', re.IGNORECASE)
+_BAMBU_VERSION = re.compile(
+    rb'(<metadata name="Application">\s*BambuStudio-)([\d.]+)', re.IGNORECASE
+)
 HEAD_BYTES = 4096
+TOWER_ROOM = 60  # mm a tower needs from the bed's far edges
+DEFAULT_BED = "Textured PEI Plate"
+BED_TYPES = {
+    DEFAULT_BED,
+    "High Temp Plate",
+    "Engineering Plate",
+    "Cool Plate",
+    "Supertack Plate",
+    "Textured Cool Plate",
+}
 DEFAULT_COLOUR = "#F2754E"  # the slicers' own
 
 # Keys that describe a preset rather than set anything.
@@ -103,9 +119,64 @@ def project_settings(
     return out
 
 
-def prepare(path: Path, files: list[dict[str, Any]]) -> bool:
-    """Complete a 3MF in place if the command line would crash on it.
+def bed_type(path: Path, machine: dict[str, Any]) -> str:
+    """The build plate to slice for, which decides the bed's temperature.
 
+    Left unsaid, the command line takes a cool plate: PLA at 35 °C, and
+    PETG on a cold bed. The file's own plate counts when it was saved for
+    this printer; otherwise it is the printer's usual one.
+    """
+    if path.suffix == ".3mf":
+        with path.open("rb") as handle:
+            seen = inspect3mf.inspect(handle)
+        if seen.bed_type in BED_TYPES and seen.printer_model == machine.get(
+            "printer_model"
+        ):
+            return str(seen.bed_type)
+    usual = machine.get("default_bed_type")
+    return str(usual) if usual in BED_TYPES else DEFAULT_BED
+
+
+def tower_spots(path: Path, bed: tuple[float, float]) -> list[tuple[str, str] | None]:
+    """Where to try the prime tower, in order; None is the preset's own.
+
+    The command line does not look for room as the desktop does: it fails
+    when the tower leaves the bed or meets a part. The file's own spot is
+    the likeliest, then the bed's edges.
+    """
+    tower = None
+    if path.suffix == ".3mf":
+        with path.open("rb") as handle:
+            tower = inspect3mf.inspect(handle).tower
+    w, h = bed
+    near, far = "15", f"{w - TOWER_ROOM:g}"
+    middle, back = f"{h * 0.55:g}", f"{h - TOWER_ROOM:g}"
+    corners = [(near, middle), (far, middle), (far, near), (near, back), (near, near)]
+    return [tower, *corners]
+
+
+def _relabelled(head: bytes, reads: str | None) -> bytes:
+    """A model whose version the command line would refuse, as one it reads.
+
+    It turns away a project saved by a newer Bambu Studio for its number
+    alone, though it reads what is in it.
+    """
+    m = _BAMBU_VERSION.search(head)
+    if reads is None or m is None:
+        return head
+    if _version(m[2].decode()) <= _version(reads):
+        return head
+    return head[: m.start(2)] + reads.encode() + head[m.end(2) :]
+
+
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in text.split(".") if n.isdigit())
+
+
+def prepare(path: Path, files: list[dict[str, Any]], reads: str | None = None) -> bool:
+    """Give a 3MF in place the settings it is to be sliced with.
+
+    ``reads`` is the newest Bambu Studio version the command line accepts.
     True when it was changed. Raises ``AlreadySlicedError`` for a
     ``.gcode.3mf``.
     """
@@ -113,20 +184,28 @@ def prepare(path: Path, files: list[dict[str, Any]]) -> bool:
         with zipfile.ZipFile(path) as z:
             if is_sliced(z):
                 raise AlreadySlicedError
-            if SETTINGS in z.namelist() or not _bambu_dialect(z):
+            if SETTINGS not in z.namelist() and not _bambu_dialect(z):
                 return False
     except zipfile.BadZipFile:
         return False  # the slicer reports it in its own words
     with path.open("rb") as handle:
-        colours = [s.color for s in inspect3mf.inspect(handle).slots]
+        seen = inspect3mf.inspect(handle)
+    settings = project_settings(files, [s.color for s in seen.slots])
+    if seen.tower:  # where it stood among the parts is the file's to say
+        settings["wipe_tower_x"] = [seen.tower[0]]
+        settings["wipe_tower_y"] = [seen.tower[1]]
     tmp = path.with_suffix(".tmp")
     with (
         zipfile.ZipFile(path) as src,
         zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst,
     ):
         for info in src.infolist():
+            if info.filename == SETTINGS:
+                continue
             with src.open(info) as r, dst.open(info.filename, "w") as w:
+                if info.filename == MODEL:
+                    w.write(_relabelled(r.read(HEAD_BYTES), reads))
                 shutil.copyfileobj(r, w, 1024 * 1024)
-        dst.writestr(SETTINGS, json.dumps(project_settings(files, colours), indent=1))
+        dst.writestr(SETTINGS, json.dumps(settings, indent=1))
     tmp.replace(path)
     return True

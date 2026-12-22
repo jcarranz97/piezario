@@ -86,7 +86,11 @@ def parse(xml: str) -> Summary:
     seconds: Decimal | None = None
     slots: dict[int, dict[str, Any]] = {}
     for body in plates:
-        out.grams = _add(out.grams, _num(_meta(body, "weight")))
+        weight = _num(_meta(body, "weight"))
+        if weight is None:  # Bambu Studio leaves some empty
+            for tag in _FILAMENT.findall(body):
+                weight = _add(weight, _num(_attr(tag, "used_g")))
+        out.grams = _add(out.grams, weight)
         seconds = _add(seconds, _num(_meta(body, "prediction")))
         out.printer = out.printer or _meta(body, "printer_model_id")
         out.nozzle = out.nozzle or _meta(body, "nozzle_diameters")

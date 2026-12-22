@@ -29,7 +29,9 @@ from app.slicing.schemas import (
     SliceOut,
     SlicerFamilyOut,
     SlicerVersionOut,
+    SliceSaveIn,
     SourceFileOut,
+    SpoolOut,
 )
 
 router = APIRouter(tags=["slicing"])
@@ -56,6 +58,12 @@ def list_presets(  # noqa: PLR0913, PLR0917
 ) -> PresetsOut:
     """Machines, and for one machine the processes and filaments that suit it."""
     return service.list_presets(db, caller, catalog_id, family, machine, project)
+
+
+@router.get("/catalogs/{catalog_id}/slicing/spools", response_model=list[SpoolOut])
+def list_spools(db: DbSession, caller: Caller, catalog_id: uuid.UUID) -> list[SpoolOut]:
+    """The inventory's spools, to give the slots."""
+    return service.list_spools(db, caller, catalog_id)
 
 
 @router.get("/catalogs/{catalog_id}/slicing/choice", response_model=PresetChoiceOut)
@@ -152,6 +160,14 @@ def start_slice(db: DbSession, caller: Caller, body: SliceIn) -> SliceOut:
 def get_slice(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
     """One slice, to poll."""
     return service.get(db, caller, slice_id)
+
+
+@router.post("/slices/{slice_id}/save", response_model=SliceOut)
+def save_to_project(
+    db: DbSession, caller: Caller, slice_id: uuid.UUID, body: SliceSaveIn
+) -> SliceOut:
+    """Keep a slice as one of its project's files."""
+    return service.save_to_project(db, caller, slice_id, replace=body.replace)
 
 
 @router.delete("/slices/{slice_id}", status_code=204)

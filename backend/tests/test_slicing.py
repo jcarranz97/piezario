@@ -13,6 +13,7 @@ import json
 import shutil
 import uuid
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -20,8 +21,9 @@ from sqlalchemy import select
 
 from app import storage
 from app.catalogs.models import CatalogMember
+from app.inventory.models import Filament
 from app.models import utcnow
-from app.projects.models import ProjectFile
+from app.projects.models import Project, ProjectFile
 from app.slices import plates as slice_plates
 from app.slicing import inspect3mf, installer, prepare, presets, service
 from app.slicing.families import FAMILIES
@@ -43,6 +45,11 @@ seen = {n: json.load(open(n)) for n in settings + filaments}
 fil = seen[filaments[0]]
 if fil.get("name") == "Crash":
     sys.exit(139)
+process = seen["process.json"]
+if process.get("tower_fits") not in (None, process.get("wipe_tower_x")):
+    said = "Found G-code outside of the printable area."
+    json.dump({"return_code": -100, "error_string": said}, open("result.json", "w"))
+    sys.exit(156)
 info = (
     '<config><plate><metadata key="index" value="1"/>'
     '<metadata key="prediction" value="469"/><metadata key="weight" value="2.08"/>'
@@ -294,15 +301,11 @@ def test_only_admins_manage_slicers(client, db, make_user):
 
 def test_release_files_are_matched_per_family():
     names = {
-        "orca-slicer": "OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.4.AppImage",
         "snapmaker-orca": "Snapmaker_Orca_Linux_ubuntu_2404_V2.3.5.zip",
         "bambu-studio": "BambuStudio_ubuntu24.04-v02.09.02.65-20261208142859.AppImage",
     }
     for key, name in names.items():
         assert FAMILIES[key].asset.match(name), key
-    assert not FAMILIES["orca-slicer"].asset.match(
-        "OrcaSlicer_Linux_AppImage_Ubuntu2404_aarch64_V2.5.4.AppImage"
-    )
     assert not FAMILIES["bambu-studio"].asset.match(
         "BambuStudio_ubu22-v02.09.02.62-20261124164959.AppImage"
     )
@@ -728,16 +731,43 @@ def test_a_generated_3mf_gets_project_settings(
     assert [f["rel_path"] for f in listed] == ["card.3mf"]
 
 
-def test_a_slicer_made_3mf_is_left_alone(tmp_path):
-    keep = tmp_path / "keep.3mf"
-    with zipfile.ZipFile(keep, "w") as z:
-        z.writestr("3D/3dmodel.model", GENERATED_MODEL)
-        z.writestr("Metadata/project_settings.config", "{}")
-    assert not prepare.prepare(keep, [])
+def test_a_files_settings_give_way_to_the_presets(tmp_path):
+    """What the presets leave unsaid must not come from another printer."""
+    machine = {"name": "U1", "printer_model": "Snapmaker U1"}
+    files = [machine, {"name": "std", "layer_height": "0.2"}, {"name": "PLA"}]
+    path = tmp_path / "foreign.3mf"
+
+    def write_settings(**settings) -> None:
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("3D/3dmodel.model", GENERATED_MODEL)
+            z.writestr("Metadata/project_settings.config", json.dumps(settings))
+
+    write_settings(
+        printer_model="Bambu Lab A1",
+        curr_bed_type="Cool Plate",
+        printer_structure="i3",
+        filament_colour=["#FF8899"],
+    )
+    # Another printer's plate says nothing; this printer's own does.
+    assert prepare.bed_type(path, machine) == "Textured PEI Plate"
+    usual = machine | {"default_bed_type": "High Temp Plate"}
+    assert prepare.bed_type(path, usual) == "High Temp Plate"
+    assert prepare.prepare(path, files)
+    with zipfile.ZipFile(path) as z:
+        assert z.namelist().count("Metadata/project_settings.config") == 1
+        cfg = json.loads(z.read("Metadata/project_settings.config"))
+    assert "printer_structure" not in cfg
+    assert cfg["printer_settings_id"] == "U1"
+    assert cfg["filament_colour"] == ["#FF8899"]  # the part's own
+
+    write_settings(printer_model="Snapmaker U1", curr_bed_type="Cool Plate")
+    assert prepare.bed_type(path, usual) == "Cool Plate"
+    assert prepare.bed_type(tmp_path / "part.stl", machine) == "Textured PEI Plate"
+
     plain = tmp_path / "plain.3mf"
     with zipfile.ZipFile(plain, "w") as z:
         z.writestr("3D/3dmodel.model", "<model/>")
-    assert not prepare.prepare(plain, [])
+    assert not prepare.prepare(plain, files)
 
 
 def test_a_renamed_parent_is_followed(client, db, gh_catalog, ready):
@@ -1127,3 +1157,218 @@ def test_a_slice_is_deleted_for_good(client, db, make_user, gh_catalog, ready):
     body["process"] = "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)"
     again = client.post("/api/v1/slices", headers=headers, json=body).json()
     assert again["status"] == "queued"
+
+
+def test_included_pieces_are_part_of_a_preset(db, tmp_path, monkeypatch):
+    """Bambu Studio keeps a printer's start G-code in a file of its own."""
+    monkeypatch.setattr(presets, "version_root", lambda _folder: tmp_path)
+    parent = {"type": "machine", "name": "base", "machine_start_gcode": "G28"}
+    piece = {"name": "P1S start", "machine_start_gcode": "M620 S0A", "a": "piece"}
+    printer = {
+        "type": "machine",
+        "name": "P1S",
+        "instantiation": "true",
+        "inherits": "base",
+        "include": ["P1S start"],
+        "a": "own",
+    }
+    for data in (parent, piece, printer):
+        _json(tmp_path, f"BBL/machine/{data['name']}.json", data)
+    _json(
+        tmp_path,
+        "BBL/machine/broken.json",
+        printer | {"name": "broken", "include": ["gone"]},
+    )
+    presets.build_index(tmp_path)
+    presets._index.cache_clear()  # noqa: SLF001
+    ctx = presets.Context(db, None, "bambu-studio", "bs")
+    got = presets.resolve(ctx, "machine", "system:P1S").settings
+    assert got["machine_start_gcode"] == "M620 S0A"  # over the parent's
+    assert got["a"] == "own"  # under the preset's
+    assert got["name"] == "P1S"
+    assert "include" not in got
+    with pytest.raises(presets.PresetError, match="gone"):
+        presets.resolve(ctx, "machine", "system:broken")
+    presets._index.cache_clear()  # noqa: SLF001
+
+
+def test_bambu_studio_plates_are_read_too(tmp_path):
+    path = tmp_path / "b.gcode.3mf"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "Metadata/slice_info.config",
+            '<config><plate><metadata key="index" value="1"/>'
+            '<metadata key="prediction" value="4441"/>'
+            '<metadata key="weight" value=""/>'
+            '<filament id="1" type="PLA" color="#E8AFCF" used_m="14" used_g="41.75"/>'
+            "</plate></config>",
+        )
+        z.writestr(
+            "Metadata/plate_1.gcode",
+            "; model printing time: 1h 13m 41s; total estimated time: 1h 14m 1s\n"
+            "; total layer number: 242\n; curr_bed_type = Textured PEI Plate\n"
+            "M190 S55 ; wait\nM190 S50\n",
+        )
+    with path.open("rb") as handle:
+        (plate,) = slice_plates.read(handle)
+    assert plate["grams"] == 41.75  # its weight was left empty
+    assert plate["prepare_seconds"] == 20
+    assert plate["layers"] == 242
+    assert (plate["bed_type"], plate["bed_temperature"]) == ("Textured PEI Plate", 55)
+
+
+def _slice(client, db, headers, ready, **extra):
+    body = {
+        "file_kind": "project",
+        "file_id": str(ready.id),
+        "family": "snapmaker-orca",
+        "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        "process": "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+        "filaments": ["system:Generic PLA"],
+    } | extra
+    made = client.post("/api/v1/slices", headers=headers, json=body)
+    if made.status_code != 202:
+        return made.json()
+    service.execute(db, uuid.UUID(made.json()["id"]))
+    return client.get(f"/api/v1/slices/{made.json()['id']}", headers=headers).json()
+
+
+def test_a_slice_is_saved_into_its_project(client, db, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    first = _slice(client, db, headers, ready)
+    assert first["saved_as"] is None
+    url = f"/api/v1/slices/{first['id']}/save"
+    saved = client.post(url, headers=headers, json={}).json()
+    assert saved["saved_as"] == "out/J.gcode.3mf"
+    assert client.post(url, headers=headers, json={}).status_code == 200  # again
+
+    def stored() -> list[ProjectFile]:
+        return list(
+            db.scalars(
+                select(ProjectFile).where(
+                    ProjectFile.project_id == ready.project_id,
+                    ProjectFile.rel_path == "out/J.gcode.3mf",
+                    ProjectFile.active,
+                )
+            )
+        )
+
+    (file,) = stored()
+    assert file.is_output
+
+    other = _slice(
+        client,
+        db,
+        headers,
+        ready,
+        process="system:0.16 High Quality @Snapmaker U1 (0.4 nozzle)",
+    )
+    url = f"/api/v1/slices/{other['id']}/save"
+    clash = client.post(url, headers=headers, json={})
+    assert (clash.status_code, clash.json()["error"]["code"]) == (
+        409,
+        "SLICE_SAVE_EXISTS",
+    )
+    assert client.post(url, headers=headers, json={"replace": True}).json()["saved_as"]
+    (file,) = stored()
+
+    # Deleting the slice leaves what was saved.
+    client.delete(f"/api/v1/slices/{other['id']}", headers=headers)
+    assert storage.exists(file.storage_key)
+
+
+def test_a_spool_prices_and_colours_its_slot(client, db, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    f = Filament(
+        catalog_id=gh_catalog.id,
+        key="silk",
+        name="Silk PLA",
+        material="PLA",
+        price_per_kg=Decimal(1000),
+        colors=[{"name": "Gold", "hex": "#d4af37"}, {"name": "Odd", "hex": "gold"}],
+    )
+    db.add(f)
+    db.commit()
+    spools = client.get(
+        f"/api/v1/catalogs/{gh_catalog.id}/slicing/spools", headers=headers
+    ).json()
+    assert [(s["color"], s["hex"]) for s in spools] == [
+        ("Gold", "#D4AF37"),
+        ("Odd", None),
+    ]
+    gold = {"filament_id": str(f.id), "color": "Gold"}
+    two = ["system:Generic PLA"] * 2
+    done = _slice(client, db, headers, ready, filaments=two, spools=[gold, None])
+    assert done["presets"]["filaments"][0]["spool"]["name"] == "Silk PLA"
+    assert "spool" not in done["presets"]["filaments"][1]
+    assert done["cost"]["filament"] == "2.08"  # 2.08 g at 1000 a kilogram
+    out = next(x for x in done["files"] if x["name"].endswith(".gcode.3mf"))
+    link = client.post(f"/api/v1/slice-files/{out['id']}/link", headers=headers).json()
+    with zipfile.ZipFile(io.BytesIO(client.get("/api/v1" + link["url"]).content)) as z:
+        seen = json.loads(z.read("Metadata/piezario-seen.json"))
+    args = seen["args"]
+    assert args[args.index("--filament-colour") + 1].startswith("#D4AF37;")
+    assert seen["seen"]["process.json"]["curr_bed_type"] == "Textured PEI Plate"
+
+    unknown = {"filament_id": str(uuid.uuid4())}
+    refused = _slice(client, db, headers, ready, spools=[unknown])
+    assert refused["error"]["code"] == "SLICE_SPOOL_UNKNOWN"
+
+
+def test_the_readme_names_a_preset(client, db, gh_catalog, ready):
+    project = db.get(Project, ready.project_id)
+    # An en dash, as a phone or a word processor types it.
+    project.profiles = ["0.16 high quality @Snapmaker U1 (0.4 nozzle) \u2013 Keycaps"]
+    db.commit()
+    got = client.get(
+        f"/api/v1/catalogs/{gh_catalog.id}/slicing/presets",
+        headers=auth(_owner(db, gh_catalog)),
+        params={
+            "family": "snapmaker-orca",
+            "machine": "system:Snapmaker U1 (0.4 nozzle)",
+            "project": str(project.id),
+        },
+    ).json()
+    keycaps = next(p for p in got["processes"] if p["name"].endswith("- Keycaps"))
+    assert got["readme_process"] == keycaps["ref"]
+    assert got["readme_filament"] is None
+
+
+def test_the_tower_is_moved_until_it_fits(client, db, gh_catalog, ready):
+    v = service.active_version(db, "snapmaker-orca")
+    assert v is not None
+    name = "0.20 Standard @Snapmaker U1 (0.4 nozzle)"
+    process = (
+        presets.version_root(v.folder)
+        / presets.PROFILES
+        / f"Snapmaker/process/{name}.json"
+    )
+    data = json.loads(process.read_text()) | {"enable_prime_tower": "1"}
+    process.write_text(json.dumps(data | {"tower_fits": ["210"]}))  # the far edge
+    headers = auth(_owner(db, gh_catalog))
+    two = ["system:Generic PLA"] * 2
+    assert _slice(client, db, headers, ready, filaments=two)["status"] == "done"
+    # One filament has no tower to move, so the error stands.
+    alone = _slice(client, db, headers, ready)
+    assert alone["status"] == "failed"
+    assert "outside of the printable area" in alone["error"]
+
+
+def test_a_newer_project_is_relabelled(tmp_path):
+    def label(version: str, reads: str | None) -> bytes:
+        path = tmp_path / "part.3mf"
+        with zipfile.ZipFile(path, "w") as z:
+            model = GENERATED_MODEL.replace("1.0.0.0", version)
+            z.writestr("3D/3dmodel.model", model + "<mesh/>" * 2000)
+            z.writestr(
+                "Metadata/project_settings.config",
+                json.dumps({"wipe_tower_x": ["15"], "wipe_tower_y": ["116"]}),
+            )
+        prepare.prepare(path, [{"name": n} for n in "mpf"], reads)
+        assert prepare.tower_spots(path, (270, 270))[0] == ("15", "116")
+        with zipfile.ZipFile(path) as z:
+            return z.read("3D/3dmodel.model")
+
+    assert b"BambuStudio-01.10.01.50<" in label("02.07.01.62", "01.10.01.50")
+    assert b"BambuStudio-01.04.02.13<" in label("01.04.02.13", "01.10.01.50")
+    assert label("02.07.01.62", None).count(b"<mesh/>") == 2000  # all of it copied

@@ -13,9 +13,11 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import re
 import shutil
 import uuid
 import zipfile
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -29,18 +31,20 @@ from app.assets.models import CatalogAsset
 from app.audit_log import service as audit
 from app.audit_log.models import ActionChannel
 from app.catalogs.exceptions import CatalogNotFoundError
+from app.catalogs.models import Catalog
 from app.config import settings
 from app.costing import engine
 from app.costing.service import rates_of
 from app.customizer import rundir
 from app.customizer.models import CustomizerRun, CustomizerRunFile
-from app.customizer.runner import Command, Mount, RunnerError, get_runner
+from app.customizer.runner import Command, Mount, Outcome, RunnerError, get_runner
 from app.dependencies import CallerInfo
 from app.downloads import signing
 from app.downloads.exceptions import DownloadLinkInvalidError
 from app.downloads.schemas import DownloadLink
 from app.exceptions import AppExceptionError
 from app.inventory import store as inventory
+from app.inventory.models import Filament
 from app.jobs import service as jobs
 from app.jobs.models import JobStatus
 from app.models import utcnow
@@ -76,7 +80,10 @@ from app.slicing.schemas import (
     SlicerVersionOut,
     SlotOut,
     SourceFileOut,
+    SpoolIn,
+    SpoolOut,
 )
+from app.uploads import service as uploads
 from app.users.models import User
 
 logger = logging.getLogger("piezario.slicing")
@@ -586,6 +593,15 @@ def _add_defaults(  # noqa: PLR0913, PLR0917
         out.default_filament = _default_ref(
             v, choice.default_filament, vendor, out.filaments
         )
+    project = db.get(Project, project_id) if project_id else None
+    if project is not None:
+        named = {_plain(n) for n in project.profiles}
+        out.readme_process = next(
+            (p.ref for p in out.processes if _plain(p.name) in named), None
+        )
+        out.readme_filament = next(
+            (p.ref for p in out.filaments if _plain(p.name) in named), None
+        )
     own = db.get(ProjectPresetDefaults, (project_id, v.family)) if project_id else None
     if own is not None:
         out.project_process = _default_ref(v, own.process, vendor, out.processes)
@@ -594,6 +610,11 @@ def _add_defaults(  # noqa: PLR0913, PLR0917
             for slot, name in own.filaments.items()
             if (ref := _default_ref(v, name, vendor, out.filaments))
         }
+
+
+def _plain(name: str) -> str:
+    """A preset's name as typed by hand: any dash, any case."""
+    return " ".join(re.sub(r"[\u2010-\u2015]", "-", name).lower().split())
 
 
 def _default_ref(
@@ -838,6 +859,28 @@ def _find_preset(
     return f"system:{current}" if current else None
 
 
+def _suits_file(
+    db: Session,
+    v: SlicerVersion,
+    project: Project,
+    machine: str | None,
+) -> int:
+    """How much a slicer is the one to open a file with; the most wins.
+
+    One whose printer the file names and the catalog offers; then one the
+    project's README names a preset of; then one the catalog has set up.
+    """
+    own = presets.catalog_presets(db, project.catalog_id, v.family)
+    chosen = {f"system:{n}" for n in _chosen(db, project.catalog_id, v)["machine"]}
+    offered = chosen | {f"asset:{p.asset_id}" for p in own if p.kind == "machine"}
+    if machine in offered:
+        return 3
+    named = {_plain(n) for n in project.profiles}
+    if any(_plain(p.name) in named for p in own):
+        return 2
+    return 1 if offered else 0
+
+
 def lab_source(
     db: Session, caller: CallerInfo, kind: str, file_id: uuid.UUID
 ) -> LabSourceOut:
@@ -850,6 +893,7 @@ def lab_source(
         seen = inspect3mf.Inspection(slots=[inspect3mf.Slot(slot=1)])
     family = machine = process = None
     filaments: list[str | None] = [None] * len(seen.slots)
+    best = -1
     actives = [v for k in families.FAMILIES if (v := active_version(db, k)) is not None]
     for v in actives:
         ctx = _ctx(db, src.project.catalog_id, v)
@@ -857,14 +901,14 @@ def lab_source(
             found = _find_preset(ctx, "machine", seen.machine, None)
         except presets.PresetError:
             continue
-        if found or family is None:
+        suits = _suits_file(db, v, src.project, found)
+        if suits > best:
+            best = suits
             family, machine = v.family, found
             process = _find_preset(ctx, "process", seen.process, None)
             filaments = [
                 _find_preset(ctx, "filament", s.preset, None) for s in seen.slots
             ]
-        if found:
-            break
     return LabSourceOut(
         file=src.out(),
         plates=seen.plates,
@@ -897,12 +941,69 @@ def _resolve_all(
 
 # How a slice is run, beyond its file and presets. Raised when that
 # changes, so a result made the old way is not handed back as the same.
-RECIPE = 2
+RECIPE = 3
 
 
-def _key(sha: str, v: SlicerVersion, files: list[dict[str, Any]]) -> str:
-    data = [RECIPE, sha, str(v.id), files]
+def _key(
+    sha: str,
+    v: SlicerVersion,
+    files: list[dict[str, Any]],
+    spools: list[dict[str, Any] | None],
+) -> str:
+    data = [RECIPE, sha, str(v.id), files, spools]
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def _spools(
+    db: Session, catalog_id: uuid.UUID, asked: list[SpoolIn | None], count: int
+) -> list[dict[str, Any] | None]:
+    """The inventory's word on each slot's spool, as kept with the slice."""
+    out: list[dict[str, Any] | None] = []
+    for spool in [*asked, *[None] * count][:count]:
+        if spool is None:
+            out.append(None)
+            continue
+        f = db.get(Filament, spool.filament_id)
+        if f is None or not f.active or f.catalog_id != catalog_id:
+            raise SlicingError(
+                "SLICE_SPOOL_UNKNOWN", "That filament is not in the inventory."
+            )
+        colour = next((c for c in f.colors if c.get("name") == spool.color), {})
+        out.append(
+            {
+                "filament_id": str(f.id),
+                "name": f.name,
+                "color": colour.get("name"),
+                "hex": _hex(colour.get("hex")),
+            }
+        )
+    return out
+
+
+def _hex(value: object) -> str | None:
+    text = str(value or "").strip()
+    return text.upper() if re.fullmatch(r"#[0-9a-fA-F]{6}", text) else None
+
+
+def list_spools(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID
+) -> list[SpoolOut]:
+    """Every colour of every filament in the inventory. Member."""
+    _member_catalog(db, caller, catalog_id)
+    rows = inventory.load(db, catalog_id).filaments.values()
+    return [
+        SpoolOut(
+            filament_id=f.id,
+            name=f.name,
+            brand=f.brand,
+            material=f.material,
+            price_per_kg=f.price_per_kg,
+            color=c.get("name"),
+            hex=_hex(c.get("hex")),
+        )
+        for f in sorted(rows, key=lambda f: f.name.lower())
+        for c in (f.colors or [{}])
+    ]
 
 
 def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
@@ -921,7 +1022,8 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
             f"This process prints with filament {needed}; choose one for it.",
         )
     files = [presets.for_cli(r) for r in (m, p, *fs)]
-    key = _key(src.sha, v, files)
+    spools = _spools(db, src.project.catalog_id, body.spools, len(fs))
+    key = _key(src.sha, v, files, spools)
     cached = db.scalar(
         select(SliceJob).where(
             SliceJob.cache_key == key,
@@ -954,7 +1056,10 @@ def start(db: Session, caller: CallerInfo, body: SliceIn) -> SliceOut:
         presets={
             "machine": {"ref": m.ref, "name": m.name},
             "process": {"ref": p.ref, "name": p.name},
-            "filaments": [{"ref": f.ref, "name": f.name} for f in fs],
+            "filaments": [
+                {"ref": f.ref, "name": f.name} | ({"spool": s} if s else {})
+                for f, s in zip(fs, spools, strict=True)
+            ],
         },
         cache_key=key,
     )
@@ -1049,6 +1154,7 @@ def _write_run(  # noqa: PLR0913, PLR0917
         with storage.open_blob(key) as src, (root / name).open("wb") as out:
             shutil.copyfileobj(src, out, 1024 * 1024)
     machine, process, *filaments = files
+    process["curr_bed_type"] = prepare.bed_type(root / name, machine)
     (root / "machine.json").write_text(json.dumps(machine), encoding="utf-8")
     (root / "process.json").write_text(json.dumps(process), encoding="utf-8")
     names: list[str] = []
@@ -1077,13 +1183,18 @@ def _write_run(  # noqa: PLR0913, PLR0917
 
 
 def _prepare_input(
-    job: SliceJob, root: Path, suffix: str, files: list[dict[str, Any]]
+    job: SliceJob,
+    v: SlicerVersion,
+    root: Path,
+    suffix: str,
+    files: list[dict[str, Any]],
 ) -> str | None:
     """Complete the input for the command line; why not, if it cannot be."""
     if suffix != ".3mf":
         return None
     try:
-        if prepare.prepare(root / "input.3mf", files):
+        reads = _family(v.family).reads or v.version
+        if prepare.prepare(root / "input.3mf", files, reads):
             logger.info("slice %s: project settings added to the input", job.id)
     except prepare.AlreadySlicedError:
         return "This file is already sliced: it holds G-code, not a model."
@@ -1136,9 +1247,13 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
         return
     files = [presets.for_cli(r) for r in (m, p, *fs)]
     root = rundir.assemble(job.id, [])
-    own_colours = [presets.preset_facts(f)["color"] for f in fs]
+    own_colours = [
+        ((slot.get("spool") or {}).get("hex") if isinstance(slot, dict) else None)
+        or presets.preset_facts(f)["color"]
+        for f, slot in zip(fs, refs["filaments"], strict=True)
+    ]
     argv = _write_run(root, data, key, suffix, files, own_colours)
-    refused = _prepare_input(job, root, suffix, files)
+    refused = _prepare_input(job, v, root, suffix, files)
     if refused:
         _fail(job, refused)
         rundir.remove(job.id)
@@ -1153,21 +1268,8 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
             db.commit()
 
     try:
-        outcome = get_runner().run(
-            root,
-            Command(
-                run_id=str(job.id),
-                runtime=settings.SLICER_RUNTIME,
-                workdir="",
-                image=settings.CUSTOMIZER_RUNTIMES.get(settings.SLICER_RUNTIME),
-                argv=argv,
-                mounts=(Mount(v.folder, "/slicer"),),
-                cpu=settings.SLICER_CPU,
-                memory=settings.SLICER_MEMORY,
-                timeout=settings.SLICER_TIMEOUT_SECONDS,
-            ),
-            progress,
-        )
+        bed = presets.machine_facts(m)["bed"] or (220.0, 220.0)
+        outcome = _run(job, v, root, argv, files, (bed[0], bed[1]), progress)
         job.stage = "saving"
         db.commit()
         out = root / OUTPUT
@@ -1186,6 +1288,61 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 â€
     finally:
         rundir.remove(job.id)
     _finish(db, job)
+
+
+# What the command line says when the prime tower has no room where it is.
+_NO_ROOM = ("outside of the printable area", "conflicts were detected")
+
+
+def _run(  # noqa: PLR0913, PLR0917
+    job: SliceJob,
+    v: SlicerVersion,
+    root: Path,
+    argv: list[str],
+    files: list[dict[str, Any]],
+    bed: tuple[float, float],
+    progress: Callable[[str, str], None],
+) -> Outcome:
+    """Run the slicer, moving the prime tower while it has no room."""
+    machine, process, *filaments = files
+    del machine
+    spots: list[tuple[str, str] | None] = [None]
+    if len(filaments) > 1 and str(process.get("enable_prime_tower")) == "1":
+        source = root / argv[-1]
+        spots = prepare.tower_spots(source, bed)
+    outcome = None
+    for spot in spots:
+        placed = process if spot is None else _with_tower(process, spot)
+        (root / "process.json").write_text(json.dumps(placed), encoding="utf-8")
+        for stale in (OUTPUT, RESULT):
+            (root / stale).unlink(missing_ok=True)
+        outcome = get_runner().run(
+            root,
+            Command(
+                run_id=str(job.id),  # the run directory's name too
+                runtime=settings.SLICER_RUNTIME,
+                workdir="",
+                image=settings.CUSTOMIZER_RUNTIMES.get(settings.SLICER_RUNTIME),
+                argv=argv,
+                mounts=(Mount(v.folder, "/slicer"),),
+                cpu=settings.SLICER_CPU,
+                memory=settings.SLICER_MEMORY,
+                timeout=settings.SLICER_TIMEOUT_SECONDS,
+            ),
+            progress,
+        )
+        if outcome.timed_out or outcome.exit_code == 0:
+            break
+        error = _result_error(root, outcome.exit_code or 0)
+        if not any(reason in error for reason in _NO_ROOM):
+            break
+        logger.info("slice %s: no room for the tower at %s", job.id, spot)
+    assert outcome is not None  # noqa: S101 â€” there is always a spot to try
+    return outcome
+
+
+def _with_tower(process: dict[str, Any], spot: tuple[str, str]) -> dict[str, Any]:
+    return process | {"wipe_tower_x": [spot[0]], "wipe_tower_y": [spot[1]]}
 
 
 def _finish(db: Session, job: SliceJob) -> None:
@@ -1270,12 +1427,29 @@ def _plate_of(name: str) -> int | None:
     return None
 
 
-def _cost(rates: engine.Rates, summary: dict[str, Any]) -> SliceCostOut:
-    """Filament and machine time at the catalog's rates (FR-303)."""
+def _spool_prices(db: Session, job: SliceJob) -> dict[int, Decimal]:
+    """What the spools given to the slots cost a kilogram today, by slot."""
+    out: dict[int, Decimal] = {}
+    for slot, preset in enumerate(job.presets.get("filaments") or [], 1):
+        spool = preset.get("spool") if isinstance(preset, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if spool:
+            f = db.get(Filament, uuid.UUID(str(spool["filament_id"])))
+            if f is not None and f.price_per_kg is not None:
+                out[slot] = f.price_per_kg
+    return out
+
+
+def _cost(
+    rates: engine.Rates, summary: dict[str, Any], spools: dict[int, Decimal]
+) -> SliceCostOut:
+    """Filament and machine time at the catalog's rates (FR-303).
+
+    A slot given a spool is priced by it, the others by their material.
+    """
     filament: Decimal | None = Decimal(0)
     for f in summary.get("filaments") or []:
         grams = f.get("grams")
-        rate = engine.rate_for(f.get("type"), rates, None)
+        rate = engine.rate_for(f.get("type"), rates, spools.get(f.get("slot")))
         if grams is None or rate is None:
             filament = None
             break
@@ -1310,11 +1484,12 @@ def _costs(
     if not job.summary.get("sliced"):
         return None, []
     rates = rates_of(inventory.load(db, job.catalog_id))
+    spools = _spool_prices(db, job)
     plates = [
-        SlicePlateOut(**p, cost=_cost(rates, p))
+        SlicePlateOut(**p, cost=_cost(rates, p, spools))
         for p in job.summary.get("per_plate") or []
     ]
-    return _cost(rates, job.summary), plates
+    return _cost(rates, job.summary, spools), plates
 
 
 def _out(
@@ -1371,6 +1546,7 @@ def _out(
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
+        saved_as=_saved_as(db, job, files),
         **feedback.of(db, job, viewer),
     )
 
@@ -1428,6 +1604,68 @@ def uncomment(
     job = _member_job(db, caller, slice_id)
     if not feedback.remove_comment(db, job, caller.user, comment_id):
         raise NotFoundError("comment")
+    return _out(db, job, caller.user.id)
+
+
+def _result_file(files: Iterable[SliceJobFile]) -> SliceJobFile | None:
+    """The whole slice, ``.gcode.3mf``, among a slice's files."""
+    return next((f for f in files if f.rel_path.endswith(SLICED)), None)
+
+
+def _saved_as(db: Session, job: SliceJob, files: Iterable[SliceJobFile]) -> str | None:
+    """Where in its project the slice was saved, if it still is."""
+    result = _result_file(files)
+    if result is None or job.project_id is None:
+        return None
+    return db.scalar(
+        select(ProjectFile.rel_path).where(
+            ProjectFile.project_id == job.project_id,
+            ProjectFile.active,
+            ProjectFile.content_hash == result.content_hash,
+        )
+    )
+
+
+def save_to_project(
+    db: Session, caller: CallerInfo, slice_id: uuid.UUID, *, replace: bool
+) -> SliceOut:
+    """Keep a slice as one of its project's files (FR-307). Member.
+
+    It lands in the output folder, as an upload would, and from then on
+    it is the project's slice data and drives its cost card.
+    """
+    job = _finished(db, caller, slice_id)
+    result = _result_file(
+        db.scalars(select(SliceJobFile).where(SliceJobFile.job_id == job.id))
+    )
+    project = db.get(Project, job.project_id) if job.project_id else None
+    catalog = db.get(Catalog, job.catalog_id)
+    if result is None or project is None or not project.active or catalog is None:
+        raise NotFoundError("project")
+    rel_path = uploads.output_path(project, catalog, result.name)
+    existing = db.scalar(
+        select(ProjectFile).where(
+            ProjectFile.project_id == project.id,
+            ProjectFile.rel_path == rel_path,
+            ProjectFile.active,
+        )
+    )
+    if existing is None or existing.content_hash != result.content_hash:
+        if existing is not None and not replace:
+            raise SlicingError(
+                "SLICE_SAVE_EXISTS",
+                f"The project already has {rel_path}.",
+                status_code=409,
+            )
+        uploads.attach_stored(
+            db,
+            caller,
+            project,
+            rel_path=rel_path,
+            key=result.storage_key,
+            sha=result.content_hash,
+            size=result.size_bytes,
+        )
     return _out(db, job, caller.user.id)
 
 

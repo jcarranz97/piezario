@@ -93,6 +93,9 @@ class PresetsOut(BaseModel):
     default_filament: str | None = None
     # The project's own, which come first; filaments by slot.
     project_process: str | None = None
+    # What the project's README names under ``profiles:``.
+    readme_process: str | None = None
+    readme_filament: str | None = None
     project_filaments: dict[int, str] = {}
 
 
@@ -175,6 +178,31 @@ class LabSourceOut(BaseModel):
     filaments: list[str | None]
 
 
+class SpoolIn(BaseModel):
+    """A colour of an inventory filament, to print a slot with."""
+
+    filament_id: uuid.UUID
+    color: str | None = Field(default=None, max_length=200)
+
+
+class SpoolOut(BaseModel):
+    """A spool the Lab can give a slot."""
+
+    filament_id: uuid.UUID
+    name: str
+    brand: str | None
+    material: str | None
+    price_per_kg: Decimal | None
+    color: str | None
+    hex: str | None
+
+
+class SliceSaveIn(BaseModel):
+    """Whether to replace a file of the same name in the project."""
+
+    replace: bool = False
+
+
 class SliceIn(BaseModel):
     """Slice this file with these presets."""
 
@@ -184,6 +212,7 @@ class SliceIn(BaseModel):
     machine: str = Field(max_length=400)
     process: str = Field(max_length=400)
     filaments: list[str] = Field(min_length=1, max_length=16)
+    spools: list[SpoolIn | None] = Field(default_factory=list, max_length=16)
 
 
 class SliceFileOut(BaseModel):
@@ -214,6 +243,8 @@ class SlicePlateOut(BaseModel):
     prepare_seconds: int | None = None
     layers: int | None = None
     filament_changes: int | None = None
+    bed_type: str | None = None
+    bed_temperature: int | None = None
     grams: float | None = None
     filaments: list[dict[str, Any]] = []
     cost: SliceCostOut | None = None
@@ -258,6 +289,7 @@ class SliceOut(BaseModel):
     plates: list[SlicePlateOut] = []
     files: list[SliceFileOut]
     cache_hit: bool = False
+    saved_as: str | None = None
     prints: int = 0
     last_printed_at: dt.datetime | None = None
     comments: list[SliceCommentOut] = []

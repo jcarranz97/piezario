@@ -28,7 +28,7 @@ from app.config import settings
 
 KINDS = ("machine", "process", "filament")
 INDEX_NAME = "piezario-presets.json"
-INDEX_FORMAT = 2
+INDEX_FORMAT = 3
 PROFILES = Path("resources") / "profiles"
 # The vendor every Orca-family slicer files its generic filaments under.
 SHARED_VENDOR = "OrcaFilamentLibrary"
@@ -61,6 +61,7 @@ def build_index(root: Path) -> dict[str, Any]:
     # ``renamed_from``: what lets a preset saved with an older version find
     # its parent. By vendor, since one vendor renames what another keeps.
     aliases: dict[str, dict[str, list[list[str]]]] = {k: {} for k in KINDS}
+    pieces: dict[str, dict[str, str]] = {k: {} for k in KINDS}
     for path in sorted(base.rglob("*.json")):
         rel = path.relative_to(base)
         if len(rel.parts) < 2:  # noqa: PLR2004 — a vendor's own bundle file
@@ -70,6 +71,11 @@ def build_index(root: Path) -> dict[str, Any]:
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             continue
         kind = data.get("type") if isinstance(data, dict) else None
+        if kind is None and isinstance(data, dict) and rel.parts[1] in KINDS:
+            # Not a preset but a piece of some, pulled in with "include":
+            # Bambu Studio keeps each printer's start G-code in one.
+            pieces[rel.parts[1]][f"{rel.parts[0]}/{data.get('name')}"] = rel.as_posix()
+            continue
         if kind not in KINDS or not isinstance(data.get("name"), str):
             continue
         for old in str(data.get("renamed_from") or "").split(";"):
@@ -88,7 +94,7 @@ def build_index(root: Path) -> dict[str, Any]:
                 "printer_model": data.get("printer_model") or None,
             }
         )
-    out = {"format": INDEX_FORMAT, "kinds": index, "aliases": aliases}
+    out = {"format": INDEX_FORMAT, "kinds": index, "aliases": aliases, "pieces": pieces}
     (root / INDEX_NAME).write_text(json.dumps(out), encoding="utf-8")
     return out
 
@@ -266,6 +272,30 @@ class Resolved:
     vendor: str | None
 
 
+def _included(
+    folder: str, kind: str, preset: dict[str, Any], vendor: str | None
+) -> dict[str, Any]:
+    """The pieces a preset includes; its own values come over them."""
+    out: dict[str, Any] = {}
+    index = _index(folder)
+    for name in preset.get("include") or []:
+        path = index["pieces"].get(kind, {}).get(f"{vendor}/{name}")
+        if path is None:  # some are kept as presets of their own
+            entries = index["kinds"].get(kind, {}).get(name)
+            if not entries:
+                msg = f"{preset.get('name')!r} includes {name!r}, which is missing."
+                raise PresetError(msg)
+            path = _pick(entries, name, vendor)["path"]
+        text = (version_root(folder) / PROFILES / path).read_text(encoding="utf-8-sig")
+        piece = json.loads(text)
+        out.update({k: v for k, v in piece.items() if k not in _PIECE_KEYS})
+    return out
+
+
+# What a piece says about itself, not about the preset that includes it.
+_PIECE_KEYS = {"name", "type", "from", "instantiation", "inherits", "setting_id"}
+
+
 def _merge(
     ctx: Context, kind: str, first: dict[str, Any], vendor: str | None, *, own_too: bool
 ) -> tuple[dict[str, Any], str | None, str | None]:
@@ -301,7 +331,9 @@ def _merge(
         parent = data.get("inherits") or None
     merged: dict[str, Any] = {}
     for layer in reversed(chain):
+        merged.update(_included(ctx.folder, kind, layer, found_vendor))
         merged.update(layer)
+    merged.pop("include", None)
     return merged, system_name, found_vendor
 
 

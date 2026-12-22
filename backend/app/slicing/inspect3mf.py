@@ -47,6 +47,9 @@ class Inspection:
     machine: str | None = None
     process: str | None = None
     printer_model: str | None = None
+    bed_type: str | None = None
+    # Where its prime tower stood, x and y.
+    tower: tuple[str, str] | None = None
     plates: int = 1
     slots: list[Slot] = field(default_factory=list[Slot])
 
@@ -139,6 +142,10 @@ def inspect(handle: BinaryIO) -> Inspection:
     out.machine = data.get("printer_settings_id") or None
     out.process = data.get("print_settings_id") or None
     out.printer_model = data.get("printer_model") or None
+    out.bed_type = data.get("curr_bed_type") or None
+    tower = _list(data.get("wipe_tower_x")), _list(data.get("wipe_tower_y"))
+    if tower[0] and tower[1]:
+        out.tower = tower[0][0], tower[1][0]
     colours = _list(data.get("filament_colour"))
     types = _list(data.get("filament_type"))
     names = _list(data.get("filament_settings_id"))

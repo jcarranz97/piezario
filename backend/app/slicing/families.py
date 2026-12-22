@@ -23,22 +23,14 @@ class Family:
     test_machine: str
     test_process: str
     test_filament: str
+    # The newest Bambu Studio project its command line agrees to read,
+    # when that is not its own version.
+    reads: str | None = None
 
 
 FAMILIES: dict[str, Family] = {
     f.key: f
     for f in (
-        Family(
-            key="orca-slicer",
-            label="OrcaSlicer",
-            repo="OrcaSlicer/OrcaSlicer",
-            asset=re.compile(
-                r"^OrcaSlicer_Linux_AppImage_Ubuntu2404_V[\w.\-]+\.AppImage$"
-            ),
-            test_machine="Bambu Lab P1S 0.4 nozzle",
-            test_process="0.20mm Standard @BBL X1C",
-            test_filament="Generic PLA",
-        ),
         Family(
             key="snapmaker-orca",
             label="Snapmaker Orca",
@@ -50,6 +42,7 @@ FAMILIES: dict[str, Family] = {
             test_machine="Snapmaker U1 (0.4 nozzle)",
             test_process="0.20 Standard @Snapmaker U1 (0.4 nozzle)",
             test_filament="Generic PLA",
+            reads="01.10.01.50",
         ),
         Family(
             key="bambu-studio",

@@ -16,6 +16,7 @@ from app.slices import extract
 _OBJECT = re.compile(r'<object\b[^>]*\bname="([^"]*)"', re.IGNORECASE)
 _DURATION = re.compile(r"(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s")
 _TOOL = re.compile(rb"T(\d{1,2})\s*(?:;.*)?$")
+_BED = re.compile(rb"M190 S(\d+)")
 _EXTRUDES = re.compile(rb"^G[123]\s[^;]*\bE\.?\d")
 MAX_NAMES = 20
 
@@ -28,16 +29,19 @@ def _seconds(text: str) -> int | None:
     return ((d * 24 + h) * 60 + mins) * 60 + s
 
 
-def gcode_facts(lines: Iterable[bytes]) -> dict[str, int | None]:
-    """Preparation time, layers and filament changes of one plate.
+def gcode_facts(lines: Iterable[bytes]) -> dict[str, Any]:  # noqa: C901, PLR0912
+    """Preparation time, layers, bed and filament changes of one plate.
 
     Orca and its forks write the preparation time under the name
-    "estimated first layer printing time". A change is counted when a
+    "estimated first layer printing time"; Bambu Studio gives the printing
+    and the total time, and the rest is preparation. A change is counted when a
     part is printed with another filament than before, so the start
     code's own tool selections are not changes.
     """
     prepare: int | None = None
     layers: int | None = None
+    bed: str | None = None
+    bed_temperature: int | None = None
     changes = 0
     tool = 0
     printing: int | None = None
@@ -51,19 +55,37 @@ def gcode_facts(lines: Iterable[bytes]) -> dict[str, int | None]:
                 check = True
             elif line.startswith(b"; estimated first layer printing time (normal"):
                 prepare = _seconds(line.decode("ascii", "replace").rsplit("=", 1)[-1])
-            elif line.startswith(b"; total layers count"):
-                value = line.rsplit(b"=", 1)[-1].strip()
-                layers = int(value) if value.isdigit() else None
+            elif line.startswith(b"; model printing time:"):
+                printing_time, _, total = (
+                    line[2:].decode("ascii", "replace").partition(";")
+                )
+                one, both = _seconds(printing_time), _seconds(total)
+                if one is not None and both is not None:
+                    prepare = both - one
+            elif line.startswith((b"; total layers count", b"; total layer number")):
+                value = line.replace(b":", b"=").rsplit(b"=", 1)[-1].strip()
+                layers = int(value) if value.isdigit() else layers
+            elif line.startswith(b"; curr_bed_type = "):
+                bed = line.decode("utf-8", "replace").split("=", 1)[1].strip()[:60]
         elif head == b"T":
             if m := _TOOL.match(line):
                 tool = int(m[1])
                 check = True
+        elif head == b"M" and bed_temperature is None:
+            if m := _BED.match(line):
+                bed_temperature = int(m[1])
         elif check and not custom and _EXTRUDES.match(line):
             check = False
             if printing is not None and tool != printing:
                 changes += 1
             printing = tool
-    return {"prepare_seconds": prepare, "layers": layers, "filament_changes": changes}
+    return {
+        "prepare_seconds": prepare,
+        "layers": layers,
+        "filament_changes": changes,
+        "bed_type": bed,
+        "bed_temperature": bed_temperature,
+    }
 
 
 def read(handle: BinaryIO) -> list[dict[str, Any]]:
