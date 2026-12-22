@@ -1372,3 +1372,15 @@ def test_a_newer_project_is_relabelled(tmp_path):
     assert b"BambuStudio-01.10.01.50<" in label("02.07.01.62", "01.10.01.50")
     assert b"BambuStudio-01.04.02.13<" in label("01.04.02.13", "01.10.01.50")
     assert label("02.07.01.62", None).count(b"<mesh/>") == 2000  # all of it copied
+
+
+def test_filaments_with_variants_are_indexed():
+    both = {"filament_extruder_variant": ["Standard", "High Flow"], "t": ["1", "2"]}
+    one = {"filament_extruder_variant": ["Standard"], "t": ["3"]}
+    files = [{"name": "m"}, {"name": "p"}, both | {"name": "a"}, one | {"name": "b"}]
+    out = prepare.project_settings(files)
+    assert out["t"] == ["1", "2", "3"]
+    assert out["filament_self_index"] == ["1", "1", "2"]
+    assert "filament_self_index" not in prepare.project_settings(
+        [{"name": "m"}, {"name": "p"}, {"name": "a", "t": ["1"]}]
+    )

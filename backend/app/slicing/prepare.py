@@ -110,6 +110,13 @@ def project_settings(
             out[key] = merged
         else:
             out[key] = known
+    variants = [f.get("filament_extruder_variant") for f in filaments]
+    if any(isinstance(v, list) for v in variants):
+        # Bambu Studio's filaments list their values once per kind of
+        # extruder; this says whose each is.
+        out["filament_self_index"] = [
+            str(i) for i, v in enumerate(variants, 1) for _ in v or [None]
+        ]
     out["printer_settings_id"] = machine["name"]
     out["print_settings_id"] = process["name"]
     out["filament_settings_id"] = [f["name"] for f in filaments]

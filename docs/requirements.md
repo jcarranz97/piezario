@@ -1325,7 +1325,7 @@ Invariants:
 ```text
 - id: UUID
 - catalog_id: UUID (FK Catalog, required)
-- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+- family: Enum (snapmaker-orca, bambu-studio)
 - kind: Enum (machine, process, filament)
 - name: String
 - scope: String (the folder under the family: default, account)
@@ -1359,7 +1359,7 @@ Invariants:
 
 ```text
 - id: UUID
-- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+- family: Enum (snapmaker-orca, bambu-studio)
 - version: String
 - source_url: String (the upstream release asset)
 - sha256: String (computed; checked against upstream's when published)
