@@ -571,7 +571,7 @@ def test_it_is_paused_resumed_and_stopped(ready, fault, ends):
 
 def _told_link() -> tuple[Any, list[dict[str, Any]]]:
     """A real connection, but for the network."""
-    link = bambu.Link.__new__(bambu.Link)
+    link: Any = bambu.Link.__new__(bambu.Link)
     sent: list[dict[str, Any]] = []
     link.serial = SERIAL
     link._lock = threading.Lock()  # noqa: SLF001
