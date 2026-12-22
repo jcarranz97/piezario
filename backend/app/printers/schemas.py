@@ -5,7 +5,7 @@ import ipaddress
 import uuid
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, Base64Bytes, BaseModel, ConfigDict, Field
 
 
 def _local(value: str) -> str:
@@ -19,6 +19,17 @@ def _local(value: str) -> str:
         msg = "That is not an address on the local network."
         raise ValueError(msg)
     return str(ip)
+
+
+PNG = b"\x89PNG\r\n\x1a\n"
+PICTURE_BYTES = 200 * 1024
+
+
+def _png(value: bytes) -> bytes:
+    if not value.startswith(PNG) or len(value) > PICTURE_BYTES:
+        msg = "The picture must be a small PNG."
+        raise ValueError(msg)
+    return value
 
 
 Address = Annotated[str, AfterValidator(_local)]
@@ -65,6 +76,10 @@ class SendIn(CheckIn):
     bed_level: bool = False
     flow_calibrate: bool = False
     timelapse: bool = False
+    # What it looks like, to show beside its name.
+    picture: Annotated[Base64Bytes, AfterValidator(_png)] | None = Field(
+        default=None, max_length=PICTURE_BYTES * 2
+    )
 
 
 class SlotOut(BaseModel):
@@ -106,6 +121,9 @@ class PrintJobOut(BaseModel):
     project_path: str | None
     plate: int
     name: str
+    # Its name on the printer, by which to tell it is the one printing.
+    filename: str
+    has_picture: bool
     slots: list[SlotOut]
     estimated_seconds: int | None
     status: str
@@ -146,6 +164,8 @@ class PrinterOut(BaseModel):
     status_at: dt.datetime | None
     contact_error: str | None
     bed_clear: bool
+    # Of what it is printing, when it was not sent from here.
+    has_picture: bool
     # What it is printing for the catalog, then what waits.
     jobs: list[PrintJobOut] = []
 

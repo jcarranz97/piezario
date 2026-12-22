@@ -17,7 +17,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.database import Base
 from app.jobs.models import JobStatus
@@ -63,6 +63,11 @@ class Printer(BaseModel):
     # A member's word, given since the last print, that nothing is on the
     # bed. Any print takes it away; without it nothing is started (FR-313).
     bed_clear: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The file's own picture, of a print sent from elsewhere, and which file
+    # was asked for one; it need not have any.
+    picture: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    picture_of: Mapped[str | None] = mapped_column(Text)
+    has_picture: Mapped[bool] = column_property(picture.is_not(None))
 
 
 class PrintStatus(enum.StrEnum):
@@ -135,6 +140,9 @@ class PrintJob(Base):
     started_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     reported_seconds: Mapped[int | None] = mapped_column(Integer)
+    # Drawn when it was sent, in the colours it is printed in.
+    picture: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    has_picture: Mapped[bool] = column_property(picture.is_not(None))
 
 
 class PrinterScan(Base):

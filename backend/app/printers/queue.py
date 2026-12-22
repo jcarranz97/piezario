@@ -277,6 +277,8 @@ def out(db: Session, job: PrintJob) -> PrintJobOut:
         project_path=project.path if project is not None and project.active else None,
         plate=job.plate,
         name=job.name,
+        filename=job.filename,
+        has_picture=job.has_picture,
         slots=[SlotOut.model_validate(s) for s in job.slots],
         estimated_seconds=job.estimated_seconds,
         status=job.status.value,
@@ -343,6 +345,7 @@ def send(
         estimated_seconds=facts.get("seconds"),
         position=(last or 0) + 1,
         status=PrintStatus.QUEUED,
+        picture=body.picture,
         requested_by_user_id=caller.user.id,
     )
     db.add(job)
@@ -358,6 +361,20 @@ def send(
     )
     db.commit()
     return out(db, job)
+
+
+def picture(db: Session, caller: CallerInfo, job_id: uuid.UUID) -> bytes:
+    """A print's picture. Member."""
+    job = db.get(PrintJob, job_id)
+    if job is None:
+        raise PrintJobNotFoundError
+    try:
+        member_printer(db, caller, job.printer_id)
+    except PrinterNotFoundError as exc:
+        raise PrintJobNotFoundError from exc
+    if job.picture is None:
+        raise PrintJobNotFoundError
+    return job.picture
 
 
 def _job(

@@ -8,7 +8,8 @@ const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "PATCH", pattern: /^printers\/UUID$/ },
   { method: "DELETE", pattern: /^printers\/UUID$/ },
   { method: "POST", pattern: /^printers\/UUID\/(check|jobs|bed-clear)$/ },
-  { method: "GET", pattern: /^printers\/UUID\/(history|camera)$/ },
+  { method: "GET", pattern: /^printers\/UUID\/(history|camera|picture)$/ },
+  { method: "GET", pattern: /^print-jobs\/UUID\/picture$/ },
   { method: "POST", pattern: /^print-jobs\/UUID\/(pause|resume|cancel|move)$/ },
 ];
 

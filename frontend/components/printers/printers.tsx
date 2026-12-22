@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { callPrinters } from "@/lib/printers-api";
 import type { Printer, PrinterScan, PrinterState } from "@/lib/types";
 
-import { PrintQueue } from "./print-queue";
+import { NowPrinting, PrintQueue } from "./print-queue";
 import { PrinterCamera } from "./printer-camera";
 
 const POLL_MS = 3000;
@@ -155,10 +155,7 @@ function PrinterCard({
         )}
         {here && <PrinterCamera printerId={p.id} name={p.name} />}
         {here && busy && s && (
-          <div className="flex flex-col gap-2">
-            <p className="truncate text-sm font-medium" title={s.job ?? undefined}>
-              {s.job}
-            </p>
+          <NowPrinting printer={p} slug={slug}>
             <ProgressBar aria-label={t.progress} value={percent}>
               <ProgressBar.Track>
                 <ProgressBar.Fill />
@@ -171,7 +168,7 @@ function PrinterCard({
               )}
               {s.remaining != null && <span>{t.remaining.replace("{time}", duration(s.remaining))}</span>}
             </p>
-          </div>
+          </NowPrinting>
         )}
         {here && s && (
           <dl className="flex flex-col gap-1.5 text-sm">

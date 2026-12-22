@@ -881,6 +881,8 @@ export type Printer = {
   contact_error: string | null;
   /** Said clear since the last print; without it nothing starts. */
   bed_clear: boolean;
+  /** Of what it is printing, when it was not sent from here. */
+  has_picture: boolean;
   /** What it prints for the catalog, then what waits. */
   jobs: PrintJob[];
 };
@@ -901,6 +903,9 @@ export type PrintJob = {
   project_path: string | null;
   plate: number;
   name: string;
+  /** Its name on the printer. */
+  filename: string;
+  has_picture: boolean;
   slots: PrintSlot[];
   estimated_seconds: number | null;
   status: "queued" | "uploading" | "printing" | "paused" | "finished" | "failed" | "cancelled";

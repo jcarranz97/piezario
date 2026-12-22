@@ -92,6 +92,7 @@ def _out(p: Printer) -> PrinterOut:
         status_at=p.status_at,
         contact_error=p.contact_error,
         bed_clear=p.bed_clear,
+        has_picture=p.has_picture and p.picture_of == (p.status or {}).get("job"),
     )
 
 
@@ -271,3 +272,11 @@ def member_printer(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> Pr
     except CatalogNotFoundError as exc:
         raise PrinterNotFoundError from exc
     return p
+
+
+def picture(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> bytes:
+    """The picture of what a printer is printing, if its file has one. Member."""
+    p = member_printer(db, caller, printer_id)
+    if p.picture is None:
+        raise PrinterNotFoundError
+    return p.picture

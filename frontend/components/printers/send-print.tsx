@@ -158,6 +158,8 @@ function Form({
         bed_level: level,
         flow_calibrate: flow,
         timelapse,
+        // Without it when it is not drawn yet.
+        picture: drawn?.split(",")[1] ?? null,
       });
       setSent(true);
     } catch (e) {

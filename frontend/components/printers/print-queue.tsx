@@ -64,15 +64,73 @@ function Asked({
   );
 }
 
+/** Where a print leads: its slice in the Lab, or else its project. */
+function whereTo(j: PrintJob, slug: string): { href: string | null; inLab: boolean } {
+  if (j.file_kind && j.file_id && j.slice_id) {
+    return { href: labUrl(slug, j.file_kind, j.file_id, { id: j.slice_id, plate: j.plate }), inLab: true };
+  }
+  return { href: j.project_path !== null ? projectUrl(slug, j.project_path) : null, inLab: false };
+}
+
+const PICTURE = "shrink-0 rounded-lg bg-default object-contain";
+
+/** What a print looks like; nothing when it has no picture. */
+function PrintPicture({ job: j, slug, className }: { job: PrintJob; slug: string; className: string }) {
+  if (!j.has_picture) return null;
+  const { href } = whereTo(j, slug);
+  // eslint-disable-next-line @next/next/no-img-element -- behind the session, and small
+  const image = <img src={`/api/printers/print-jobs/${j.id}/picture`} alt="" className={`${PICTURE} ${className}`} />;
+  // The name beside it is the same link, for those who do not see this one.
+  return href ? (
+    <Link href={href} tabIndex={-1} aria-hidden className="shrink-0">
+      {image}
+    </Link>
+  ) : (
+    image
+  );
+}
+
+/** What a printer is printing: its picture and its name, sent from here or not. */
+export function NowPrinting({ printer: p, slug, children }: { printer: Printer; slug: string; children: ReactNode }) {
+  const file = p.status?.job ?? null;
+  // By its name on the printer: what is printing may be somebody else's.
+  const job = p.jobs.find((j) => j.status !== "queued" && j.filename === file) ?? null;
+  return (
+    <div className="flex items-start gap-3">
+      {job ? (
+        <PrintPicture job={job} slug={slug} className="size-20" />
+      ) : (
+        p.has_picture && (
+          // eslint-disable-next-line @next/next/no-img-element -- behind the session, and small
+          <img
+            src={`/api/printers/printers/${p.id}/picture?of=${encodeURIComponent(file ?? "")}`}
+            alt=""
+            className={`${PICTURE} size-20`}
+          />
+        )
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div>
+          {job && (
+            <p className="truncate text-sm font-medium">
+              <PrintName job={job} slug={slug} />
+            </p>
+          )}
+          <p className={`truncate ${job ? "text-xs text-muted" : "text-sm font-medium"}`} title={file ?? undefined}>
+            {file}
+          </p>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** A print's name, leading to its slice in the Lab, or else to its project. */
 function PrintName({ job: j, slug }: { job: PrintJob; slug: string }) {
   const { dict } = useI18n();
   const t = dict.printing;
-  const inLab =
-    j.file_kind && j.file_id && j.slice_id
-      ? labUrl(slug, j.file_kind, j.file_id, { id: j.slice_id, plate: j.plate })
-      : null;
-  const href = inLab ?? (j.project_path !== null ? projectUrl(slug, j.project_path) : null);
+  const { href, inLab } = whereTo(j, slug);
   if (!href) return <span title={j.name}>{j.name}</span>;
   return (
     <Link href={href} title={inLab ? t.openInLab : t.openProject} className="text-accent hover:underline">
@@ -147,6 +205,7 @@ export function PrintQueue({ printer, slug, onChange }: { printer: Printer; slug
           <ol className="flex flex-col gap-1">
             {waiting.map((j, i) => (
               <li key={j.id} className="flex items-center gap-1 text-sm">
+                <PrintPicture job={j} slug={slug} className="mr-2 size-10" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
                     {i + 1}. <PrintName job={j} slug={slug} />
@@ -239,25 +298,28 @@ function History({ printerId, slug, stamp }: { printerId: string; slug: string; 
       {jobs?.length === 0 && <p className="mt-2 text-muted">{t.noHistory}</p>}
       <ul className="mt-2 flex flex-col gap-2">
         {jobs?.map((j) => (
-          <li key={j.id}>
-            <span className="flex items-center gap-2">
-              <span className="min-w-0 truncate">
-                <PrintName job={j} slug={slug} />
+          <li key={j.id} className="flex items-start gap-3">
+            <PrintPicture job={j} slug={slug} className="size-10" />
+            <div className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="min-w-0 truncate">
+                  <PrintName job={j} slug={slug} />
+                </span>
+                <Chip size="sm" variant="soft" color={j.status === "finished" ? "success" : j.status === "failed" ? "danger" : "default"}>
+                  {t.outcomes[j.status] ?? j.status}
+                </Chip>
               </span>
-              <Chip size="sm" variant="soft" color={j.status === "finished" ? "success" : j.status === "failed" ? "danger" : "default"}>
-                {t.outcomes[j.status] ?? j.status}
-              </Chip>
-            </span>
-            <span className="text-xs text-muted">
-              {[
-                j.finished_at ? formatDateTime(j.finished_at, { locale, timeZone }) : null,
-                j.reported_seconds != null ? duration(j.reported_seconds) : null,
-                j.requested_by ? t.by.replace("{who}", j.requested_by) : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            {j.error && <span className="block text-xs text-danger">{j.error}</span>}
+              <span className="text-xs text-muted">
+                {[
+                  j.finished_at ? formatDateTime(j.finished_at, { locale, timeZone }) : null,
+                  j.reported_seconds != null ? duration(j.reported_seconds) : null,
+                  j.requested_by ? t.by.replace("{who}", j.requested_by) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              {j.error && <span className="block text-xs text-danger">{j.error}</span>}
+            </div>
           </li>
         ))}
       </ul>

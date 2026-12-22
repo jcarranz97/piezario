@@ -863,7 +863,8 @@ can take, and never onto a bed nobody has cleared.
   their live state (idle, printing, paused, finished, error, offline),
   current job, progress, layer, remaining time, nozzle and bed
   temperatures, loaded filaments when the printer reports them, and the
-  last error.
+  last error. What it is printing must be shown with a picture, and lead
+  to its slice in the Lab when it was sent from there.
 - **FR-312**: A member must be able to send a slice from the Lab to a
   printer. It must be refused when the slice's printer model or nozzle
   does not match the printer, and warned, with the slot mapping

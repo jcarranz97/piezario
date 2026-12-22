@@ -1,5 +1,6 @@
 """Printers: finding, adding and watching them (FR-309 to FR-311)."""
 
+import base64
 import datetime as dt
 import json
 import threading
@@ -33,6 +34,7 @@ from app.users.models import User
 from tests.conftest import auth
 
 ADDRESS = "192.168.7.20"
+PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def _extruder(nozzle: float, temperature: float, target: float) -> dict[str, Any]:
@@ -55,6 +57,7 @@ class FakePrinter:
         self.refuse: dict[str, str] = {}
         self.jobs: list[dict[str, Any]] = []
         self.image = b""
+        self.thumbnails: list[dict[str, Any]] = []
         self.taken: dict[str, str] = {}
         self.objects: dict[str, Any] = {
             "webhooks": {"state": "ready", "state_message": "Printer is ready"},
@@ -116,6 +119,8 @@ class FakePrinter:
             return httpx.Response(401, json={"error": {"message": "Unauthorized"}})
         if request.method == "POST":
             return self._do(request)
+        if request.url.path.startswith("/server/files/gcodes/"):
+            return httpx.Response(200, content=PNG + request.url.path.encode())
         if request.url.path == "/server/files/camera/monitor.jpg":
             return httpx.Response(200, content=self.image, headers=self.taken)
         product = {
@@ -134,6 +139,7 @@ class FakePrinter:
                 "filament_type": "PLA;",
                 "filament_weight": [0.43],
                 "slicer": 'odd"; M104 S999',
+                "thumbnails": self.thumbnails,
             },
             "/server/history/list": {"jobs": self.jobs},
         }[request.url.path]
@@ -716,3 +722,70 @@ def test_a_print_leads_back_to_what_was_sliced(  # noqa: PLR0913, PLR0917
     db.commit()
     (row,) = client.get(f"{url}/history", headers=headers).json()
     assert row["project_path"] is None
+
+
+# --- pictures -------------------------------------------------------------------
+
+
+def test_a_print_keeps_the_picture_it_was_sent_with(  # noqa: PLR0913, PLR0917
+    client, db, make_user, gh_catalog, printer, workshop, sliced
+):
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}"
+    body = {"slice_id": str(sliced(("PLA", "#F55A7C")).id), "plate": 1}
+
+    def send(picture: bytes | None):
+        said = (
+            {} if picture is None else {"picture": base64.b64encode(picture).decode()}
+        )
+        return client.post(f"{url}/jobs", headers=headers, json=body | said)
+
+    assert send(b"<svg onload=alert(1)>").status_code == 422
+    assert send(PNG + b"x" * 300_000).status_code == 422
+    job = send(PNG + b"link").json()
+    assert job["has_picture"]
+    assert not send(None).json()["has_picture"]
+    picture = f"/api/v1/print-jobs/{job['id']}/picture"
+    got = client.get(picture, headers=headers)
+    assert got.content == PNG + b"link"
+    assert got.headers["content-type"] == "image/png"
+    assert got.headers["x-content-type-options"] == "nosniff"
+    assert client.get(picture, headers=auth(make_user("eve"))).status_code == 404
+
+    # Printing, it is told by its name; its file is not asked for another.
+    printer.thumbnails = [{"width": 96, "size": 9, "relative_path": ".thumbs/a.png"}]
+    client.post(f"{url}/bed-clear", headers=headers)
+    _round(db)
+    _round(db)
+    p = _queue(client, headers, gh_catalog)
+    assert p["status"]["job"] == p["jobs"][0]["filename"]
+    assert not p["has_picture"]
+
+
+def test_a_print_from_elsewhere_shows_its_files_own_picture(
+    client, db, gh_catalog, printer, workshop
+):
+    headers = auth(_owner(db, gh_catalog))
+    picture = f"/api/v1/printers/{workshop['id']}/picture"
+
+    def prints(name: str, *thumbnails: dict[str, Any]) -> dict[str, Any]:
+        printer.objects["print_stats"] |= {"state": "printing", "filename": name}
+        printer.thumbnails = list(thumbnails)
+        for _ in range(3):
+            _round(db)
+        return _queue(client, headers, gh_catalog)
+
+    small = {"width": 48, "size": 9, "relative_path": ".thumbs/s.png"}
+    large = {"width": 300, "size": 9, "relative_path": ".thumbs/l.png"}
+    huge = {"width": 2000, "size": 9, "relative_path": ".thumbs/h.png"}
+    assert prints("toys/cat.gcode", small, large, huge)["has_picture"]
+    shown = client.get(picture, headers=headers).content
+    assert shown == PNG + b"/server/files/gcodes/toys/.thumbs/l.png"
+    fetched = [p for _, p in printer.asked if p.startswith("/server/files/gcodes/")]
+    assert len(fetched) == 1  # not at every look
+
+    # The next one has none, and is not shown the last one's.
+    assert not prints("dog.gcode")["has_picture"]
+    assert client.get(picture, headers=headers).status_code == 404
+    away = {"width": 48, "size": 9, "relative_path": "../../config/moonraker.png"}
+    assert not prints("fox.gcode", away)["has_picture"]

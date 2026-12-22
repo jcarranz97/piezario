@@ -104,6 +104,30 @@ def look(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
     )
 
 
+def _png(image: bytes) -> Response:
+    # The print it is of never changes; who may see it can.
+    return Response(
+        image,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/printers/{printer_id}/picture", response_class=Response)
+def printer_picture(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
+    """What a printer is printing, from the file's own picture."""
+    return _png(service.picture(db, caller, printer_id))
+
+
+@router.get("/print-jobs/{job_id}/picture", response_class=Response)
+def print_picture(db: DbSession, caller: Caller, job_id: uuid.UUID) -> Response:
+    """A print, as it was drawn when it was sent."""
+    return _png(queue.picture(db, caller, job_id))
+
+
 @router.post("/printers/{printer_id}/bed-clear", status_code=204)
 def bed_clear(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
     """Say the bed is clear, so the next print may start."""

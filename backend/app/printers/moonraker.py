@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from typing import Any, BinaryIO
+from urllib.parse import quote
 
 import httpx
 from websockets.exceptions import WebSocketException
@@ -161,6 +162,38 @@ def estimated_seconds(client: httpx.Client, filename: str) -> int | None:
         return None  # a file without any is still being printed
     seconds = _number(meta.get("estimated_time"))
     return int(seconds) if seconds else None
+
+
+PICTURE_WIDE = 320
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def thumbnail(client: httpx.Client, filename: str, most: int) -> bytes | None:
+    """The picture a slicer left in a file, up to ``most`` bytes; None without."""
+    try:
+        listed = _get(client, "/server/files/metadata", filename=filename)
+    except PrinterError:
+        return None
+    fits = [
+        t
+        for t in listed.get("thumbnails") or []
+        if isinstance(t, dict)
+        and (_number(t.get("width")) or 0) <= PICTURE_WIDE
+        and (_number(t.get("size")) or 0) <= most
+    ]
+    if not fits:
+        return None
+    best = max(fits, key=lambda t: _number(t.get("width")) or 0)
+    # Beside the file it is of.
+    path = [*filename.split("/")[:-1], *str(best.get("relative_path")).split("/")]
+    if ".." in path:
+        return None
+    try:
+        r = client.get(f"/server/files/gcodes/{quote('/'.join(path))}")
+    except httpx.HTTPError:
+        return None
+    good = r.is_success and r.content.startswith(PNG) and len(r.content) <= most
+    return r.content if good else None
 
 
 def read_status(client: httpx.Client) -> dict[str, Any]:

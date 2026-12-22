@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from types import FrameType
 from typing import Any
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -29,7 +30,8 @@ from app.jobs.models import JobStatus
 from app.jobs.worker import wait_for_schema
 from app.models import utcnow
 from app.printers import camera, moonraker, printing
-from app.printers.models import Printer, PrinterScan
+from app.printers.models import Printer, PrinterScan, PrintJob
+from app.printers.schemas import PICTURE_BYTES
 from app.sources import crypto
 
 logger = logging.getLogger(__name__)
@@ -136,6 +138,20 @@ def record(db: Session, answer: Answer) -> None:
         p.firmware, p.nozzles = i.firmware, i.nozzles
 
 
+def look_at_file(
+    db: Session, client: httpx.Client, p: Printer, job: str | None
+) -> None:
+    """Keep the picture of a file sent from elsewhere, asked for once."""
+    if job is None or p.picture_of == job:
+        return
+    ours = db.scalar(
+        select(PrintJob.id).where(PrintJob.printer_id == p.id, PrintJob.filename == job)
+    )
+    p.picture = None if ours else moonraker.thumbnail(client, job, PICTURE_BYTES)
+    p.picture_of = job
+    db.commit()
+
+
 def tend(db: Session, answer: Answer) -> None:
     """Follow or start the printer's prints, after a look at it."""
     p = db.get(Printer, answer.target.id)
@@ -145,6 +161,7 @@ def tend(db: Session, answer: Answer) -> None:
     try:
         with moonraker.connect(t.address, t.port, t.api_key) as client:
             printing.attend(db, client, p, answer.status)
+            look_at_file(db, client, p, answer.status["job"])
     except moonraker.PrinterError as exc:
         db.rollback()
         logger.warning("printer %s: %s", t.id, exc)
