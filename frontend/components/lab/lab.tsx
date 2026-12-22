@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Spinner } from "@heroui/react";
+import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Select, Spinner } from "@heroui/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -719,25 +719,34 @@ function Workbench({
               </Alert>
             ) : (
               <>
-                <div className="flex flex-wrap gap-1">
-                  {families.map((f) => (
-                    <Button
-                      key={f.key}
-                      size="sm"
-                      variant={family === f.key ? "primary" : "ghost"}
-                      onPress={() => {
-                        if (f.key === family) return;
-                        setFamily(f.key);
-                        touched.current.clear();
-                        setMachine(null);
-                        setProcess(null);
-                        setFilaments(source.slots.map(() => null));
-                      }}
-                    >
-                      {f.label} {f.active?.version}
-                    </Button>
-                  ))}
-                </div>
+                <Select
+                  selectedKey={family}
+                  onSelectionChange={(key) => {
+                    if (key == null || key === family) return;
+                    setFamily(String(key));
+                    touched.current.clear();
+                    setMachine(null);
+                    setProcess(null);
+                    setFilaments(source.slots.map(() => null));
+                  }}
+                  className="flex flex-col gap-1"
+                >
+                  <Label className="text-xs font-medium text-muted">{t.slicer}</Label>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {families.map((f) => (
+                        <ListBox.Item key={f.key} id={f.key} textValue={`${f.label} ${f.active?.version}`}>
+                          {f.label} {f.active?.version}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
                 {source.saved_machine && (
                   <p className="text-xs text-muted">
                     {t.savedWith.replace("{machine}", source.saved_machine)}

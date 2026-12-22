@@ -138,7 +138,7 @@ function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void 
     <ConfirmDelete
       label={`${t.remove}: ${job.presets.process.name}`}
       title={t.removeTitle}
-      url={`/api/slicing/slices/${job.id}`}
+      urls={[`/api/slicing/slices/${job.id}`]}
       onDeleted={onDeleted}
       className="absolute right-1 top-1"
     >

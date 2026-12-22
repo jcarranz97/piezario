@@ -7,23 +7,29 @@ import { LuTrash2 } from "react-icons/lu";
 import { useI18n } from "@/i18n/provider";
 
 /**
- * A trash button that asks first, then deletes ``url`` for good.
+ * A trash button that asks first, then deletes every one of ``urls`` for
+ * good, one after another.
  *
- * Something already gone, by somebody else's hand, counts as deleted.
+ * Something already gone, by somebody else's hand, counts as deleted. If
+ * one cannot be, the rest are still tried, and ``onDeleted`` is told only
+ * of those that went.
  */
 export function ConfirmDelete({
   label,
   title,
-  url,
+  urls,
   onDeleted,
   className,
+  text,
   children,
 }: {
   label: string;
   title: string;
-  url: string;
-  onDeleted: () => void;
+  urls: string[];
+  onDeleted: (urls: string[]) => void;
   className?: string;
+  /** Shown beside the icon; without it the button is the icon alone. */
+  text?: string;
   /** What will be lost. */
   children: ReactNode;
 }) {
@@ -35,23 +41,37 @@ export function ConfirmDelete({
   async function remove() {
     setBusy(true);
     setError(null);
-    try {
-      const r = await fetch(url, { method: "DELETE" });
-      if (!r.ok && r.status !== 404) {
-        throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+    const gone: string[] = [];
+    let failed: string | null = null;
+    for (const url of urls) {
+      try {
+        const r = await fetch(url, { method: "DELETE" });
+        if (!r.ok && r.status !== 404) {
+          throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+        }
+        gone.push(url);
+      } catch (e) {
+        failed = (e as Error).message;
       }
-      setOpen(false);
-      onDeleted();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
     }
+    setBusy(false);
+    setError(failed);
+    if (!failed) setOpen(false);
+    if (gone.length > 0) onDeleted(gone);
   }
 
   return (
     <AlertDialog isOpen={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="ghost" isIconOnly aria-label={label} className={className}>
+      <Button
+        size="sm"
+        variant={text ? "secondary" : "ghost"}
+        isIconOnly={!text}
+        isDisabled={urls.length === 0}
+        aria-label={label}
+        className={className}
+      >
         <LuTrash2 className="size-3.5" aria-hidden />
+        {text}
       </Button>
       <AlertDialog.Backdrop>
         <AlertDialog.Container>

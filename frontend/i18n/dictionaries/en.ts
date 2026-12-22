@@ -667,6 +667,11 @@ const en = {
     },
   },
   customizer: {
+    mark: "Select",
+    markAll: "Select all",
+    marked: "{n} selected",
+    deleteMarked: "Delete selected",
+    removeManyTitle: "Delete {n} run(s)?",
     deleteRun: "Delete run",
     removeTitle: "Delete this run?",
     removeBody: "Its generated files, and what was sliced from them, are deleted for good. What you saved into the project is not touched.",
@@ -803,6 +808,7 @@ const en = {
     web: "Web",
   },
   lab: {
+    slicer: "Slicer",
     spool: "Spool from the inventory",
     noSpool: "No spool: priced by material",
     spoolMaterial: "The spool is {spool} and the preset is for {preset}.",

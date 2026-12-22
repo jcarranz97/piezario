@@ -671,6 +671,11 @@ const es: Dictionary = {
     },
   },
   customizer: {
+    mark: "Seleccionar",
+    markAll: "Seleccionar todas",
+    marked: "{n} seleccionada(s)",
+    deleteMarked: "Eliminar seleccionadas",
+    removeManyTitle: "¿Eliminar {n} ejecución(es)?",
     deleteRun: "Eliminar ejecución",
     removeTitle: "¿Eliminar esta ejecución?",
     removeBody: "Se borran para siempre sus archivos generados y lo que se laminó con ellos. Lo que guardaste en el proyecto no se toca.",
@@ -807,6 +812,7 @@ const es: Dictionary = {
     web: "Web",
   },
   lab: {
+    slicer: "Laminador",
     spool: "Rollo del inventario",
     noSpool: "Sin rollo: precio por material",
     spoolMaterial: "El rollo es {spool} y el perfil es para {preset}.",

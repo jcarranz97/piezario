@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Chip,
   ColorArea,
   ColorPicker,
@@ -573,6 +574,34 @@ function History({
 }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.customizer;
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const deletable = runs.filter((r) => r.status !== "queued" && r.status !== "running");
+  // Only what is still there: a marked run may have been deleted by itself.
+  const chosen = deletable.filter((r) => marked.has(r.id));
+  const mark = (id: string, on: boolean) =>
+    setMarked((all) => {
+      const next = new Set(all);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const url = (run: CustomizerRun) => `/api/customizer-runs/${run.id}`;
+  const deleted = (urls: string[]) => {
+    for (const run of runs) if (urls.includes(url(run))) onDeleted(run.id);
+  };
+  /** What was sliced of them, and how often that was printed. */
+  const lost = (some: CustomizerRun[]) => {
+    const slices = some.reduce((n, r) => n + r.slices, 0);
+    const prints = some.reduce((n, r) => n + r.prints, 0);
+    if (slices === 0) return null;
+    return (
+      <p>
+        {(prints > 0 ? t.removePrinted : t.removeSliced)
+          .replace("{slices}", String(slices))
+          .replace("{prints}", String(prints))}
+      </p>
+    );
+  };
   return (
     <details className="text-sm">
       <summary className="cursor-pointer text-muted">
@@ -581,49 +610,89 @@ function History({
       {runs.length === 0 ? (
         <p className="mt-2 text-muted">{t.noHistory}</p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-2">
-          {runs.map((run) => (
-            <li key={run.id} className="flex flex-col gap-1 rounded-lg border border-separator p-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Chip size="sm" variant={run.status === "failed" ? "secondary" : "soft"}>
-                  {run.expired ? t.expired : (t.status[run.status] ?? run.status)}
-                </Chip>
-                <span className="text-xs text-muted">
-                  {formatDateTime(run.created_at, { locale, timeZone })}
-                  {run.requested_by ? ` · ${t.by.replace("{who}", run.requested_by)}` : ""}
-                </span>
-                <Button size="sm" variant="ghost" className="ml-auto" onPress={() => onLoad(run)}>
-                  {t.load}
-                </Button>
-                {run.status !== "queued" && run.status !== "running" && (
-                  <ConfirmDelete
-                    label={`${t.deleteRun}: ${formatDateTime(run.created_at, { locale, timeZone })}`}
-                    title={t.removeTitle}
-                    url={`/api/customizer-runs/${run.id}`}
-                    onDeleted={() => onDeleted(run.id)}
-                  >
-                    <p className="font-medium">
-                      {run.files.map((f) => baseName(f.rel_path)).join(", ") ||
-                        formatDateTime(run.created_at, { locale, timeZone })}
-                    </p>
-                    {run.slices > 0 && (
-                      <p>
-                        {(run.prints > 0 ? t.removePrinted : t.removeSliced)
-                          .replace("{slices}", String(run.slices))
-                          .replace("{prints}", String(run.prints))}
+        <>
+          {deletable.length > 1 && (
+            <div className="mt-2 flex min-h-9 items-center gap-3 px-2">
+              <Checkbox
+                isSelected={chosen.length === deletable.length}
+                isIndeterminate={chosen.length > 0 && chosen.length < deletable.length}
+                onChange={(on) => setMarked(new Set(on ? deletable.map((r) => r.id) : []))}
+              >
+                <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  <Label className="text-xs">
+                    {chosen.length > 0 ? t.marked.replace("{n}", String(chosen.length)) : t.markAll}
+                  </Label>
+                </Checkbox.Content>
+              </Checkbox>
+              {chosen.length > 0 && (
+                <ConfirmDelete
+                  label={t.deleteMarked}
+                  text={t.deleteMarked}
+                  title={t.removeManyTitle.replace("{n}", String(chosen.length))}
+                  urls={chosen.map(url)}
+                  onDeleted={deleted}
+                  className="ml-auto"
+                >
+                  {lost(chosen)}
+                  <p>{t.removeBody}</p>
+                </ConfirmDelete>
+              )}
+            </div>
+          )}
+          <ul className="mt-2 flex flex-col gap-2">
+            {runs.map((run) => (
+              <li key={run.id} className="flex flex-col gap-1 rounded-lg border border-separator p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {deletable.length > 1 && deletable.includes(run) && (
+                    <Checkbox
+                      aria-label={`${t.mark}: ${formatDateTime(run.created_at, { locale, timeZone })}`}
+                      isSelected={marked.has(run.id)}
+                      onChange={(on) => mark(run.id, on)}
+                    >
+                      <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
+                      </Checkbox.Content>
+                    </Checkbox>
+                  )}
+                  <Chip size="sm" variant={run.status === "failed" ? "secondary" : "soft"}>
+                    {run.expired ? t.expired : (t.status[run.status] ?? run.status)}
+                  </Chip>
+                  <span className="text-xs text-muted">
+                    {formatDateTime(run.created_at, { locale, timeZone })}
+                    {run.requested_by ? ` · ${t.by.replace("{who}", run.requested_by)}` : ""}
+                  </span>
+                  <Button size="sm" variant="ghost" className="ml-auto" onPress={() => onLoad(run)}>
+                    {t.load}
+                  </Button>
+                  {deletable.includes(run) && (
+                    <ConfirmDelete
+                      label={`${t.deleteRun}: ${formatDateTime(run.created_at, { locale, timeZone })}`}
+                      title={t.removeTitle}
+                      urls={[url(run)]}
+                      onDeleted={deleted}
+                    >
+                      <p className="font-medium">
+                        {run.files.map((f) => baseName(f.rel_path)).join(", ") ||
+                          formatDateTime(run.created_at, { locale, timeZone })}
                       </p>
-                    )}
-                    <p>{t.removeBody}</p>
-                  </ConfirmDelete>
-                )}
-              </div>
-              <code className="truncate text-xs text-muted" title={run.argv.join(" ")}>
-                {run.argv.join(" ") || "—"}
-              </code>
-              {run.status === "done" && !run.expired && <RunFiles run={run} />}
-            </li>
-          ))}
-        </ul>
+                      {lost([run])}
+                      <p>{t.removeBody}</p>
+                    </ConfirmDelete>
+                  )}
+                </div>
+                <code className="truncate text-xs text-muted" title={run.argv.join(" ")}>
+                  {run.argv.join(" ") || "—"}
+                </code>
+                {run.status === "done" && !run.expired && <RunFiles run={run} />}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </details>
   );
