@@ -77,3 +77,13 @@
   max-width: 100%;
   border-radius: 0.75rem;
 }
+
+/* A window's form sits between the dialog and its body, which is the part
+   that scrolls. Without a height to fit in, it grows past a short screen
+   and its buttons are cut off. */
+.modal__dialog--scroll-inside > form {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
