@@ -31,7 +31,7 @@ export function GcodeViewer({
   const t = dict.lab.viewer;
   const [path, setPath] = useState<Toolpath | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>("feature");
+  const [mode, setMode] = useState<Mode>("filament");
   const [layer, setLayer] = useState(0);
   const [move, setMove] = useState(1);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
@@ -108,7 +108,7 @@ export function GcodeViewer({
       {path && (
         <div className="flex flex-wrap items-start gap-4 text-xs">
           <div className="flex overflow-hidden rounded-lg border border-separator">
-            {(["feature", "filament"] as const).map((m) => (
+            {(["filament", "feature"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -160,6 +160,16 @@ const PALETTE = ["#F2754E", "#3B82F6", "#22C55E", "#EAB308", "#A855F7", "#EC4899
 
 function toolColor(tool: number): string {
   return PALETTE[tool % PALETTE.length];
+}
+
+/**
+ * The colour a filament is drawn in. Near-black is lifted to a dark grey,
+ * as Orca does: pure black takes no shading and vanishes on the dark bed.
+ */
+function beadColor(hex: string): THREE.Color {
+  const c = new THREE.Color(hex);
+  const { h, s, l } = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+  return l < 0.2 ? c.setHSL(h, s, 0.2, THREE.SRGBColorSpace) : c;
 }
 
 /** A bead's cross-section: a flattened octagon, one unit long along +X. */
@@ -340,7 +350,7 @@ function Scene({
     if (!mesh || !mesh.instanceColor) return;
     const colors = mesh.instanceColor.array as Float32Array;
     const featureColors = FEATURES.map((f) => new THREE.Color(f.color));
-    const toolColors = Array.from({ length: 64 }, (_, i) => new THREE.Color(slotColors[i] ?? toolColor(i)));
+    const toolColors = Array.from({ length: 64 }, (_, i) => beadColor(slotColors[i] ?? toolColor(i)));
     const matrix = mesh.instanceMatrix.array as Float32Array;
     for (let i = 0; i < path.count; i++) {
       const c = mode === "feature" ? featureColors[path.feature[i]] : toolColors[path.tool[i]];
