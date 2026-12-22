@@ -843,6 +843,9 @@ const es: Dictionary = {
     costTotal: "Costo de imprimir",
     costNote: "Faltan tarifas en Tarifas, así que parte del costo no aparece.",
     history: "Laminados anteriores de este archivo",
+    isDefault: "Proceso predeterminado del catálogo",
+    makeDefault: "Usar como predeterminado",
+    clearDefault: "Quitar",
     emptyViewer: "Lamina el archivo para ver cómo se imprime.",
     status: { queued: "en cola", running: "laminando", done: "listo", failed: "falló" } as Record<string, string>,
     stages: {

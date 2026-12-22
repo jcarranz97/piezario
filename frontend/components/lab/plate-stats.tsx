@@ -47,7 +47,7 @@ export function PlateStats({ stats, slotColors }: { stats: SlicePlate; slotColor
   const { seconds, prepare_seconds: prepare } = stats;
 
   return (
-    <div className="w-60 rounded-lg bg-black/60 text-xs text-white backdrop-blur-sm">
+    <div className={`${open ? "w-60" : "w-44"} rounded-lg bg-black/60 text-xs text-white backdrop-blur-sm sm:w-60`}>
       <button
         type="button"
         onClick={() => setOpen(!open)}

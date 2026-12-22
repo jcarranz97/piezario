@@ -902,3 +902,34 @@ G1 X2 Y1 E1.5
     assert body["layers"] == 699
     assert body["filament_changes"] == 2
     assert [f["slot"] for f in body["filaments"]] == [3, 4]
+
+
+def test_the_default_process_is_offered_first(client, db, make_user, gh_catalog, ready):
+    del ready
+    headers = auth(_owner(db, gh_catalog))
+    base = f"/api/v1/catalogs/{gh_catalog.id}/slicing"
+    family = {"family": "snapmaker-orca"}
+    u1 = family | {"machine": "system:Snapmaker U1 (0.4 nozzle)"}
+    name = "0.20 Standard @Snapmaker U1 (0.4 nozzle)"
+
+    def offered():
+        return client.get(f"{base}/presets", headers=headers, params=u1).json()
+
+    assert offered()["default_process"] is None
+    body = {"process": name}
+    saved = client.put(f"{base}/default", headers=headers, params=family, json=body)
+    assert saved.status_code == 204, saved.text
+    assert offered()["default_process"] is None  # not one the catalog offers
+
+    choice = {"machines": ["Snapmaker U1 (0.4 nozzle)"], "processes": [name]}
+    client.put(f"{base}/choice", headers=headers, params=family, json=choice)
+    assert offered()["default_process"] == f"system:{name}"  # kept by the choice
+
+    keycaps = next(p for p in offered()["processes"] if p["source"] == "catalog")
+    body = {"process": keycaps["name"]}
+    client.put(f"{base}/default", headers=headers, params=family, json=body)
+    assert offered()["default_process"] == keycaps["ref"]
+
+    stranger = auth(make_user("eve"))
+    denied = client.put(f"{base}/default", headers=stranger, params=family, json=body)
+    assert denied.status_code == 404

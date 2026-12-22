@@ -688,6 +688,8 @@ export type SlicerPresets = {
   machines: SlicerPreset[];
   processes: SlicerPreset[];
   filaments: SlicerPreset[];
+  /** The ref to start with, when the catalog set one. */
+  default_process: string | null;
 };
 
 export type LabFile = {

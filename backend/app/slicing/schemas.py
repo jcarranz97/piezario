@@ -86,6 +86,14 @@ class PresetsOut(BaseModel):
     machines: list[PresetOut]
     processes: list[PresetOut]
     filaments: list[PresetOut]
+    default_process: str | None = None
+    """The ``ref`` to start with, when the catalog set one that suits."""
+
+
+class DefaultProcessIn(BaseModel):
+    """The process preset to start with, by name; null for none."""
+
+    process: str | None = Field(default=None, max_length=400)
 
 
 class PresetChoiceIn(BaseModel):

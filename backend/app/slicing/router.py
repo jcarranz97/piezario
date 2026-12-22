@@ -16,6 +16,7 @@ from app.dependencies import AdminUser, Caller, DbSession
 from app.downloads.schemas import DownloadLink
 from app.slicing import service
 from app.slicing.schemas import (
+    DefaultProcessIn,
     InstallIn,
     LabSourceOut,
     PresetChoiceIn,
@@ -75,6 +76,19 @@ def save_preset_choice(
 ) -> PresetChoiceOut:
     """Choose which of the slicer's own presets the catalog's Lab offers."""
     return service.save_preset_choice(db, caller, catalog_id, family, body)
+
+
+@router.put("/catalogs/{catalog_id}/slicing/default", status_code=204)
+def save_default_process(
+    db: DbSession,
+    caller: Caller,
+    catalog_id: uuid.UUID,
+    body: DefaultProcessIn,
+    family: str = Query(max_length=30),
+) -> Response:
+    """Set the process preset the catalog's Lab starts with."""
+    service.save_default_process(db, caller, catalog_id, family, body.process)
+    return Response(status_code=204)
 
 
 @router.get("/catalogs/{catalog_id}/lab/files", response_model=list[SourceFileOut])

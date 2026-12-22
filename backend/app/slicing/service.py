@@ -549,14 +549,61 @@ def list_presets(
         ]
         return out
 
+    processes = kind_list("process")
     return PresetsOut(
         family=family,
         version=v.version,
         machine=picked,
         machines=machines,
-        processes=kind_list("process"),
+        processes=processes,
         filaments=kind_list("filament"),
+        default_process=_default_process(db, catalog_id, v, processes),
     )
+
+
+def _default_process(
+    db: Session, catalog_id: uuid.UUID, v: SlicerVersion, processes: list[PresetOut]
+) -> str | None:
+    """The catalog's default among those offered, following renames."""
+    choice = db.get(CatalogPresetChoice, (catalog_id, v.family))
+    if choice is None or not choice.default_process:
+        return None
+    name = choice.default_process
+    names = {name, presets.canonical(v.folder, "process", name)}
+    return next((p.ref for p in processes if p.name in names), None)
+
+
+def _own_choice(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, family: str
+) -> CatalogPresetChoice:
+    """The catalog's choice for a family, to change. Member."""
+    _member_catalog(db, caller, catalog_id)
+    _family(family)
+    choice = db.get(CatalogPresetChoice, (catalog_id, family))
+    if choice is None:
+        choice = CatalogPresetChoice(
+            catalog_id=catalog_id,
+            family=family,
+            machines=[],
+            processes=[],
+            filaments=[],
+        )
+        db.add(choice)
+    choice.updated_by_user_id = caller.user.id
+    return choice
+
+
+def save_default_process(
+    db: Session,
+    caller: CallerInfo,
+    catalog_id: uuid.UUID,
+    family: str,
+    name: str | None,
+) -> None:
+    """Any member may set the process the catalog's Lab starts with."""
+    choice = _own_choice(db, caller, catalog_id, family)
+    choice.default_process = (name or "").strip() or None
+    db.commit()
 
 
 def preset_choice(
@@ -599,16 +646,10 @@ def save_preset_choice(
     data: PresetChoiceIn,
 ) -> PresetChoiceOut:
     """Any member may choose which slicer presets the catalog's Lab offers."""
-    _member_catalog(db, caller, catalog_id)
-    _family(family)
-    choice = db.get(CatalogPresetChoice, (catalog_id, family))
-    if choice is None:
-        choice = CatalogPresetChoice(catalog_id=catalog_id, family=family)
-        db.add(choice)
+    choice = _own_choice(db, caller, catalog_id, family)
     choice.machines = sorted({n.strip() for n in data.machines if n.strip()})
     choice.processes = sorted({n.strip() for n in data.processes if n.strip()})
     choice.filaments = sorted({n.strip() for n in data.filaments if n.strip()})
-    choice.updated_by_user_id = caller.user.id
     db.commit()
     return preset_choice(db, caller, catalog_id, family)
 

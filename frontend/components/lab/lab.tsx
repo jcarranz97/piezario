@@ -4,7 +4,7 @@ import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice } from "react-icons/lu";
+import { LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
 import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets } from "@/lib/types";
@@ -317,7 +317,7 @@ function Workbench({
     )
       .then((p) => {
         setPresets(p);
-        setProcess((cur) => (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.processes[0]?.ref ?? null)));
+        setProcess((cur) => (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.default_process ?? p.processes[0]?.ref ?? null)));
         setFilaments((cur) =>
           cur.map((f, i) => {
             if (f && p.filaments.some((x) => x.ref === f)) return f;
@@ -382,6 +382,23 @@ function Workbench({
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** The process a file that names none starts with, for the whole catalog. */
+  async function saveDefault(ref: string | null) {
+    const name = presets?.processes.find((p) => p.ref === ref)?.name ?? null;
+    setError(null);
+    try {
+      const r = await fetch(`${API}/catalogs/${catalogId}/slicing/default?family=${family}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ process: name }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+      setPresets((p) => p && { ...p, default_process: ref });
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -476,6 +493,28 @@ function Workbench({
                   onChange={setProcess}
                   disabled={!presets}
                 />
+                {presets && process && (
+                  <div className="-mt-1 flex items-center gap-2 text-xs">
+                    {process === presets.default_process ? (
+                      <>
+                        <LuStar className="size-3.5 fill-current text-accent" aria-hidden />
+                        <span className="text-muted">{t.isDefault}</span>
+                        <button type="button" className="hover:underline" onClick={() => saveDefault(null)}>
+                          {t.clearDefault}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="flex items-center gap-1.5 text-muted hover:text-foreground hover:underline"
+                        onClick={() => saveDefault(process)}
+                      >
+                        <LuStar className="size-3.5" aria-hidden />
+                        {t.makeDefault}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {source.slots.map((s, i) => (
                   <PresetPicker
                     key={s.slot}

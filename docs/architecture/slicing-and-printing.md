@@ -131,6 +131,9 @@ are. The choice is stored by name, per slicer family, in
 `catalog_preset_choices`, and matched through `renamed_from`, so it
 survives a slicer upgrade.
 
+The same row holds the catalog's default process, set from the Lab: the
+one a file that names none of the offered processes starts with.
+
 With those, a slice on the server matched the desktop slicer's settings
 key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).
 
