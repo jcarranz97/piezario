@@ -801,3 +801,50 @@ export type SliceJob = {
   started_at: string | null;
   finished_at: string | null;
 };
+
+// --- Printers (FR-309 to FR-311) ---------------------------------------------
+
+export type PrinterState = "connecting" | "idle" | "printing" | "paused" | "finished" | "error" | "offline";
+
+export type Toolhead = {
+  tool: number;
+  nozzle: number | null;
+  temperature: number | null;
+  target: number | null;
+  active: boolean;
+  filament: { type: string | null; color: string | null } | null;
+};
+
+export type Printer = {
+  id: string;
+  name: string;
+  address: string;
+  port: number;
+  has_api_key: boolean;
+  model: string | null;
+  serial: string | null;
+  firmware: string | null;
+  nozzles: number[];
+  state: PrinterState;
+  /** The last it said; kept while offline. */
+  status: {
+    error: string | null;
+    job: string | null;
+    progress: number | null;
+    elapsed: number | null;
+    remaining: number | null;
+    layer: number | null;
+    layers: number | null;
+    bed: { temperature: number | null; target: number | null };
+    toolheads: Toolhead[];
+  } | null;
+  status_at: string | null;
+  contact_error: string | null;
+};
+
+export type PrinterScan = {
+  id: string;
+  status: "queued" | "running" | "done" | "failed";
+  found: { address: string; port: number; name: string; model: string; nozzles: number[]; added: boolean }[];
+  error: string | null;
+};

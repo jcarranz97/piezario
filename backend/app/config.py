@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     SLICER_MEMORY: str = "4Gi"
     SLICER_CPU: str = "2"
     SLICER_EXPIRE_DAYS: int = 30
+    # Where the printer bridge looks for printers, as CIDR blocks. Empty:
+    # printers are added by their address only.
+    PRINTER_SUBNETS: list[str] = []
 
     # NFR-010: a clone is shallow, and capped in bytes and in time.
     GIT_CLONE_MAX_BYTES: int = 2 * 1024**3
