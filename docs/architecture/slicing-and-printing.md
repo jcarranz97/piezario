@@ -112,6 +112,17 @@ upstream documentation:
 - a process's `wipe_tower_filament` of `"0"` (the desktop's "default")
   crashes the CLI, so it is left out.
 
+A 3MF is also completed before it is sliced. One that looks like a Bambu
+project (a `BambuStudio-…` application tag, or objects assigned to
+plates) is read by the CLI as one, and the CLI then reads the printer,
+process, filaments and bed from the project's own settings without
+checking they exist. Generated files (the catalog's `bambu3mf.py` claims
+the Bambu dialect so Bambu Studio keeps its plates) have none, and the
+CLI crashes; such a file is given project settings built from the chosen
+presets first. Separately, Snapmaker Orca 2.3.5's CLI crashes on any
+file with plates (it asks the GUI, which does not exist, for a filament
+count); 2.4.3 fixed it. A `.gcode.3mf` is refused: it is already sliced.
+
 With those, a slice on the server matched the desktop slicer's settings
 key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).
 

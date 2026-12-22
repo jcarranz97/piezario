@@ -593,7 +593,7 @@ function RunProgress({ run }: { run: CustomizerRun }) {
   );
 }
 
-const SLICEABLE = /\.(3mf|stl)$/i;
+const SLICEABLE = /^(?!.*\.gcode\.3mf$).*\.(3mf|stl)$/i;
 
 function RunFiles({ run }: { run: CustomizerRun }) {
   const { dict } = useI18n();

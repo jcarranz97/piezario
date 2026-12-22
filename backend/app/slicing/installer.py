@@ -92,7 +92,7 @@ def _release(family: families.Family, raw: dict[str, Any]) -> Release | None:
     return None
 
 
-def releases(family: families.Family, limit: int = 15) -> list[Release]:
+def releases(family: families.Family, limit: int = 30) -> list[Release]:
     """The family's recent releases that carry a Linux build."""
     try:
         r = httpx.get(

@@ -44,7 +44,7 @@ function SliceLine({ slice, dict }: { slice: SliceSummary; dict: Dictionary }) {
 const ORDER = ["print", "mesh", "cad", "script", "electronics", "firmware", "image", "doc", "other"];
 
 /** Files grouped by kind, output files trailing (FR-083). */
-const SLICEABLE = /\.(3mf|stl)$/i;
+const SLICEABLE = /^(?!.*\.gcode\.3mf$).*\.(3mf|stl)$/i;
 
 export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Dictionary; slug?: string }) {
   const t = dict.project;

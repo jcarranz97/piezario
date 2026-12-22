@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from app.catalogs.models import CatalogMember
 from app.projects.models import ProjectFile
-from app.slicing import installer, presets, service
+from app.slicing import installer, prepare, presets, service
 from app.slicing.families import FAMILIES
 from app.slicing.models import SliceJob, SlicerStatus, SlicerVersion
 from app.users.models import User
@@ -48,7 +48,16 @@ info = (
 with zipfile.ZipFile(out, "w") as z:
     z.writestr("Metadata/slice_info.config", info)
     z.writestr("Metadata/plate_1.gcode", "; HEADER\nG1 X1 Y1 E1\n")
-    z.writestr("Metadata/piezario-seen.json", json.dumps({"args": args, "seen": seen}))
+    src = zipfile.ZipFile(args[-1]) if args[-1].endswith(".3mf") else None
+    project = (
+        json.loads(src.read("Metadata/project_settings.config"))
+        if src and "Metadata/project_settings.config" in src.namelist()
+        else None
+    )
+    z.writestr(
+        "Metadata/piezario-seen.json",
+        json.dumps({"args": args, "seen": seen, "project": project}),
+    )
 json.dump({"return_code": 0, "error_string": "Success."}, open("result.json", "w"))
 '''
 
@@ -602,3 +611,91 @@ def test_the_fake_slicer_is_not_left_behind(tmp_path):
     root = fake_slicer(tmp_path / "s")
     assert (root / presets.INDEX_NAME).is_file()
     shutil.rmtree(root)
+
+
+GENERATED_MODEL = (
+    '<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter">'
+    '<metadata name="Application">BambuStudio-1.0.0.0</metadata></model>'
+)
+
+
+def _generated_3mf(path: Path) -> None:
+    """What the catalog's bambu3mf.py writes: plates, no project settings."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("3D/3dmodel.model", GENERATED_MODEL)
+        z.writestr(
+            "Metadata/model_settings.config",
+            '<config><plate><metadata key="plater_id" value="1"/>'
+            '<metadata key="plater_name" value="Swatch"/></plate></config>',
+        )
+
+
+@pytest.fixture
+def generated(profiles: Path) -> Path:
+    _generated_3mf(profiles / "models/swatch/card/card.3mf")
+    write(profiles, "models/swatch/card/old.gcode.3mf", "x")
+    with zipfile.ZipFile(profiles / "models/swatch/card/old.gcode.3mf", "w") as z:
+        z.writestr("Metadata/plate_1.gcode", "G1 X1")
+    return profiles
+
+
+def test_a_generated_3mf_gets_project_settings(
+    client, db, gh_catalog, generated, ready
+):
+    del ready  # installed and synced; sync again with the generated files
+    do_sync(db, gh_catalog, generated)
+    project = live(db, gh_catalog)["swatch/card"]
+    files = {
+        f.rel_path: f
+        for f in db.scalars(
+            select(ProjectFile).where(ProjectFile.project_id == project.id)
+        )
+    }
+    headers = auth(_owner(db, gh_catalog))
+    body = {
+        "file_kind": "project",
+        "file_id": str(files["card.3mf"].id),
+        "family": "snapmaker-orca",
+        "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        "process": "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+        "filaments": ["system:Generic PLA", "system:Generic PLA"],
+    }
+    job = client.post("/api/v1/slices", headers=headers, json=body).json()
+    service.execute(db, uuid.UUID(job["id"]))
+    done = client.get(f"/api/v1/slices/{job['id']}", headers=headers).json()
+    assert done["status"] == "done", done["error"]
+    out = next(f for f in done["files"] if f["name"].endswith(".gcode.3mf"))
+    link = client.post(f"/api/v1/slice-files/{out['id']}/link", headers=headers).json()
+    with zipfile.ZipFile(io.BytesIO(client.get("/api/v1" + link["url"]).content)) as z:
+        project_cfg = json.loads(z.read("Metadata/piezario-seen.json"))["project"]
+    assert project_cfg["printer_settings_id"] == "Snapmaker U1 (0.4 nozzle)"
+    assert project_cfg["filament_settings_id"] == ["Generic PLA", "Generic PLA"]
+    assert project_cfg["nozzle_temperature"] == ["210", "210"]  # once per slot
+    assert project_cfg["printable_height"] == "270"
+
+    sliced = client.post(
+        "/api/v1/slices",
+        headers=headers,
+        json={**body, "file_id": str(files["old.gcode.3mf"].id)},
+    )
+    assert sliced.status_code == 422
+    assert sliced.json()["error"]["code"] == "SLICE_ALREADY_SLICED"
+    listed = client.get(
+        f"/api/v1/catalogs/{gh_catalog.id}/lab/files",
+        headers=headers,
+        params={"q": "swatch"},
+    ).json()
+    assert [f["rel_path"] for f in listed] == ["card.3mf"]
+
+
+def test_a_slicer_made_3mf_is_left_alone(tmp_path):
+    keep = tmp_path / "keep.3mf"
+    with zipfile.ZipFile(keep, "w") as z:
+        z.writestr("3D/3dmodel.model", GENERATED_MODEL)
+        z.writestr("Metadata/project_settings.config", "{}")
+    assert not prepare.prepare(keep, [])
+    plain = tmp_path / "plain.3mf"
+    with zipfile.ZipFile(plain, "w") as z:
+        z.writestr("3D/3dmodel.model", "<model/>")
+    assert not prepare.prepare(plain, [])

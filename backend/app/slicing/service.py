@@ -47,7 +47,7 @@ from app.models import utcnow
 from app.permissions import require_member
 from app.projects.models import Project, ProjectFile
 from app.slices import extract
-from app.slicing import families, inspect3mf, installer, presets
+from app.slicing import families, inspect3mf, installer, prepare, presets
 from app.slicing.models import SliceJob, SliceJobFile, SlicerStatus, SlicerVersion
 from app.slicing.schemas import (
     LabSourceOut,
@@ -68,6 +68,7 @@ from app.users.models import User
 logger = logging.getLogger("piezario.slicing")
 
 SLICEABLE = (".3mf", ".stl")
+SLICED = ".gcode.3mf"
 OUTPUT = "result.gcode.3mf"
 RESULT = "result.json"
 SEGFAULT = 139
@@ -565,6 +566,11 @@ def _source(db: Session, caller: CallerInfo, kind: str, file_id: uuid.UUID) -> _
         raise NotFoundError("file") from exc
     if not src.rel_path.lower().endswith(SLICEABLE):
         raise SlicingError("SLICE_FILE_KIND", "Only .3mf and .stl files can be sliced.")
+    if src.rel_path.lower().endswith(SLICED):
+        raise SlicingError(
+            "SLICE_ALREADY_SLICED",
+            "This file is already sliced: it holds G-code, not a model.",
+        )
     return src
 
 
@@ -778,6 +784,20 @@ def _write_run(
     ]
 
 
+def _prepare_input(
+    job: SliceJob, root: Path, suffix: str, files: list[dict[str, Any]]
+) -> str | None:
+    """Complete the input for the command line; why not, if it cannot be."""
+    if suffix != ".3mf":
+        return None
+    try:
+        if prepare.prepare(root / "input.3mf", files):
+            logger.info("slice %s: project settings added to the input", job.id)
+    except prepare.AlreadySlicedError:
+        return "This file is already sliced: it holds G-code, not a model."
+    return None
+
+
 def _result_error(root: Path, exit_code: int) -> str:
     try:
         result = json.loads((root / RESULT).read_text(encoding="utf-8"))
@@ -790,7 +810,7 @@ def _result_error(root: Path, exit_code: int) -> str:
     return f"The slicer stopped with code {code}: {text or 'no message'}"
 
 
-def execute(db: Session, slice_id: uuid.UUID) -> None:
+def execute(db: Session, slice_id: uuid.UUID) -> None:  # noqa: C901, PLR0915 — one pipeline
     """Run one queued slice in the sandbox and keep what it produced. Worker."""
     job = db.get(SliceJob, slice_id)
     if job is None or job.status in {JobStatus.DONE, JobStatus.FAILED}:
@@ -825,6 +845,12 @@ def execute(db: Session, slice_id: uuid.UUID) -> None:
     files = [presets.for_cli(r) for r in (m, p, *fs)]
     root = rundir.assemble(job.id, [])
     argv = _write_run(root, data, key, suffix, files)
+    refused = _prepare_input(job, root, suffix, files)
+    if refused:
+        _fail(job, refused)
+        rundir.remove(job.id)
+        _finish(db, job)
+        return
 
     def progress(stage: str, log: str) -> None:
         stage = "slicing" if stage == "generating" else stage
@@ -1080,7 +1106,10 @@ def catalog_files(
             Project.catalog_id == catalog_id,
             Project.active,
             ProjectFile.active,
-            func.lower(ProjectFile.rel_path).like("%.3mf")
+            (
+                func.lower(ProjectFile.rel_path).like("%.3mf")
+                & ~func.lower(ProjectFile.rel_path).like(f"%{SLICED}")
+            )
             | func.lower(ProjectFile.rel_path).like("%.stl"),
         )
         .order_by(Project.path, ProjectFile.rel_path)
