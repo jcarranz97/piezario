@@ -1,4 +1,5 @@
-import { LuDownload, LuUpload } from "react-icons/lu";
+import Link from "next/link";
+import { LuDownload, LuFlaskConical, LuUpload } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
 import type { ProjectFile, SliceSummary } from "@/lib/types";
@@ -43,7 +44,9 @@ function SliceLine({ slice, dict }: { slice: SliceSummary; dict: Dictionary }) {
 const ORDER = ["print", "mesh", "cad", "script", "electronics", "firmware", "image", "doc", "other"];
 
 /** Files grouped by kind, output files trailing (FR-083). */
-export function FileList({ files, dict }: { files: ProjectFile[]; dict: Dictionary }) {
+const SLICEABLE = /^(?!.*\.gcode\.3mf$).*\.(3mf|stl)$/i;
+
+export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Dictionary; slug?: string }) {
   const t = dict.project;
   const groups: { label: string; files: ProjectFile[] }[] = [];
   for (const kind of ORDER) {
@@ -78,6 +81,16 @@ export function FileList({ files, dict }: { files: ProjectFile[]; dict: Dictiona
                   )}
                   <span className="shrink-0 text-xs text-muted">{formatBytes(f.size_bytes)}</span>
                 </a>
+                {slug && SLICEABLE.test(f.rel_path) && (
+                  <Link
+                    href={`/${slug}/lab?kind=project&file=${f.id}`}
+                    className="rounded-md p-1.5 text-muted hover:bg-default hover:text-foreground"
+                    title={dict.lab.openInLab}
+                    aria-label={dict.lab.openInLab}
+                  >
+                    <LuFlaskConical className="size-4" aria-hidden />
+                  </Link>
+                )}
                 {f.origin === "upload" && <RemoveFileButton fileId={f.id} name={f.rel_path} />}
                 </div>
                 {f.slice && <SliceLine slice={f.slice} dict={dict} />}

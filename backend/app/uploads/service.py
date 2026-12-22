@@ -11,6 +11,7 @@
 """
 
 import logging
+import re
 import shutil
 import tempfile
 import unicodedata
@@ -39,6 +40,7 @@ from app.projects.editing import README, rederive
 from app.projects.exceptions import ProjectFileNotFoundError, ProjectNotFoundError
 from app.projects.models import FileOrigin, Project, ProjectFile
 from app.projects.service import is_editable
+from app.slices import service as slices
 from app.sources.sync import refresh_counters
 from app.uploads.archive import unpack
 from app.uploads.exceptions import (
@@ -400,6 +402,77 @@ def _attach(
         result["files"].append(rel_path)
     db.flush()
     return result
+
+
+def output_path(project: Project, catalog: Catalog, name: str) -> str:
+    """Where a print result goes in a project: its output folder."""
+    for folder in [*catalog.output_dirs, "out"]:
+        rel = f"{folder}/{clean_filename(name)}"
+        if re.fullmatch(r"[\w-]+", folder) and _is_output(
+            project, rel, catalog.output_dirs
+        ):
+            return rel
+    return clean_filename(name)
+
+
+def attach_stored(  # noqa: PLR0913 — the file, whole
+    db: Session,
+    caller: CallerInfo,
+    project: Project,
+    *,
+    rel_path: str,
+    key: str,
+    sha: str,
+    size: int,
+) -> None:
+    """Point a project at bytes already in its catalog's store. Commits.
+
+    As an upload would: a file at the same path is replaced.
+    """
+    catalog = db.get(Catalog, project.catalog_id)
+    if catalog is None:
+        raise ProjectNotFoundError
+    existing = db.scalar(
+        select(ProjectFile).where(
+            ProjectFile.project_id == project.id,
+            ProjectFile.rel_path == rel_path,
+            ProjectFile.active,
+            ProjectFile.origin != FileOrigin.GENERATED,
+        )
+    )
+    if existing is not None:
+        existing.active = False
+        db.flush()
+    file = ProjectFile(
+        project_id=project.id,
+        rel_path=rel_path,
+        kind=classify(rel_path),
+        is_output=_is_output(project, rel_path, catalog.output_dirs),
+        size_bytes=size,
+        content_hash=sha,
+        storage_key=key,
+        origin=FileOrigin.UPLOAD,
+        uploaded_by_user_id=caller.user.id,
+    )
+    db.add(file)
+    db.flush()
+    if rel_path.lower().endswith(".3mf"):
+        # Read now, so that the project's price is there at once.
+        slices.summarize(db, file)
+    refresh_from_files(db, project)
+    project.content_updated_at = utcnow()
+    refresh_counters(db, catalog)
+    audit_log.record(
+        db,
+        actor_user_id=caller.user.id,
+        channel=caller.channel,
+        catalog_id=catalog.id,
+        action="FILES_UPLOADED",
+        target_type="project",
+        target_id=project.id,
+        details={"path": project.path, "count": 1, "names": [rel_path]},
+    )
+    db.commit()
 
 
 def _gather(

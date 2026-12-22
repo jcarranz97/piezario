@@ -3,12 +3,55 @@
 import datetime as dt
 import uuid
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 
 from app.imports.kinds import FileKind
 from app.projects.models import FileOrigin
+
+
+def _web_link(value: str) -> str:
+    """A web address; one pasted without its ``https://`` is given it."""
+    url = value.strip()
+    if "://" not in url:
+        url = f"https://{url}"
+    parts = urlsplit(url)
+    if (
+        parts.scheme not in {"http", "https"}
+        or "." not in (parts.hostname or "")
+        or any(c.isspace() for c in url)
+    ):
+        msg = "Paste the link to the listing, such as https://www.etsy.com/listing/…"
+        raise ValueError(msg)
+    return url
+
+
+class ListingIn(BaseModel):
+    """A link to where a project is sold."""
+
+    url: Annotated[str, Field(max_length=990), AfterValidator(_web_link)]
+    # Told from the link when left out.
+    place: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None
+    ) = None
+
+
+class ListingOut(BaseModel):
+    """Where a project is sold."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    place: str
+    url: str
 
 
 class ProjectCard(BaseModel):
@@ -28,6 +71,8 @@ class ProjectCard(BaseModel):
     content_updated_at: dt.datetime
     # Only on the server: not in the catalog's repository (FR-293).
     server_only: bool
+    # The shops it is sold in.
+    places: list[str] = []
 
 
 class Facet(BaseModel):
@@ -43,6 +88,7 @@ class ProjectFacets(BaseModel):
     categories: list[Facet]
     tags: list[Facet]
     capabilities: list[Facet]
+    places: list[Facet] = []
 
 
 class ProjectPage(BaseModel):
@@ -98,6 +144,7 @@ class ProjectDetail(ProjectCard):
     # Members may edit its README, path and files here: a server-only
     # project, or any project of a hosted catalog.
     editable: bool
+    listings: list[ListingOut] = []
 
     body: str
     status: str | None

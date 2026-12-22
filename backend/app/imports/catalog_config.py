@@ -18,6 +18,7 @@ class ImportConfig:
     models_dir: str = "models"
     fonts_dir: str = "fonts"
     icons_dir: str = "icons"
+    profiles_dir: str = "profiles"
     exclude: list[str] | None = None  # None: keep the catalog's stored list
     output_dirs: list[str] | None = None
     warnings: list[str] = field(default_factory=list)
@@ -61,6 +62,7 @@ def read_catalog_config(root: Path) -> ImportConfig:
     config.models_dir = _relative_dir(data.get("models_dir"), "models")
     config.fonts_dir = _relative_dir(data.get("fonts_dir"), "fonts")
     config.icons_dir = _relative_dir(data.get("icons_dir"), "icons")
+    config.profiles_dir = _relative_dir(data.get("profiles_dir"), "profiles")
     config.exclude = _string_list(data.get("exclude"))
     config.output_dirs = _string_list(data.get("output_dirs"))
     return config

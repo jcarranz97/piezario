@@ -114,9 +114,11 @@ jobs:
           --set image.tag=ci
           --set customizer.runtimes.cad-py312.tag=ci
           --set customizer.runtimes.freecad.tag=ci
+          --set customizer.runtimes.slicer-base.tag=ci
       - name: Render
         run: >-
           helm template piezario helm/piezario -f helm/piezario/values-dev.yaml
           --set image.tag=ci
           --set customizer.runtimes.cad-py312.tag=ci
-          --set customizer.runtimes.freecad.tag=ci > /dev/null
+          --set customizer.runtimes.freecad.tag=ci
+          --set customizer.runtimes.slicer-base.tag=ci > /dev/null

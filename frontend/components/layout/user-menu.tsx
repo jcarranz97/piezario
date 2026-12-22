@@ -3,7 +3,7 @@
 import { Button, Dropdown, Label } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
-import { LuFolderTree, LuLogOut, LuUser, LuUsers } from "react-icons/lu";
+import { LuFolderTree, LuLayers, LuLogOut, LuUser, LuUsers } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
 
@@ -11,6 +11,7 @@ const ROUTES: Record<string, string> = {
   catalogs: "/catalogs",
   account: "/settings/account",
   users: "/admin/users",
+  slicers: "/admin/slicers",
 };
 
 export function UserMenu({
@@ -57,6 +58,12 @@ export function UserMenu({
               <Dropdown.Item id="users" textValue={dict.nav.users}>
                 <LuUsers aria-hidden />
                 <Label>{dict.nav.users}</Label>
+              </Dropdown.Item>
+            ) : null}
+            {isAdmin ? (
+              <Dropdown.Item id="slicers" textValue={dict.nav.slicers}>
+                <LuLayers aria-hidden />
+                <Label>{dict.nav.slicers}</Label>
               </Dropdown.Item>
             ) : null}
             <Dropdown.Item id="logout" textValue={dict.nav.signOut}>

@@ -258,3 +258,22 @@ class ProjectComponent(Base):
     # and is never replaced by the default (FR-096).
     include_parts: Mapped[list[str]] = mapped_column(ARRAY(String(20)), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class ProjectListing(BaseModel):
+    """A place a project is sold, and the link to it there."""
+
+    __tablename__ = "project_listings"
+    __table_args__ = (
+        Index(
+            "idx_project_listings_project",
+            "project_id",
+            postgresql_where=text("active"),
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False
+    )
+    place: Mapped[str] = mapped_column(String(60), nullable=False)
+    url: Mapped[str] = mapped_column(String(1000), nullable=False)

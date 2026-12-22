@@ -8,7 +8,7 @@ a price set on the web is kept (FR-142).
 
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 
@@ -39,17 +39,20 @@ from app.costing.schemas import (
     Rows,
     SupplyRow,
     SupplyUse,
+    UnsavedSlice,
 )
 from app.dependencies import CallerInfo
 from app.imports.kinds import FileKind
 from app.inventory import sections, store as inventory
 from app.inventory.models import Filament
+from app.jobs.models import JobStatus
 from app.permissions import require_member
 from app.projects import readme as readme_text
 from app.projects.exceptions import ProjectNotFoundError
 from app.projects.models import FileOrigin, Project, ProjectFile
 from app.projects.service import is_editable
 from app.slices.models import SliceSummary
+from app.slicing.models import SliceJob
 
 PRICING_KEYS = ("markup_percent", "discount_percent")
 CENT = Decimal("0.01")
@@ -115,6 +118,43 @@ def batch_of(rel_path: str) -> str | None:
     return parts[1] if len(parts) > 2 else None  # noqa: PLR2004
 
 
+def _materials(filaments: object) -> tuple[engine.SliceMaterial, ...]:
+    """What a slice summary says of each filament."""
+    return tuple(
+        engine.SliceMaterial(
+            type=str(m["type"]) if m.get("type") else None,
+            grams=_dec(m.get("grams")),
+            color=_color(m.get("color")),
+        )
+        for m in (filaments if isinstance(filaments, list) else [])
+        if isinstance(m, dict)
+    )
+
+
+def _unsaved(db: Session, project: Project) -> list[engine.PrintFile]:
+    """What the Lab has sliced of a project and nobody saved into it."""
+    rows = db.scalars(
+        select(SliceJob).where(
+            SliceJob.project_id == project.id,
+            SliceJob.status == JobStatus.DONE,
+            SliceJob.expired_at.is_(None),
+        )
+    )
+    return [
+        engine.PrintFile(
+            file_id=str(j.id),
+            rel_path=j.name or j.input_name,
+            batch=None,
+            grams=_dec(j.summary.get("grams")),
+            seconds=j.summary.get("seconds"),
+            materials=_materials(j.summary.get("filaments")),
+            unsaved=True,
+        )
+        for j in rows
+        if j.summary and j.summary.get("sliced")
+    ]
+
+
 def _print_files(db: Session, project: Project) -> list[engine.PrintFile]:
     rows = db.execute(
         select(ProjectFile, SliceSummary)
@@ -136,15 +176,7 @@ def _print_files(db: Session, project: Project) -> list[engine.PrintFile]:
             batch=batch_of(f.rel_path),
             grams=s.grams,
             seconds=s.seconds,
-            materials=tuple(
-                engine.SliceMaterial(
-                    type=str(m["type"]) if m.get("type") else None,
-                    grams=_dec(m.get("grams")),
-                    color=_color(m.get("color")),
-                )
-                for m in s.filaments
-                if isinstance(m, dict)  # pyright: ignore[reportUnnecessaryIsInstance]
-            ),
+            materials=_materials(s.filaments),
         )
         for f, s in rows
     ]
@@ -273,7 +305,7 @@ def facts(  # noqa: PLR0913 — the project and how much of it to count
     def counts(part: str) -> bool:
         return include is None or part in include
 
-    return engine.Project(
+    out = engine.Project(
         files=tuple(_print_files(db, project)),
         supplies=_lines(state, extra.get("supplies")) if counts("supplies") else (),
         packaging=_lines(state, extra.get("packaging")) if counts("packaging") else (),
@@ -288,6 +320,32 @@ def facts(  # noqa: PLR0913 — the project and how much of it to count
         filament_per_kg=filament.price_per_kg if filament else None,
         components=components or engine.Components(),
         has_components=components is not None,
+    )
+    if out.files:
+        return out
+    # Nothing saved: the dearest of what the Lab has, so as not to fall
+    # short, until somebody says which one it is (FR-322).
+    rates = rates_of(state)
+
+    def landed(p: engine.Project) -> Decimal:
+        cost = engine.compute(p, rates)
+        return cost.groups[0].landed if cost else Decimal(0)
+
+    guesses = [replace(out, files=(f,)) for f in _unsaved(db, project)]
+    return max(guesses, key=landed, default=out)
+
+
+def _unsaved_out(db: Session, p: engine.Project) -> UnsavedSlice | None:
+    """The slice a price was guessed from, if it was."""
+    guess = next((f for f in p.files if f.unsaved), None)
+    job = db.get(SliceJob, uuid.UUID(guess.file_id)) if guess else None
+    if guess is None or job is None:
+        return None
+    return UnsavedSlice(
+        slice_id=job.id,
+        name=guess.rel_path,
+        file_kind="project" if job.project_file_id else "run",
+        file_id=job.project_file_id or job.run_file_id,
     )
 
 
@@ -392,6 +450,7 @@ class Priced:
     state: inventory.State
     filament: Filament | None
     kit: kits.Rollup | None
+    unsaved: UnsavedSlice | None
 
 
 def compute(db: Session, project: Project, filament_key: str | None = None) -> Priced:
@@ -403,7 +462,14 @@ def compute(db: Session, project: Project, filament_key: str | None = None) -> P
     project_facts = facts(
         db, project, state, filament, components=kit.totals if kit else None
     )
-    return Priced(engine.compute(project_facts, rates), rates, state, filament, kit)
+    return Priced(
+        engine.compute(project_facts, rates),
+        rates,
+        state,
+        filament,
+        kit,
+        _unsaved_out(db, project_facts),
+    )
 
 
 def _component_out(line: kits.KitLine) -> ComponentRow:
@@ -497,6 +563,7 @@ def cost_card(
         ),
         pricing=_source(db, project, rates),
         notes=notes,
+        unsaved=priced.unsaved,
     )
 
 

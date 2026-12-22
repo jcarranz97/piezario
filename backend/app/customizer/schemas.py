@@ -2,9 +2,9 @@
 
 import datetime as dt
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 Scalar = str | int | float | bool
 
@@ -112,10 +112,19 @@ class RunFileOut(BaseModel):
     size_bytes: int
 
 
+class RunPatch(BaseModel):
+    """What to call a run; null or blank for no name."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | (
+        None
+    )
+
+
 class RunOut(BaseModel):
     """One run: its state, and its files once done."""
 
     id: uuid.UUID
+    name: str | None = None
     project_id: uuid.UUID
     status: str
     cache_hit: bool = False
@@ -135,4 +144,7 @@ class RunOut(BaseModel):
     started_at: dt.datetime | None
     finished_at: dt.datetime | None
     expired: bool
+    # Made in the Lab from its files, and how often those were printed.
+    slices: int = 0
+    prints: int = 0
     files: list[RunFileOut]

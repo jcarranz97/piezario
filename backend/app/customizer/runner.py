@@ -39,15 +39,39 @@ class RunnerError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Mount:
+    """A folder of the file store, mounted read-only into the run."""
+
+    subpath: str  # relative to MEDIA_ROOT
+    path: str  # where the run sees it, absolute
+
+
+@dataclass(frozen=True)
 class Command:
-    """What to run: ``python <script> <args…>`` or the introspection."""
+    """What to run.
+
+    ``python <script> <args…>``, the introspection, or a program of its
+    own (``argv``, with ``image``) such as a slicer.
+    """
 
     run_id: str
     runtime: str
     workdir: str  # relative to the run directory
-    script: str  # relative to workdir
+    script: str = ""  # relative to workdir
     args: list[str] = field(default_factory=list[str])
     describe: bool = False
+    image: str | None = None
+    argv: list[str] | None = None
+    mounts: tuple[Mount, ...] = ()
+    cpu: str | None = None
+    memory: str | None = None
+    timeout: int | None = None
+    label: str = "piezario-customizer"
+
+    @property
+    def seconds(self) -> int:
+        """Its wall-clock limit."""
+        return self.timeout or settings.CUSTOMIZER_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True)
@@ -96,12 +120,23 @@ class ProcessRunner:
     ) -> Outcome:
         """Run under the worker's Python with the run's time limit."""
         progress("generating", "")
-        argv = [sys.executable]
-        argv += (
-            [str(DESCRIBE_LOCAL), command.script]
-            if command.describe
-            else [command.script, *command.args]
-        )
+        if command.argv is not None:
+            # A mount's path stands for its folder in the file store.
+            media = Path(settings.MEDIA_ROOT).resolve()
+            argv = list(command.argv)
+            for m in command.mounts:
+                local = str(media / m.subpath)
+                argv = [
+                    a.replace(m.path, local, 1) if a.startswith(m.path) else a
+                    for a in argv
+                ]
+        else:
+            argv = [sys.executable]
+            argv += (
+                [str(DESCRIBE_LOCAL), command.script]
+                if command.describe
+                else [command.script, *command.args]
+            )
         env = {
             "PATH": os.environ.get("PATH", ""),
             "HOME": str(root),
@@ -115,7 +150,7 @@ class ProcessRunner:
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=settings.CUSTOMIZER_TIMEOUT_SECONDS,
+                timeout=command.seconds,
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:
@@ -148,32 +183,44 @@ class KubernetesRunner:
         )
 
     def _job(self, command: Command) -> dict[str, Any]:
-        image = settings.CUSTOMIZER_RUNTIMES.get(command.runtime)
+        image = command.image or settings.CUSTOMIZER_RUNTIMES.get(command.runtime)
         if not image:
             msg = f"No image is configured for the runtime {command.runtime!r}."
             raise RunnerError(msg)
-        args = (
-            ["python", DESCRIBE_IN_IMAGE, command.script]
-            if command.describe
-            else ["python", command.script, *command.args]
-        )
-        sub = "/".join(
-            p for p in (settings.CUSTOMIZER_FILES_SUBPATH, "runs", command.run_id) if p
-        )
+        if command.argv is not None:
+            args = list(command.argv)
+        elif command.describe:
+            args = ["python", DESCRIBE_IN_IMAGE, command.script]
+        else:
+            args = ["python", command.script, *command.args]
+
+        def claim_path(*parts: str) -> str:
+            return "/".join(p for p in (settings.CUSTOMIZER_FILES_SUBPATH, *parts) if p)
+
+        sub = claim_path("runs", command.run_id)
+        extra = [
+            {
+                "name": "files",
+                "mountPath": m.path,
+                "subPath": claim_path(m.subpath),
+                "readOnly": True,
+            }
+            for m in command.mounts
+        ]
         name = f"piezario-run-{command.run_id[:8]}-{int(time.time()) % 100000}"
         return {
             "apiVersion": "batch/v1",
             "kind": "Job",
             "metadata": {
                 "name": name,
-                "labels": {"app": "piezario-customizer", "run": command.run_id},
+                "labels": {"app": command.label, "run": command.run_id},
             },
             "spec": {
                 "backoffLimit": 0,
-                "activeDeadlineSeconds": settings.CUSTOMIZER_TIMEOUT_SECONDS,
+                "activeDeadlineSeconds": command.seconds,
                 "ttlSecondsAfterFinished": 600,
                 "template": {
-                    "metadata": {"labels": {"app": "piezario-customizer"}},
+                    "metadata": {"labels": {"app": command.label}},
                     "spec": {
                         "restartPolicy": "Never",
                         "automountServiceAccountToken": False,
@@ -191,10 +238,14 @@ class KubernetesRunner:
                                 "image": image,
                                 "args": args,
                                 "workingDir": f"/run/{command.workdir}".rstrip("/"),
+                                # Read-only root: anything that writes under
+                                # its home (a slicer's config) writes to /tmp.
+                                "env": [{"name": "HOME", "value": "/tmp"}],  # noqa: S108
                                 "resources": {
                                     "limits": {
-                                        "cpu": settings.CUSTOMIZER_CPU,
-                                        "memory": settings.CUSTOMIZER_MEMORY,
+                                        "cpu": command.cpu or settings.CUSTOMIZER_CPU,
+                                        "memory": command.memory
+                                        or settings.CUSTOMIZER_MEMORY,
                                         "ephemeral-storage": "1Gi",
                                     },
                                     "requests": {"cpu": "100m", "memory": "256Mi"},
@@ -211,6 +262,7 @@ class KubernetesRunner:
                                         "subPath": sub,
                                     },
                                     {"name": "tmp", "mountPath": "/tmp"},  # noqa: S108
+                                    *extra,
                                 ],
                             }
                         ],
@@ -264,7 +316,7 @@ class KubernetesRunner:
             msg = f"The sandbox refused the run: {created.text[:500]}"
             raise RunnerError(msg)
         name = created.json()["metadata"]["name"]
-        deadline = time.monotonic() + settings.CUSTOMIZER_TIMEOUT_SECONDS + 120
+        deadline = time.monotonic() + command.seconds + 120
         try:
             while True:
                 status = self.client.get(f"{base}/{name}").json().get("status", {})

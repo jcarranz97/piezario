@@ -7,8 +7,14 @@ from fastapi import APIRouter, Response, status
 from fastapi.responses import StreamingResponse
 
 from app import storage
-from app.customizer import runs
-from app.customizer.schemas import CustomizerOut, CustomizerPatch, RunIn, RunOut
+from app.customizer import removal, runs
+from app.customizer.schemas import (
+    CustomizerOut,
+    CustomizerPatch,
+    RunIn,
+    RunOut,
+    RunPatch,
+)
 from app.dependencies import Caller, DbSession
 from app.downloads.schemas import DownloadLink
 
@@ -76,6 +82,21 @@ def list_runs(db: DbSession, caller: Caller, project_id: uuid.UUID) -> list[RunO
 def get_run(db: DbSession, caller: Caller, run_id: uuid.UUID) -> RunOut:
     """Poll one run. Member."""
     return runs.get_run(db, caller, run_id)
+
+
+@router.patch("/customizer-runs/{run_id}", response_model=RunOut)
+def name_run(
+    db: DbSession, caller: Caller, run_id: uuid.UUID, body: RunPatch
+) -> RunOut:
+    """Name a run. Member."""
+    return runs.name_run(db, caller, run_id, body.name)
+
+
+@router.delete("/customizer-runs/{run_id}", status_code=204)
+def delete_run(db: DbSession, caller: Caller, run_id: uuid.UUID) -> Response:
+    """Delete a run for good, with its files and their slices. Member."""
+    removal.delete_run(db, caller, run_id)
+    return Response(status_code=204)
 
 
 @router.post("/customizer-files/{file_id}/link", response_model=DownloadLink)

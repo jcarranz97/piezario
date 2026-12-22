@@ -86,7 +86,11 @@ def parse(xml: str) -> Summary:
     seconds: Decimal | None = None
     slots: dict[int, dict[str, Any]] = {}
     for body in plates:
-        out.grams = _add(out.grams, _num(_meta(body, "weight")))
+        weight = _num(_meta(body, "weight"))
+        if weight is None:  # Bambu Studio leaves some empty
+            for tag in _FILAMENT.findall(body):
+                weight = _add(weight, _num(_attr(tag, "used_g")))
+        out.grams = _add(out.grams, weight)
         seconds = _add(seconds, _num(_meta(body, "prediction")))
         out.printer = out.printer or _meta(body, "printer_model_id")
         out.nozzle = out.nozzle or _meta(body, "nozzle_diameters")
@@ -123,6 +127,17 @@ def parse(xml: str) -> Summary:
     out.nozzle = out.nozzle[:60] if out.nozzle else None
     out.filaments = [slots[k] for k in sorted(slots)]
     return out
+
+
+def each_plate(xml: str) -> list[tuple[str, Summary]]:
+    """Each plate's own text and summary, in file order."""
+    return [(b, parse(f"<plate>{b}</plate>")) for b in _PLATE.findall(xml)]
+
+
+def plate_index(body: str) -> int | None:
+    """The plate's number, as in ``plate_<n>.gcode``."""
+    index = _num(_meta(body, "index"))
+    return int(index) if index else None
 
 
 def read(handle: BinaryIO) -> Summary:

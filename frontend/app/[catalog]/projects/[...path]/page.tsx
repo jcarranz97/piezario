@@ -6,9 +6,11 @@ import { LuArrowLeft, LuPencil } from "react-icons/lu";
 
 import { CostCard } from "@/components/costing/cost-card";
 import { Customizer } from "@/components/customizer/customizer";
+import { PastPrints } from "@/components/printers/print-queue";
 import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
+import { SellingLinks } from "@/components/projects/selling-links";
 import { UploadPanel } from "@/components/projects/upload-panel";
 import { ScrollToTop } from "@/components/ui/scroll-to-top";
 import { getServerI18n } from "@/i18n/server";
@@ -16,6 +18,7 @@ import { loadCatalog } from "@/lib/catalog-context";
 import { formatDate } from "@/lib/format";
 import { getCostCard } from "@/lib/costing.api";
 import { getCustomizer, getCustomizerRuns } from "@/lib/customizer.api";
+import { getProjectPrints } from "@/lib/printers.api";
 import { lookupProject } from "@/lib/projects.api";
 import { fileUrl, projectUrl } from "@/lib/urls";
 
@@ -49,10 +52,11 @@ export default async function ProjectPage({
   if (lookup.redirect_to) redirect(projectUrl(catalog.slug, lookup.redirect_to));
   const project = lookup.project;
   if (!project) notFound();
-  const [cost, customizer, runs] = await Promise.all([
+  const [cost, customizer, runs, prints] = await Promise.all([
     getCostCard(token, project.id, filament),
     project.customize ? getCustomizer(token, project.id) : null,
     project.customize ? getCustomizerRuns(token, project.id) : [],
+    getProjectPrints(token, project.id),
   ]);
 
   const t = dict.project;
@@ -161,6 +165,7 @@ export default async function ProjectPage({
 
         <div className="flex flex-col gap-6">
           {cost && <CostCard card={cost} projectId={project.id} slug={catalog.slug} />}
+          <SellingLinks key={`sold-${project.id}`} projectId={project.id} listings={project.listings} />
           {facts.length > 0 && (
             <Card>
               <Card.Header>
@@ -205,7 +210,7 @@ export default async function ProjectPage({
                     totalBytes={project.files.reduce((sum, f) => sum + f.size_bytes, 0)}
                   />
                 )}
-                <FileList files={project.files} dict={dict} />
+                <FileList files={project.files} dict={dict} slug={catalog.slug} />
               </div>
             </Card.Content>
           </Card>
@@ -217,6 +222,16 @@ export default async function ProjectPage({
               <UploadPanel projectId={project.id} github={catalog.source_type === "github" && !project.server_only} />
             </Card.Content>
           </Card>
+          {prints.length > 0 && (
+            <Card>
+              <Card.Header>
+                <Card.Title>{dict.printing.ofProject}</Card.Title>
+              </Card.Header>
+              <Card.Content>
+                <PastPrints jobs={prints} slug={catalog.slug} withPrinter />
+              </Card.Content>
+            </Card>
+          )}
           {project.import_warnings.length > 0 && (
             <Alert status="warning">
               <Alert.Indicator />

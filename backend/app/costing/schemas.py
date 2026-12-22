@@ -101,7 +101,7 @@ class ComponentRow(BaseModel):
     unit_profit: Decimal
     line_cost: Decimal
     line_profit: Decimal
-    # missing, cycle, depth, limit, no-print, unpriceable, below-cost (FR-100)
+    # missing, cycle, depth, limit, no-print, unsaved, unpriceable, below-cost (FR-100)
     issue: str | None
 
 
@@ -139,6 +139,15 @@ class PricingSource(BaseModel):
     editable_readme: bool
 
 
+class UnsavedSlice(BaseModel):
+    """A slice from the Lab a price is guessed from until one is saved."""
+
+    slice_id: uuid.UUID
+    name: str
+    file_kind: Literal["project", "run"]
+    file_id: uuid.UUID | None
+
+
 class CostCard(BaseModel):
     """Everything the card shows."""
 
@@ -152,6 +161,7 @@ class CostCard(BaseModel):
     rates: CostRates
     pricing: PricingSource
     notes: list[str]
+    unsaved: UnsavedSlice | None = None
 
 
 Percent = Annotated[Decimal, Field(ge=0, le=100_000, max_digits=12, decimal_places=4)]

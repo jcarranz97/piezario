@@ -55,6 +55,8 @@ class CustomizerRun(Base):
     )
     cache_key: Mapped[str] = mapped_column(String(64), nullable=False)
     params: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # What a member calls it, to tell it from the others.
+    name: Mapped[str | None] = mapped_column(String(120))
     argv: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     runtime: Mapped[str] = mapped_column(String(300), nullable=False)
     status: Mapped[JobStatus] = mapped_column(

@@ -1,6 +1,6 @@
 import { Card, Chip } from "@heroui/react";
 import Link from "next/link";
-import { LuBox } from "react-icons/lu";
+import { LuBox, LuStore } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
 import type { ProjectCard as Project } from "@/lib/types";
@@ -44,6 +44,11 @@ export function ProjectCard({
             {project.capabilities.map((c) => (
               <Chip key={c} size="sm" variant="soft">
                 {t.capabilityLabels[c] ?? c}
+              </Chip>
+            ))}
+            {project.places.map((place) => (
+              <Chip key={place} size="sm" variant="soft" color="success" title={dict.selling.soldAt.replace("{place}", place)}>
+                <LuStore className="size-3" aria-hidden /> {place}
               </Chip>
             ))}
             {project.server_only && (

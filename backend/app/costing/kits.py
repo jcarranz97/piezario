@@ -132,17 +132,15 @@ def _unit(
 
     nested = _roll_up(project, (*ancestors, project.id), ctx)
     filament = service.chosen_filament(project, ctx.state, None)
-    cost = engine.compute(
-        service.facts(
-            ctx.db,
-            project,
-            ctx.state,
-            filament,
-            include=include,
-            components=nested.totals if nested else None,
-        ),
-        ctx.rates,
+    facts = service.facts(
+        ctx.db,
+        project,
+        ctx.state,
+        filament,
+        include=include,
+        components=nested.totals if nested else None,
     )
+    cost = engine.compute(facts, ctx.rates)
     if cost is None:
         unit = Unit(issue="unpriceable")
     else:
@@ -153,6 +151,8 @@ def _unit(
             issue = "no-print"
         elif profit < 0:
             issue = "below-cost"
+        elif any(f.unsaved for f in facts.files):
+            issue = "unsaved"
         unit = Unit(g.landed, profit, g.name, len(g.files), issue)
     ctx.memo[key] = unit
     return unit

@@ -259,7 +259,7 @@ generated on the server. Design:
 - [x] Disable switch and run history (FR-280)
 - [x] Saved form values per project, offered after a generation
 
-## Phase 5: Slicing, Lab & Printing 📅
+## Phase 5: Slicing, Lab & Printing ✅
 
 Goal: open any printable file — synced, uploaded or just generated — in
 the browser, slice it on the server with the catalog's own presets, see
@@ -269,50 +269,68 @@ slicer installed anywhere. Design:
 
 Slicing:
 
-- [ ] Spike: OrcaSlicer, Snapmaker Orca and Bambu Studio slicing
-      headless in a container, resolving `inherits` against their
-      vendor profiles, exporting `.gcode.3mf`
-- [ ] `slicer-base` image and the `piezario-slicers` volume; OrcaSlicer
-      2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio 2.9.2.65 as the
-      first versions (FR-301, FR-318)
-- [ ] **Admin → Slicers**: install from upstream releases, checksum,
+- [x] Spike: Snapmaker Orca slicing headless in a container, resolving
+      `inherits` against its vendor profiles, exporting `.gcode.3mf`
+- [x] Multi-filament files: a filament per slot, the ones a process
+      prints with, and the prime tower
+- [x] The same spike for Bambu Studio; OrcaSlicer dropped, as nothing
+      in the house needs it
+- [x] `slicer-base` image; versions unpacked into the file store
+      (FR-301, FR-318)
+- [x] **Admin → Slicers**: install from upstream releases, checksum,
       reference-slice test, activate, roll back, remove (FR-319)
-- [ ] `profiles_dir` import and preset resolution in the sandbox, with
-      errors for presets whose parent is missing (FR-299)
-- [ ] Slice jobs: queue, cache, result storage, expiry, "save to
-      project" (FR-302, FR-306, FR-307, FR-308)
-- [ ] Slice summary and cost card from the result, so a generated
-      variant gets its real price (FR-303)
-- [ ] Default presets from the file's own settings, saved slicing
-      defaults, then `profiles:` (FR-300)
+- [x] Snapmaker Orca 2.4.3 (2.3.5 crashes on files with plates) and
+      Bambu Studio 2.9.2.65 as the first versions
+- [x] `profiles_dir` import and preset resolution, with errors for
+      presets whose parent is missing (FR-299)
+- [x] Slice jobs: queue, cache, result storage, expiry (FR-302, FR-308)
+- [x] "Save to project" (FR-307), and a price guessed from the Lab's
+      slices until one is saved (FR-322)
+- [x] Slice summary and filament + machine cost from the result
+      (FR-303)
+- [x] Default presets from the file's own settings (FR-300)
+- [x] Each catalog chooses the slicer presets it offers
+- [x] Saved slicing defaults, per project and per catalog (FR-300)
+- [x] A project's `profiles:` (FR-300)
 
 Lab:
 
-- [ ] Spike: `gcode-preview` against our own three.js renderer on the
-      largest `.gcode.3mf` in the catalog; permissive licences only
-      (NFR-027, NFR-029)
-- [ ] **Lab** tab, file picker, recent slices, and **Open in the Lab**
+- [x] Our own three.js renderer (extrusions as instanced beads), no
+      viewer library; permissive licences only (NFR-029)
+- [x] Measured on the largest G-code in the catalog and on 110 MB
+      (NFR-027)
+- [x] **Lab** tab, file picker, recent slices, and **Open in the Lab**
       on project and generated files (FR-304)
-- [ ] Plate view, options panel with slot-to-filament and spool
-      mapping (FR-300, FR-306)
-- [ ] G-code preview: layers, moves, playback, colour by feature,
-      filament or speed, per-filament totals (FR-305)
+- [x] Plate switcher and options panel with slot-to-filament mapping
+      (FR-300)
+- [x] A spool from the inventory for each slot (FR-300)
+- [x] G-code preview: layers, moves, colour by feature or filament,
+      per-filament totals (FR-305)
+- [x] Playback, colour by speed, travel, retractions and filament
+      changes, time and grams by line type (FR-305)
+- [x] Change process settings in the Lab, from the file, per project or
+      per slice (FR-321)
 
 Printers:
 
-- [ ] Spike: the Snapmaker U1's Moonraker API on the LAN, and Bambu LAN
-      / Developer mode on the house's printers and firmware
-- [ ] Printer bridge: `hostNetwork` Deployment, discovery by SSDP, mDNS
-      and subnet probe, network policy (FR-309, NFR-025)
-- [ ] Add, edit and remove printers with encrypted credentials (FR-310,
-      NFR-026)
-- [ ] Live status over MQTT and Moonraker; **Printers** tab (FR-311,
-      NFR-028)
-- [ ] Send to print from the Lab with model, nozzle and filament checks
-      (FR-312)
-- [ ] Per-printer queue with the bed-clear gate; pause, resume, cancel;
-      audit (FR-313 – FR-315)
-- [ ] Print history per printer and per project (FR-316)
+Only the Snapmaker U1 for now. Bambu Lab printers are in Phase 7.
+
+- [x] The U1's Moonraker API on the LAN: status, toolheads, sending,
+      starting with a toolhead for each filament
+- [x] Printer bridge: one Deployment, a probe of the local subnet, and a
+      network policy that keeps everything else off it (FR-309, NFR-025)
+- [x] Add printers, found or by address, and remove them; credentials
+      encrypted (FR-310, NFR-026)
+- [x] Live status; **Printers** tab (FR-311, NFR-028)
+- [x] Send to print from the Lab with model, nozzle, material and bed
+      temperature checks (FR-312)
+- [x] Per-printer queue with the bed-clear gate; pause, resume, cancel,
+      reorder (FR-313, FR-314)
+- [x] What members ask of a printer, and each start, audited (FR-315)
+- [x] Print history per printer and per project, with the real time
+      (FR-316)
+- [x] A picture of each print, and the way back to its slice (FR-311)
+- [x] Watch a Snapmaker U1 through its camera (FR-320)
 
 ## Phase 6: MCP Server 📅
 
@@ -339,8 +357,12 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] S3-compatible storage backend (MinIO) if the disk volume becomes
       limiting (§5)
 - [ ] Cross-catalog kits, if a second catalog ever appears
-- [ ] Printer camera snapshots on the Printers tab, where the printer
-      exposes one
+- [ ] Rename a printer and change its address or key from the page; the
+      API already takes it (FR-310)
+- [ ] Warn when a loaded filament's colour differs from its slot's; it is
+      shown, not said (FR-312)
+- [ ] Bambu Lab printers: discovery by SSDP, status over MQTT, sending
+      over FTPS (FR-309 – FR-314)
 - [ ] Deduct a finished print's grams from the spools it used
 - [ ] Editing slicer presets in the browser, written back as uploads
 

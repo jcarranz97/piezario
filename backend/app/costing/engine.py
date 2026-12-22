@@ -78,6 +78,8 @@ class PrintFile:
     grams: Decimal | None
     seconds: int | None
     materials: tuple[SliceMaterial, ...] = ()
+    # Made in the Lab and not saved: ``file_id`` is the slice's.
+    unsaved: bool = False
 
 
 @dataclass(frozen=True)

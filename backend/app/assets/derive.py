@@ -79,10 +79,17 @@ def is_license(name: str) -> bool:
     return bool(_LICENSE.match(name))
 
 
+def is_preset(name: str) -> bool:
+    """A slicer preset: the ``.json``, not its ``.info`` sidecar."""
+    return _ext(name) == ".json"
+
+
 def belongs(tree: AssetTree, name: str) -> bool:
     """Whether the tree keeps this file at all."""
     if tree is AssetTree.FONTS:
         return is_font(name) or is_license(name)
+    if tree is AssetTree.PROFILES:
+        return is_preset(name)
     return is_icon(name) or is_readme(name) or is_license(name)
 
 

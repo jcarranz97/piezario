@@ -4,6 +4,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Chip,
   ColorArea,
   ColorPicker,
@@ -12,22 +13,26 @@ import {
   ColorSwatchPicker,
   Label,
   ListBox,
-  ProgressBar,
   Select,
   Switch,
   Tooltip,
 } from "@heroui/react";
 import type { KeyboardEvent } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { LuDownload, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { LuDownload, LuFlaskConical, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
 
 import { saveCustomizerDefaultsAction, setCustomizerEnabledAction } from "@/actions/customizer.action";
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { EditName } from "@/components/ui/edit-name";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import { assetUrl, formatBytes } from "@/lib/urls";
 import type { CustomizerForm, CustomizerParam, CustomizerRun } from "@/lib/types";
 
 import { MeshPreview } from "./mesh-preview";
+import { RunProgress, SLICEABLE } from "./run-progress";
 
 /**
  * The customizer: a form built from a generator's own click options,
@@ -525,78 +530,14 @@ function seconds(run: CustomizerRun): string {
   return ((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000).toFixed(1);
 }
 
-/** Seconds since an ISO time, ticking while mounted. */
-function useElapsed(since: string | null): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
-  return since ? Math.max(0, (now - Date.parse(since)) / 1000) : 0;
-}
-
-/**
- * Where a run is. The scripts report no progress of their own, so the
- * bar measures time against this project's usual run and stops short of
- * full; the stage and the script's latest output say what is happening.
- */
-function RunProgress({ run }: { run: CustomizerRun }) {
-  const { dict } = useI18n();
-  const t = dict.customizer;
-  const elapsed = useElapsed(run.started_at ?? run.created_at);
-  const expected = run.expected_seconds;
-  const queued = run.status === "queued";
-  const stage = queued ? "queued" : (run.stage ?? "preparing");
-  const label =
-    queued && run.position ? `${t.stages.queued} · ${t.queued.replace("{n}", String(run.position))}` : t.stages[stage];
-  const secs = elapsed.toFixed(0);
-  const timing = queued
-    ? t.elapsed.replace("{s}", secs)
-    : expected
-      ? elapsed > expected * 1.1
-        ? t.overdue.replace("{s}", secs)
-        : t.elapsedOf.replace("{s}", secs).replace("{total}", expected.toFixed(0))
-      : t.elapsed.replace("{s}", secs);
-  const percent = !queued && expected ? Math.min(95, (elapsed / expected) * 100) : null;
-  const lines = (run.log_tail ?? "")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line) => line.trim() !== "")
-    .slice(-6);
-  return (
-    <div className="flex flex-col gap-2">
-      <ProgressBar
-        aria-label={label}
-        value={percent ?? undefined}
-        isIndeterminate={percent === null}
-        className="flex flex-col gap-1"
-      >
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="font-medium">
-            {label}
-            {percent !== null && ` · ${percent.toFixed(0)}%`}
-          </span>
-          <span className="text-xs text-muted tabular-nums">{timing}</span>
-        </div>
-        <ProgressBar.Track>
-          <ProgressBar.Fill />
-        </ProgressBar.Track>
-      </ProgressBar>
-      {lines.length > 0 && (
-        <pre className="max-h-36 overflow-auto rounded-lg border border-separator p-2 text-xs text-muted">
-          {lines.join("\n")}
-        </pre>
-      )}
-    </div>
-  );
-}
-
 function RunFiles({ run }: { run: CustomizerRun }) {
+  const { dict } = useI18n();
+  const params = useParams<{ catalog: string }>();
   return (
     <div className="flex flex-wrap gap-2">
       {run.files.map((file) => (
+        <span key={file.id} className="inline-flex items-center gap-1">
         <a
-          key={file.id}
           href={fileUrl(file.id)}
           download={baseName(file.rel_path)}
           className="inline-flex items-center gap-2 rounded-lg border border-separator px-3 py-1.5 text-sm hover:border-accent"
@@ -607,14 +548,63 @@ function RunFiles({ run }: { run: CustomizerRun }) {
             {formatBytes(file.size_bytes)}
           </Chip>
         </a>
+        {SLICEABLE.test(file.rel_path) && params.catalog && (
+          <Link
+            href={`/${params.catalog}/lab?kind=run&file=${file.id}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-separator px-2 py-1.5 text-sm hover:border-accent"
+            title={dict.lab.openInLab}
+          >
+            <LuFlaskConical className="size-3.5" aria-hidden />
+            {dict.lab.lab}
+          </Link>
+        )}
+        </span>
       ))}
     </div>
   );
 }
 
-function History({ runs, onLoad }: { runs: CustomizerRun[]; onLoad: (run: CustomizerRun) => void }) {
+function History({
+  runs,
+  onLoad,
+  onDeleted,
+  onNamed,
+}: {
+  runs: CustomizerRun[];
+  onLoad: (run: CustomizerRun) => void;
+  onDeleted: (id: string) => void;
+  onNamed: (run: CustomizerRun) => void;
+}) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.customizer;
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const deletable = runs.filter((r) => r.status !== "queued" && r.status !== "running");
+  // Only what is still there: a marked run may have been deleted by itself.
+  const chosen = deletable.filter((r) => marked.has(r.id));
+  const mark = (id: string, on: boolean) =>
+    setMarked((all) => {
+      const next = new Set(all);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const url = (run: CustomizerRun) => `/api/customizer-runs/${run.id}`;
+  const deleted = (urls: string[]) => {
+    for (const run of runs) if (urls.includes(url(run))) onDeleted(run.id);
+  };
+  /** What was sliced of them, and how often that was printed. */
+  const lost = (some: CustomizerRun[]) => {
+    const slices = some.reduce((n, r) => n + r.slices, 0);
+    const prints = some.reduce((n, r) => n + r.prints, 0);
+    if (slices === 0) return null;
+    return (
+      <p>
+        {(prints > 0 ? t.removePrinted : t.removeSliced)
+          .replace("{slices}", String(slices))
+          .replace("{prints}", String(prints))}
+      </p>
+    );
+  };
   return (
     <details className="text-sm">
       <summary className="cursor-pointer text-muted">
@@ -623,28 +613,91 @@ function History({ runs, onLoad }: { runs: CustomizerRun[]; onLoad: (run: Custom
       {runs.length === 0 ? (
         <p className="mt-2 text-muted">{t.noHistory}</p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-2">
-          {runs.map((run) => (
-            <li key={run.id} className="flex flex-col gap-1 rounded-lg border border-separator p-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Chip size="sm" variant={run.status === "failed" ? "secondary" : "soft"}>
-                  {run.expired ? t.expired : (t.status[run.status] ?? run.status)}
-                </Chip>
-                <span className="text-xs text-muted">
-                  {formatDateTime(run.created_at, { locale, timeZone })}
-                  {run.requested_by ? ` · ${t.by.replace("{who}", run.requested_by)}` : ""}
-                </span>
-                <Button size="sm" variant="ghost" className="ml-auto" onPress={() => onLoad(run)}>
-                  {t.load}
-                </Button>
-              </div>
-              <code className="truncate text-xs text-muted" title={run.argv.join(" ")}>
-                {run.argv.join(" ") || "—"}
-              </code>
-              {run.status === "done" && !run.expired && <RunFiles run={run} />}
-            </li>
-          ))}
-        </ul>
+        <>
+          {deletable.length > 1 && (
+            <div className="mt-2 flex min-h-9 items-center gap-3 px-2">
+              <Checkbox
+                isSelected={chosen.length === deletable.length}
+                isIndeterminate={chosen.length > 0 && chosen.length < deletable.length}
+                onChange={(on) => setMarked(new Set(on ? deletable.map((r) => r.id) : []))}
+              >
+                <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  <Label className="text-xs">
+                    {chosen.length > 0 ? t.marked.replace("{n}", String(chosen.length)) : t.markAll}
+                  </Label>
+                </Checkbox.Content>
+              </Checkbox>
+              {chosen.length > 0 && (
+                <ConfirmDelete
+                  label={t.deleteMarked}
+                  text={t.deleteMarked}
+                  title={t.removeManyTitle.replace("{n}", String(chosen.length))}
+                  urls={chosen.map(url)}
+                  onDeleted={deleted}
+                  className="ml-auto"
+                >
+                  {lost(chosen)}
+                  <p>{t.removeBody}</p>
+                </ConfirmDelete>
+              )}
+            </div>
+          )}
+          <ul className="mt-2 flex flex-col gap-2">
+            {runs.map((run) => (
+              <li key={run.id} className="flex flex-col gap-1 rounded-lg border border-separator p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {deletable.length > 1 && deletable.includes(run) && (
+                    <Checkbox
+                      aria-label={`${t.mark}: ${formatDateTime(run.created_at, { locale, timeZone })}`}
+                      isSelected={marked.has(run.id)}
+                      onChange={(on) => mark(run.id, on)}
+                    >
+                      <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
+                      </Checkbox.Content>
+                    </Checkbox>
+                  )}
+                  <Chip size="sm" variant={run.status === "failed" ? "secondary" : "soft"}>
+                    {run.expired ? t.expired : (t.status[run.status] ?? run.status)}
+                  </Chip>
+                  <span className="text-xs text-muted">
+                    {formatDateTime(run.created_at, { locale, timeZone })}
+                    {run.requested_by ? ` · ${t.by.replace("{who}", run.requested_by)}` : ""}
+                  </span>
+                  <Button size="sm" variant="ghost" className="ml-auto" onPress={() => onLoad(run)}>
+                    {t.load}
+                  </Button>
+                  {deletable.includes(run) && (
+                    <ConfirmDelete
+                      label={`${t.deleteRun}: ${formatDateTime(run.created_at, { locale, timeZone })}`}
+                      title={t.removeTitle}
+                      urls={[url(run)]}
+                      onDeleted={deleted}
+                    >
+                      <p className="font-medium">
+                        {run.name ||
+                          run.files.map((f) => baseName(f.rel_path)).join(", ") ||
+                          formatDateTime(run.created_at, { locale, timeZone })}
+                      </p>
+                      {lost([run])}
+                      <p>{t.removeBody}</p>
+                    </ConfirmDelete>
+                  )}
+                </div>
+                <EditName name={run.name} url={url(run)} onSaved={onNamed} />
+                <code className="truncate text-xs text-muted" title={run.argv.join(" ")}>
+                  {run.argv.join(" ") || "—"}
+                </code>
+                {run.status === "done" && !run.expired && <RunFiles run={run} />}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </details>
   );
@@ -661,6 +714,8 @@ export function Customizer({
 }) {
   const { dict } = useI18n();
   const t = dict.customizer;
+  const router = useRouter();
+  const { catalog: slug } = useParams<{ catalog: string }>();
   const [form, setForm] = useState(initialForm);
   const { basic, advanced } = form;
   const allParams = useMemo(() => [...basic, ...advanced.flatMap((group) => group.params)], [basic, advanced]);
@@ -722,7 +777,8 @@ export function Customizer({
     return () => clearInterval(timer);
   }, [run, remember]);
 
-  async function generate() {
+  /** Queue a run; with ``inLab``, follow it from the Lab instead of here. */
+  async function generate(inLab = false) {
     setError(null);
     setStarting(true);
     try {
@@ -736,6 +792,10 @@ export function Customizer({
         setError(body?.error?.message ?? dict.errors.generic);
         return;
       }
+      if (inLab) {
+        router.push(`/${slug}/lab?run=${(body as CustomizerRun).id}`);
+        return;
+      }
       setShown(0);
       setGeneratedFor(signature);
       remember(body as CustomizerRun);
@@ -743,6 +803,18 @@ export function Customizer({
       setError(t.unreachable);
     } finally {
       setStarting(false);
+    }
+  }
+
+  function named(next: CustomizerRun) {
+    setHistory((list) => list.map((r) => (r.id === next.id ? { ...r, name: next.name } : r)));
+  }
+
+  function forget(id: string) {
+    setHistory((list) => list.filter((r) => r.id !== id));
+    if (run?.id === id) {
+      setRun(null); // its preview has nothing left to show
+      setGeneratedFor(null);
     }
   }
 
@@ -835,7 +907,7 @@ export function Customizer({
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-muted">{form.enabled ? (form.error ?? t.unavailable) : t.disabled}</p>
           {error && <p className="text-sm text-danger">{error}</p>}
-          <History runs={history} onLoad={load} />
+          <History runs={history} onLoad={load} onDeleted={forget} onNamed={named} />
         </Card.Content>
       </Card>
     );
@@ -877,8 +949,12 @@ export function Customizer({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button onPress={generate} isPending={busy}>
+            <Button onPress={() => generate()} isPending={busy}>
               {busy ? t.generating : stale ? t.regenerate : t.generate}
+            </Button>
+            <Button variant="secondary" onPress={() => generate(true)} isDisabled={busy}>
+              <LuFlaskConical className="size-4" aria-hidden />
+              {t.generateInLab}
             </Button>
             {stale ? (
               <span className="text-sm font-medium text-accent">{t.stale}</span>
@@ -980,7 +1056,7 @@ export function Customizer({
                       <div className="flex flex-col items-center gap-2 px-4 text-center">
                         <p className="text-sm font-medium">{t.previous}</p>
                         <p className="max-w-xs text-xs text-muted">{t.previousBody}</p>
-                        <Button size="sm" onPress={generate} isPending={busy}>
+                        <Button size="sm" onPress={() => generate()} isPending={busy}>
                           <LuRefreshCw className="size-3.5" />
                           {t.regenerate}
                         </Button>
@@ -994,7 +1070,7 @@ export function Customizer({
             </div>
           )}
 
-          <History runs={history} onLoad={load} />
+          <History runs={history} onLoad={load} onDeleted={forget} onNamed={named} />
         </Card.Content>
       </Card>
     </SampleText.Provider>

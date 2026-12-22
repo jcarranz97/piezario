@@ -11,8 +11,10 @@ from fastapi.responses import StreamingResponse
 from app import storage
 from app.dependencies import Caller, DbSession
 from app.imports.kinds import FileKind
-from app.projects import editing, service
+from app.projects import editing, listings, service
 from app.projects.schemas import (
+    ListingIn,
+    ListingOut,
     ProjectCreate,
     ProjectDetail,
     ProjectLookup,
@@ -40,6 +42,7 @@ def list_projects(  # noqa: PLR0913, PLR0917 — FastAPI query parameters
     tag: Annotated[str | None, Query(max_length=120)] = None,
     capability: Annotated[list[str] | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=200)] = None,
+    place: Annotated[str | None, Query(max_length=60)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 48,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ProjectPage:
@@ -52,6 +55,7 @@ def list_projects(  # noqa: PLR0913, PLR0917 — FastAPI query parameters
         tag=tag,
         capabilities=capability or [],
         search=search,
+        place=place,
         limit=limit,
         offset=offset,
     )
@@ -72,6 +76,25 @@ def project_by_path(
 def get_project(db: DbSession, caller: Caller, project_id: uuid.UUID) -> ProjectDetail:
     """Full project detail. Member."""
     return service.get_project(db, caller, project_id)
+
+
+@router.post(
+    "/projects/{project_id}/listings",
+    response_model=ListingOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_listing(
+    db: DbSession, caller: Caller, project_id: uuid.UUID, body: ListingIn
+) -> ListingOut:
+    """Add a link to where a project is sold. Member."""
+    return listings.add(db, caller, project_id, body)
+
+
+@router.delete("/listings/{listing_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_listing(db: DbSession, caller: Caller, listing_id: uuid.UUID) -> Response:
+    """Take a selling link away. Member."""
+    listings.remove(db, caller, listing_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/files/{file_id}/content")

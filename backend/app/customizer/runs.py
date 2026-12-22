@@ -15,11 +15,10 @@ import logging
 import uuid
 from pathlib import Path
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.assets.models import CatalogAsset
 from app.audit_log import service as audit
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.config import settings
@@ -47,7 +46,7 @@ from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member
 from app.projects.exceptions import ProjectNotFoundError
-from app.projects.models import Project, ProjectFile
+from app.projects.models import Project
 from app.users.models import User
 
 logger = logging.getLogger("piezario.customizer")
@@ -210,6 +209,23 @@ def _expected(db: Session, run: CustomizerRun) -> float | None:
     return seconds[len(seconds) // 2] if seconds else None
 
 
+def _slices(db: Session, run: CustomizerRun) -> dict[str, int]:
+    """How many slices were made of a run, and how often they were printed."""
+    from app.slicing.models import (  # noqa: PLC0415 — slicing imports the runner
+        SliceJob,
+        SlicePrint,
+    )
+
+    made = (
+        select(SliceJob.id)
+        .join(CustomizerRunFile, CustomizerRunFile.id == SliceJob.run_file_id)
+        .where(CustomizerRunFile.run_id == run.id)
+    )
+    count = select(func.count()).select_from(made.subquery())
+    prints = select(func.count(SlicePrint.id)).where(SlicePrint.job_id.in_(made))
+    return {"slices": db.scalar(count) or 0, "prints": db.scalar(prints) or 0}
+
+
 def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
     files = (
         []
@@ -223,6 +239,7 @@ def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
     user = db.get(User, run.requested_by_user_id) if run.requested_by_user_id else None
     return RunOut(
         id=run.id,
+        name=run.name,
         project_id=run.project_id,
         status=run.status.value,
         cache_hit=cache_hit,
@@ -240,6 +257,7 @@ def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
         started_at=run.started_at,
         finished_at=run.finished_at,
         expired=run.expired_at is not None,
+        **_slices(db, run),
         files=[
             RunFileOut(id=f.id, rel_path=f.rel_path, size_bytes=f.size_bytes)
             for f in files
@@ -309,7 +327,8 @@ def start(
     return _out(db, run), True
 
 
-def _member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> CustomizerRun:
+def member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> CustomizerRun:
+    """The run, for a member of its catalog; not found for anybody else."""
     run = db.get(CustomizerRun, run_id)
     if run is None:
         raise CustomizerRunNotFoundError
@@ -322,7 +341,17 @@ def _member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> Customize
 
 def get_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> RunOut:
     """Poll one run. Member."""
-    return _out(db, _member_run(db, caller, run_id))
+    return _out(db, member_run(db, caller, run_id))
+
+
+def name_run(
+    db: Session, caller: CallerInfo, run_id: uuid.UUID, name: str | None
+) -> RunOut:
+    """Give a run a name, or take it away. Member."""
+    run = member_run(db, caller, run_id)
+    run.name = name or None
+    db.commit()
+    return _out(db, run)
 
 
 def list_runs(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> list[RunOut]:
@@ -371,6 +400,14 @@ def _fail(run: CustomizerRun, error: str, log: str | None = None) -> None:
 def _last_line(log: str) -> str:
     lines = [ln.strip() for ln in log.strip().splitlines() if ln.strip()]
     return lines[-1][:500] if lines else "The generator failed without saying why."
+
+
+def give_up(db: Session, run_id: uuid.UUID, why: str) -> None:
+    """Fail a run whose worker never got to say how it went. Commits."""
+    run = db.get(CustomizerRun, run_id)
+    if run is not None and run.status not in {JobStatus.DONE, JobStatus.FAILED}:
+        _fail(run, why)
+        db.commit()
 
 
 def execute(db: Session, run_id: uuid.UUID) -> None:
@@ -496,7 +533,7 @@ def file_link(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> DownloadLi
     f = db.get(CustomizerRunFile, file_id)
     if f is None:
         raise CustomizerRunNotFoundError
-    run = _member_run(db, caller, f.run_id)
+    run = member_run(db, caller, f.run_id)
     if run.expired_at is not None:
         raise CustomizerRunNotFoundError
     token, expires = signing.sign("runfile", str(f.id), f.content_hash)
@@ -524,16 +561,10 @@ def signed_file(db: Session, token: str) -> CustomizerRunFile:
 
 
 def _referenced(db: Session, key: str) -> bool:
-    live_run_file = (
-        select(CustomizerRunFile.id)
-        .join(CustomizerRun, CustomizerRun.id == CustomizerRunFile.run_id)
-        .where(CustomizerRunFile.storage_key == key, CustomizerRun.expired_at.is_(None))
-    )
-    return bool(
-        db.scalar(select(exists(live_run_file)))
-        or db.scalar(select(exists().where(ProjectFile.storage_key == key)))
-        or db.scalar(select(exists().where(CatalogAsset.storage_key == key)))
-    )
+    # Slices share the store; one check covers every table.
+    from app.slicing.service import referenced  # noqa: PLC0415 — slicing imports the runner
+
+    return referenced(db, key)
 
 
 def expire(db: Session, now: dt.datetime | None = None) -> int:
@@ -541,14 +572,23 @@ def expire(db: Session, now: dt.datetime | None = None) -> int:
 
     The run row stays: its params are what regenerates it.
     """
+    from app.slicing import feedback  # noqa: PLC0415 — slicing imports the runner
+
     now = now or utcnow()
     cutoff = now - dt.timedelta(days=settings.CUSTOMIZER_EXPIRE_DAYS)
+    # One with a name was meant to be found again, and a part whose slice
+    # was named, printed or commented on stays openable.
+    wanted = select(CustomizerRunFile.run_id).where(
+        CustomizerRunFile.id.in_(feedback.runs_kept())
+    )
     stale = db.scalars(
         select(CustomizerRun).where(
             CustomizerRun.status == JobStatus.DONE,
             CustomizerRun.expired_at.is_(None),
             func.coalesce(CustomizerRun.last_downloaded_at, CustomizerRun.finished_at)
             < cutoff,
+            CustomizerRun.name.is_(None),
+            CustomizerRun.id.not_in(wanted),
         )
     ).all()
     for run in stale:

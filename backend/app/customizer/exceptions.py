@@ -54,3 +54,14 @@ class CustomizerRunNotFoundError(AppExceptionError):
 
     def __init__(self) -> None:
         super().__init__("CUSTOMIZER_RUN_NOT_FOUND", "No such run.", status_code=404)
+
+
+class RunBusyError(AppExceptionError):
+    """A run, or a slice of it, that is still going cannot be deleted."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "CUSTOMIZER_RUN_BUSY",
+            "It is still running; delete it when it finishes.",
+            status_code=409,
+        )

@@ -786,7 +786,7 @@ the browser; see
 
 - **FR-299**: Sync must import the catalog's slicer presets from
   `profiles_dir` (default `profiles/`), one tree per slicer family
-  (`orca-slicer`, `snapmaker-orca`, `bambu-studio`), each preset with
+  (`snapmaker-orca`, `bambu-studio`), each preset with
   its kind (machine, process, filament), name and `inherits`. Presets
   must be resolved against the vendor profiles of the family's pinned
   slicer, in the sandbox, and their facts stored — printer model,
@@ -798,9 +798,15 @@ the browser; see
   preset and optionally an inventory spool. Presets must come from one
   family. Defaults come from the file's own recorded settings, then the
   project's saved slicing defaults, then the README's `profiles:`.
+- **FR-321**: A member must be able to change the process's settings for a
+  slice, and keep the changes for a project. The changes a `.3mf` was
+  saved with must be used and shown as such: a setting is what the member
+  changed, else what the file says, else what the project keeps, else the
+  preset's. Settings that hold G-code or run programs must not be
+  changeable, and a value the slicer did not take must be told.
 - **FR-301**: Slicing must run in the sandbox (NFR-011) with the
-  unmodified upstream slicer of the preset's family — OrcaSlicer,
-  Snapmaker Orca or Bambu Studio — at the version an admin activated
+  unmodified upstream slicer of the preset's family — Snapmaker Orca or
+  Bambu Studio — at the version an admin activated
   (FR-319). Piezario must not reimplement slicing.
 - **FR-302**: Slice jobs must be asynchronous and cached by the input
   file's hash, the resolved presets' hashes, the plate, the slot mapping
@@ -821,6 +827,10 @@ the browser; see
   filament. Before slicing it must show the file's plates.
 - **FR-306**: A member must be able to slice one plate or all of them;
   each plate's result is shown and sent separately.
+- **FR-322**: A project with no slice saved in it must be priced by the
+  dearest its members made in the Lab, said to be a guess and which
+  slice it is from, with the way to save it. Saving one must reprice the
+  project at once.
 - **FR-307**: Slice results must expire as generated files do (FR-279),
   unless a member saves one into its project, where it becomes the
   project's slice data like any uploaded slice.
@@ -857,7 +867,8 @@ can take, and never onto a bed nobody has cleared.
   their live state (idle, printing, paused, finished, error, offline),
   current job, progress, layer, remaining time, nozzle and bed
   temperatures, loaded filaments when the printer reports them, and the
-  last error.
+  last error. What it is printing must be shown with a picture, and lead
+  to its slice in the Lab when it was sent from there.
 - **FR-312**: A member must be able to send a slice from the Lab to a
   printer. It must be refused when the slice's printer model or nozzle
   does not match the printer, and warned, with the slot mapping
@@ -877,6 +888,9 @@ can take, and never onto a bed nobody has cleared.
 - **FR-316**: Finished, failed and cancelled jobs must stay in the
   printer's and the project's print history with the real duration the
   printer reported.
+- **FR-320**: A member must be able to watch a printer through its camera
+  from the Printers tab, where the printer has one. Pictures are fetched
+  only while somebody watches and none is kept afterwards.
 
 ## 4. Non-Functional Requirements
 
@@ -1325,7 +1339,7 @@ Invariants:
 ```text
 - id: UUID
 - catalog_id: UUID (FK Catalog, required)
-- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+- family: Enum (snapmaker-orca, bambu-studio)
 - kind: Enum (machine, process, filament)
 - name: String
 - scope: String (the folder under the family: default, account)
@@ -1359,7 +1373,7 @@ Invariants:
 
 ```text
 - id: UUID
-- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+- family: Enum (snapmaker-orca, bambu-studio)
 - version: String
 - source_url: String (the upstream release asset)
 - sha256: String (computed; checked against upstream's when published)

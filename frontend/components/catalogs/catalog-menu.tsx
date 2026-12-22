@@ -2,12 +2,12 @@
 
 import { Button, Dropdown, Label } from "@heroui/react";
 import { useRouter } from "next/navigation";
-import { LuRefreshCw, LuSettings, LuUsers } from "react-icons/lu";
+import { LuCircleDollarSign, LuRefreshCw, LuSettings, LuUsers } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
 
 /**
- * Catalog administration — sync, members, settings — behind one button,
+ * Catalog administration — sync, members, rates, settings — behind one button,
  * so the everyday view is just the projects.
  */
 export function CatalogMenu({ slug, synced }: { slug: string; synced: boolean }) {
@@ -30,6 +30,10 @@ export function CatalogMenu({ slug, synced }: { slug: string; synced: boolean })
           <Dropdown.Item id="members" textValue={t.tabs.members}>
             <LuUsers aria-hidden />
             <Label>{t.tabs.members}</Label>
+          </Dropdown.Item>
+          <Dropdown.Item id="rates" textValue={t.tabs.rates}>
+            <LuCircleDollarSign aria-hidden />
+            <Label>{t.tabs.rates}</Label>
           </Dropdown.Item>
           <Dropdown.Item id="settings" textValue={t.tabs.settings}>
             <LuSettings aria-hidden />

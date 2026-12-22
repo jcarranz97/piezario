@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     # MEDIA_ROOT's path inside that claim's volume ("" when it is the root).
     CUSTOMIZER_FILES_SUBPATH: str = ""
 
+    # Slicing (FR-300 to FR-303, FR-318). Slices run through the
+    # customizer's runner, from this runtime's image, with the active
+    # slicer version mounted read-only. A slice is heavier than most
+    # generations: more memory, more time.
+    SLICER_RUNTIME: str = "slicer-base"
+    SLICER_TIMEOUT_SECONDS: int = 900
+    SLICER_MEMORY: str = "4Gi"
+    SLICER_CPU: str = "2"
+    SLICER_EXPIRE_DAYS: int = 30
+    # Where the printer bridge looks for printers, as CIDR blocks. Empty:
+    # printers are added by their address only.
+    PRINTER_SUBNETS: list[str] = []
+
     # NFR-010: a clone is shallow, and capped in bytes and in time.
     GIT_CLONE_MAX_BYTES: int = 2 * 1024**3
     GIT_CLONE_TIMEOUT_SECONDS: int = 600
