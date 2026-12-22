@@ -1580,3 +1580,100 @@ def test_a_project_is_priced_by_its_dearest_unsaved_slice(
     assert seen["unsaved"] is None
     assert Decimal(seen["groups"][0]["rows"]["filament"]) < guess
     assert seen["groups"][0]["files"][0]["rel_path"] == "out/J.gcode.3mf"
+
+
+def test_a_project_is_priced_by_the_filaments_of_its_slice(
+    client, db, gh_catalog, ready
+):
+    headers = auth(_owner(db, gh_catalog))
+    project = db.get(Project, ready.project_id)
+    project.materials, project.failure_risk = [], None
+    db.add(CostSettings(catalog_id=gh_catalog.id, filament_per_kg=Decimal(100)))
+    made = {
+        key: Filament(
+            catalog_id=gh_catalog.id,
+            key=key,
+            name=key,
+            material=material,
+            price_per_kg=Decimal(price),
+            colors=[],
+        )
+        for key, material, price in [
+            ("a-petg", "PETG", 40),
+            ("b-pla", "PLA", 10),
+            ("c-silk", "PLA", 30),
+        ]
+    }
+    db.add_all(made.values())
+    db.commit()
+
+    def card(**params) -> dict:
+        url = f"/api/v1/projects/{ready.project_id}/cost"
+        return client.get(url, headers=headers, params=params).json()
+
+    def rates(seen: dict) -> list[int]:
+        slots = seen["groups"][0]["files"][0]["materials"]
+        return sorted(int(Decimal(m["rate"])) for m in slots)
+
+    silk = {"filament_id": str(made["c-silk"].id)}
+    three = ["system:Generic PLA"] * 3
+    done = _slice(client, db, headers, ready, filaments=three, spools=[silk])
+    row = db.get(SliceJob, uuid.UUID(done["id"]))
+    row.summary = row.summary | {
+        "filaments": [
+            {"slot": 1, "type": "PLA", "grams": 50},
+            {"slot": 2, "type": "PETG", "grams": 5},
+            {"slot": 3, "type": "PLA", "grams": 5},
+            {"slot": 4, "type": "ABS", "grams": 5},
+        ]
+    }
+    db.commit()
+    seen = card()
+    # Its spool; the first of its own material; no filament, the default.
+    assert rates(seen) == [10, 30, 40, 100]
+    assert seen["filament_key"] == "c-silk"  # prices the most of it
+    assert [f["key"] for f in seen["filament_options"]] == ["a-petg", "b-pla", "c-silk"]
+    # One picked on the card is for its own material only.
+    assert rates(card(filament_key="b-pla")) == [10, 10, 40, 100]
+    assert rates(card(filament_key="-")) == [100, 100, 100, 100]
+
+    # A project that declares its materials keeps its one filament, but
+    # for the slots that were given another.
+    project.materials = ["PLA"]
+    db.commit()
+    assert rates(card()) == [10, 10, 10, 30]
+    assert rates(card(filament_key="b-pla")) == [10, 10, 10, 10]
+
+
+def test_a_saved_slice_keeps_its_filaments(client, db, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    project = db.get(Project, ready.project_id)
+    project.materials = []
+    silk = Filament(
+        catalog_id=gh_catalog.id,
+        key="silk",
+        name="Silk",
+        material="PLA",
+        price_per_kg=Decimal(30),
+        colors=[],
+    )
+    cheap = Filament(
+        catalog_id=gh_catalog.id,
+        key="cheap",
+        name="Cheap",
+        material="PLA",
+        price_per_kg=Decimal(10),
+        colors=[],
+    )
+    db.add_all([silk, cheap])
+    db.commit()
+    done = _slice(client, db, headers, ready, spools=[{"filament_id": str(silk.id)}])
+    client.post(f"/api/v1/slices/{done['id']}/save", headers=headers, json={})
+    client.delete(f"/api/v1/slices/{done['id']}", headers=headers)
+    seen = client.get(
+        f"/api/v1/projects/{ready.project_id}/cost", headers=headers
+    ).json()
+    assert seen["unsaved"] is None
+    assert seen["filament_key"] == "silk"
+    (slot,) = seen["groups"][0]["files"][0]["materials"]
+    assert Decimal(slot["rate"]) == 30

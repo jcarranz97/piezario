@@ -65,6 +65,10 @@ class SliceMaterial:
     type: str | None
     grams: Decimal | None
     color: str | None = None  # "#F5C542", as the slicer recorded it
+    # The inventory filament it is printed with, and what that one costs;
+    # None leaves it to the project's filament and the rate table.
+    filament_id: str | None = None
+    per_kg: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -256,7 +260,7 @@ def _file_cost(  # noqa: PLR0913, PLR0917 — the file and every rate it needs
     for m in f.materials:
         if m.grams is None:
             continue
-        rate = rate_for(m.type, rates, own)
+        rate = rate_for(m.type, rates, own if m.per_kg is None else m.per_kg)
         if rate is None:
             continue
         cost = m.grams / 1000 * rate * risk / units

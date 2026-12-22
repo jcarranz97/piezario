@@ -424,10 +424,12 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     key: str,
     sha: str,
     size: int,
+    spools: dict[int, str],
 ) -> None:
     """Point a project at bytes already in its catalog's store. Commits.
 
-    As an upload would: a file at the same path is replaced.
+    As an upload would: a file at the same path is replaced. ``spools``
+    are the inventory filaments its slots were sliced for, by slot.
     """
     catalog = db.get(Catalog, project.catalog_id)
     if catalog is None:
@@ -458,7 +460,12 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     db.flush()
     if rel_path.lower().endswith(".3mf"):
         # Read now, so that the project's price is there at once.
-        slices.summarize(db, file)
+        summary = slices.summarize(db, file)
+        # Kept with the file: the slice it came from may be deleted.
+        summary.filaments = [
+            {**f, "filament_id": spools.get(f.get("slot", 0))}
+            for f in summary.filaments
+        ]
     refresh_from_files(db, project)
     project.content_updated_at = utcnow()
     refresh_counters(db, catalog)

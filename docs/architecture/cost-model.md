@@ -131,11 +131,17 @@ Two smaller rules follow the same logic:
 
 ### Filament
 
-The rate for a given material resolves in three steps:
+The rate for a given material resolves in this order:
 
-1. the pinned filament's own `price_per_kg`, if one is set
-2. `filament_per_kg_by_type[MATERIAL]`, matched uppercase
-3. `filament_per_kg`, the default
+1. the filament picked on the card, if somebody picked one
+2. the inventory filament its slot was given in the Lab (FR-323), kept
+   with the file when the slice is saved into the project
+3. the project's filament: the preferred one, else the first of a
+   material the project declares. A project that declares none takes
+   each material from the slice, and prices it by the first filament
+   of that same material
+4. `filament_per_kg_by_type[MATERIAL]`, matched uppercase
+5. `filament_per_kg`, the default
 
 **Per-material pricing is not optional.** When the slice summary breaks
 weight down by filament — which every modern slicer records — each

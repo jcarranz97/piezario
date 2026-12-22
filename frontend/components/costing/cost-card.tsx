@@ -32,6 +32,14 @@ function usePricing(onCard: (card: Card_ | null) => void) {
   return { pending, error, confirm, setConfirm, run };
 }
 
+/**
+ * The filament picked on the card, if one was. Undefined leaves each slot
+ * its own; sending the one the card shows would price every slot with it.
+ */
+function useAskedFilament(): string | undefined {
+  return useSearchParams().get("filament") ?? undefined;
+}
+
 function pct(value: string | null): string {
   if (value === null) return "—";
   const n = Number(value);
@@ -197,13 +205,11 @@ function PriceRow({
   group,
   currency,
   projectId,
-  filamentKey,
   onCard,
 }: {
   group: CostGroup;
   currency: string;
   projectId: string;
-  filamentKey: string;
   onCard: (card: Card_ | null) => void;
 }) {
   const { dict } = useI18n();
@@ -211,6 +217,7 @@ function PriceRow({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const { pending, error, confirm, setConfirm, run } = usePricing(onCard);
+  const filamentKey = useAskedFilament();
   // A kit's price moves its discount even when it adds no cost itself.
   const isKit = group.rows.components !== null;
   const adjustable = Number(isKit ? group.landed : group.own_landed) > 0;
@@ -530,7 +537,6 @@ function GroupRows({
         group={group}
         currency={c}
         projectId={projectId}
-        filamentKey={card.filament_key ?? "-"}
         onCard={onCard}
       />
       {group.effective_markup_percent !== null &&
@@ -555,6 +561,7 @@ function PricingNote({
   const { dict } = useI18n();
   const t = dict.costing;
   const { pending, error, run } = usePricing(onCard);
+  const filamentKey = useAskedFilament();
   const p = card.pricing;
   if (p.markup !== "web" && p.discount !== "web") {
     return <p className="text-xs text-muted">{t.source[p.markup]}</p>;
@@ -571,7 +578,7 @@ function PricingNote({
         variant="secondary"
         className="self-start"
         isDisabled={pending}
-        onPress={() => run({ reset: true, filament_key: card.filament_key ?? "-" }, projectId)}
+        onPress={() => run({ reset: true, filament_key: filamentKey }, projectId)}
       >
         {t.useReadme}
       </Button>
