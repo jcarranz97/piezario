@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Card, Chip, TextArea, TextField } from "@heroui/react";
+import Link from "next/link";
 import { useState } from "react";
 import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuUndo2, LuX } from "react-icons/lu";
 
@@ -168,7 +169,15 @@ function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void 
 }
 
 /** Keeps a slice as one of its project's files, over an older one if told. */
-export function SaveSlice({ job, onChange }: { job: SliceJob; onChange: (job: SliceJob) => void }) {
+export function SaveSlice({
+  job,
+  projectHref,
+  onChange,
+}: {
+  job: SliceJob;
+  projectHref: string | null;
+  onChange: (job: SliceJob) => void;
+}) {
   const { dict } = useI18n();
   const t = dict.lab.past;
   const [busy, setBusy] = useState(false);
@@ -201,9 +210,19 @@ export function SaveSlice({ job, onChange }: { job: SliceJob; onChange: (job: Sl
 
   if (job.saved_as) {
     return (
-      <p className="flex items-center gap-1.5 text-xs text-muted">
-        <LuCheck className="size-3.5 text-success" aria-hidden /> {t.savedAs.replace("{path}", job.saved_as)}
-      </p>
+      <div className="flex flex-col gap-1 text-xs text-muted">
+        <p className="flex items-center gap-1.5">
+          <LuCheck className="size-3.5 shrink-0 text-success" aria-hidden /> {t.savedAs.replace("{path}", job.saved_as)}
+        </p>
+        {projectHref && (
+          <p>
+            {t.nowPriced}{" "}
+            <Link href={projectHref} className="font-medium text-accent hover:underline">
+              {t.seeProject}
+            </Link>
+          </p>
+        )}
+      </div>
     );
   }
   return (

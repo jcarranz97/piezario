@@ -523,6 +523,8 @@ export type CostCard = {
     editable_readme: boolean;
   };
   notes: string[];
+  /** The slice from the Lab it is guessed from, until one is saved. */
+  unsaved: { slice_id: string; name: string; file_kind: "project" | "run"; file_id: string | null } | null;
 };
 
 export type SupplyUse = {

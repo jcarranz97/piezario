@@ -903,6 +903,7 @@ function Workbench({
             job={job}
             download={download}
             onNoted={noted}
+            projectHref={projectHref}
             print={
               shownNumber != null ? (
                 <SendPrint
@@ -978,9 +979,11 @@ function Result({
   job,
   download,
   onNoted,
+  projectHref,
   print,
 }: {
   job: SliceJob;
+  projectHref: string | null;
   /** To send the plate being looked at to a printer. */
   print: ReactNode;
   download: SliceJob["files"][number] | null;
@@ -1103,7 +1106,7 @@ function Result({
           </a>
         )}
         {download && print}
-        {download && <SaveSlice key={`save-${job.id}`} job={job} onChange={onNoted} />}
+        {download && <SaveSlice key={`save-${job.id}`} job={job} projectHref={projectHref} onChange={onNoted} />}
         {download && <SliceNotes key={job.id} job={job} onChange={onNoted} />}
       </Card.Content>
     </Card>

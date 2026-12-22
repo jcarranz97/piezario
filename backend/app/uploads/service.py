@@ -40,6 +40,7 @@ from app.projects.editing import README, rederive
 from app.projects.exceptions import ProjectFileNotFoundError, ProjectNotFoundError
 from app.projects.models import FileOrigin, Project, ProjectFile
 from app.projects.service import is_editable
+from app.slices import service as slices
 from app.sources.sync import refresh_counters
 from app.uploads.archive import unpack
 from app.uploads.exceptions import (
@@ -442,20 +443,22 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     if existing is not None:
         existing.active = False
         db.flush()
-    db.add(
-        ProjectFile(
-            project_id=project.id,
-            rel_path=rel_path,
-            kind=classify(rel_path),
-            is_output=_is_output(project, rel_path, catalog.output_dirs),
-            size_bytes=size,
-            content_hash=sha,
-            storage_key=key,
-            origin=FileOrigin.UPLOAD,
-            uploaded_by_user_id=caller.user.id,
-        )
+    file = ProjectFile(
+        project_id=project.id,
+        rel_path=rel_path,
+        kind=classify(rel_path),
+        is_output=_is_output(project, rel_path, catalog.output_dirs),
+        size_bytes=size,
+        content_hash=sha,
+        storage_key=key,
+        origin=FileOrigin.UPLOAD,
+        uploaded_by_user_id=caller.user.id,
     )
+    db.add(file)
     db.flush()
+    if rel_path.lower().endswith(".3mf"):
+        # Read now, so that the project's price is there at once.
+        slices.summarize(db, file)
     refresh_from_files(db, project)
     project.content_updated_at = utcnow()
     refresh_counters(db, catalog)

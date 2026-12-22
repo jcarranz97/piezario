@@ -827,6 +827,10 @@ the browser; see
   filament. Before slicing it must show the file's plates.
 - **FR-306**: A member must be able to slice one plate or all of them;
   each plate's result is shown and sent separately.
+- **FR-322**: A project with no slice saved in it must be priced by the
+  dearest its members made in the Lab, said to be a guess and which
+  slice it is from, with the way to save it. Saving one must reprice the
+  project at once.
 - **FR-307**: Slice results must expire as generated files do (FR-279),
   unless a member saves one into its project, where it becomes the
   project's slice data like any uploaded slice.

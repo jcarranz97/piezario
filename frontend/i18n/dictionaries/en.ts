@@ -758,6 +758,12 @@ const en = {
     unreachable: "Could not reach the generator.",
   },
   costing: {
+    unsaved: {
+      title: "Estimated price, not saved",
+      body: "No slice is saved in the project, so this uses the dearest one made in the Lab:",
+      help: "Save it to use it as the project's price.",
+      save: "Save as the price",
+    },
     brings: "Brings its {parts}",
     printOnly: "Print only",
     parts: {
@@ -772,6 +778,7 @@ const en = {
       depth: "Skipped: nested more than 5 kits deep.",
       limit: "Skipped: more than 32 components on one page.",
       "no-print": "Not sliced yet: its print counts as $0.",
+      unsaved: "Price estimated from a slice that is not saved.",
       "below-cost": "Sold below its own cost.",
       unpriceable: "Nothing to price yet.",
     },
@@ -1029,6 +1036,8 @@ const en = {
     } as Record<string, string>,
     past: {
       save: "Save to the project",
+      nowPriced: "The project's price now uses this slice.",
+      seeProject: "See the project",
       savedAs: "Saved in the project: {path}",
       saveExists: "The project already has a slice with that name.",
       saveReplace: "Replace it",

@@ -11,7 +11,7 @@ import { money, quantity } from "@/components/inventory/format";
 import { FormAlert } from "@/components/ui/form-alert";
 import { useI18n } from "@/i18n/provider";
 import type { CostCard as Card_, CostGroup, CostLine } from "@/lib/types";
-import { fileUrl, projectUrl } from "@/lib/urls";
+import { fileUrl, labUrl, projectUrl } from "@/lib/urls";
 
 const BY_TABLE = "__table__";
 
@@ -565,6 +565,67 @@ function PricingNote({
   );
 }
 
+/** Says the price is a guess from the Lab, and settles it (FR-322). */
+function UnsavedNote({
+  slice,
+  slug,
+  onSaved,
+}: {
+  slice: NonNullable<Card_["unsaved"]>;
+  slug: string;
+  onSaved: () => void;
+}) {
+  const { dict } = useI18n();
+  const t = dict.costing.unsaved;
+  const [pending, setPending] = useState(false);
+  const [exists, setExists] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(replace: boolean) {
+    setPending(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/slicing/slices/${slice.slice_id}/save`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replace }),
+      });
+      const reply = await r.json().catch(() => null);
+      if (reply?.error?.code === "SLICE_SAVE_EXISTS") setExists(true);
+      else if (!r.ok) setError(reply?.error?.message ?? `HTTP ${r.status}`);
+      else onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-warning/10 p-3 text-xs">
+      <p className="font-medium">{t.title}</p>
+      <p>
+        {t.body}{" "}
+        {slice.file_id ? (
+          <Link
+            href={labUrl(slug, slice.file_kind, slice.file_id, { id: slice.slice_id })}
+            className="font-medium text-accent hover:underline"
+          >
+            {slice.name}
+          </Link>
+        ) : (
+          <span className="font-medium">{slice.name}</span>
+        )}
+        . {exists ? dict.lab.past.saveExists : t.help}
+      </p>
+      <Button size="sm" variant="secondary" className="self-start" isPending={pending} onPress={() => save(exists)}>
+        {exists ? dict.lab.past.saveReplace : t.save}
+      </Button>
+      <FormAlert error={error} />
+    </div>
+  );
+}
+
 /** The project's cost card (FR-132 to FR-144). */
 export function CostCard({ card: fromPage, projectId, slug }: { card: Card_; projectId: string; slug: string }) {
   // The page's card, until a price set here answers with a newer one.
@@ -639,6 +700,17 @@ export function CostCard({ card: fromPage, projectId, slug }: { card: Card_; pro
               </Button>
             ))}
           </div>
+        )}
+        {card.unsaved && (
+          <UnsavedNote
+            slice={card.unsaved}
+            slug={slug}
+            onSaved={() => {
+              // The same slice, so the same price; no longer a guess.
+              setCard({ ...card, unsaved: null });
+              router.refresh();
+            }}
+          />
         )}
         {group && <GroupRows card={card} group={group} projectId={projectId} slug={slug} onCard={setCard} />}
         {card.notes.includes("NO_SLICED_OUTPUT") && <p className="text-xs text-muted">{t.noSliced}</p>}

@@ -22,7 +22,7 @@ from sqlalchemy import func, select
 
 from app import storage
 from app.catalogs.models import CatalogMember
-from app.inventory.models import Filament
+from app.inventory.models import CostSettings, Filament
 from app.jobs import service as jobs, worker
 from app.jobs.models import Job, JobStatus
 from app.models import utcnow
@@ -1536,3 +1536,47 @@ def test_a_slice_cut_short_is_run_again_once(client, db, engine, gh_catalog, rea
     shown = client.get(url, headers=headers).json()
     assert shown["status"] == "failed"
     assert "cut short" in shown["error"]
+
+
+def test_a_project_is_priced_by_its_dearest_unsaved_slice(
+    client, db, gh_catalog, ready
+):
+    headers = auth(_owner(db, gh_catalog))
+    db.add(CostSettings(catalog_id=gh_catalog.id, filament_per_kg=Decimal(100)))
+    db.commit()
+    url = f"/api/v1/projects/{ready.project_id}/cost"
+
+    def card() -> dict | None:
+        r = client.get(url, headers=headers)
+        return r.json() if r.content else None
+
+    small = _slice(client, db, headers, ready)
+    large = _slice(
+        client,
+        db,
+        headers,
+        ready,
+        process="system:0.16 High Quality @Snapmaker U1 (0.4 nozzle)",
+    )
+    row = db.get(SliceJob, uuid.UUID(large["id"]))
+    row.summary = row.summary | {"grams": 50, "filaments": []}
+    db.commit()
+    seen = card()
+    assert seen is not None
+    assert seen["unsaved"] == {
+        "slice_id": large["id"],
+        "name": "J.3mf",
+        "file_kind": "project",
+        "file_id": str(ready.id),
+    }
+    assert "NO_SLICED_OUTPUT" not in seen["notes"]
+    guess = Decimal(seen["groups"][0]["rows"]["filament"])
+    assert guess == Decimal("6.5")  # 50 g at 100 a kilo, and the risk
+
+    # Saved, it is the project's own at once, though it is the cheaper one.
+    client.post(f"/api/v1/slices/{small['id']}/save", headers=headers, json={})
+    seen = card()
+    assert seen is not None
+    assert seen["unsaved"] is None
+    assert Decimal(seen["groups"][0]["rows"]["filament"]) < guess
+    assert seen["groups"][0]["files"][0]["rel_path"] == "out/J.gcode.3mf"

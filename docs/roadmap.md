@@ -284,7 +284,8 @@ Slicing:
 - [x] `profiles_dir` import and preset resolution, with errors for
       presets whose parent is missing (FR-299)
 - [x] Slice jobs: queue, cache, result storage, expiry (FR-302, FR-308)
-- [x] "Save to project" (FR-307)
+- [x] "Save to project" (FR-307), and a price guessed from the Lab's
+      slices until one is saved (FR-322)
 - [x] Slice summary and filament + machine cost from the result
       (FR-303)
 - [x] Default presets from the file's own settings (FR-300)

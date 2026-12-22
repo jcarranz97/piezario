@@ -762,6 +762,12 @@ const es: Dictionary = {
     unreachable: "No se pudo contactar al generador.",
   },
   costing: {
+    unsaved: {
+      title: "Precio estimado, sin guardar",
+      body: "Ningún laminado está guardado en el proyecto, así que se usa el más caro de los hechos en el Lab:",
+      help: "Guárdalo para usarlo como el precio del proyecto.",
+      save: "Guardar como precio",
+    },
     brings: "Aporta sus {parts}",
     printOnly: "Solo la impresión",
     parts: {
@@ -776,6 +782,7 @@ const es: Dictionary = {
       depth: "Omitido: más de 5 kits anidados.",
       limit: "Omitido: más de 32 componentes en una página.",
       "no-print": "Sin laminar: su impresión cuenta $0.",
+      unsaved: "Precio estimado con un laminado sin guardar.",
       "below-cost": "Se vende bajo su costo.",
       unpriceable: "Nada que costear todavía.",
     },
@@ -1033,6 +1040,8 @@ const es: Dictionary = {
     } as Record<string, string>,
     past: {
       save: "Guardar en el proyecto",
+      nowPriced: "El precio del proyecto ya usa este laminado.",
+      seeProject: "Ver el proyecto",
       savedAs: "Guardado en el proyecto: {path}",
       saveExists: "El proyecto ya tiene un laminado con ese nombre.",
       saveReplace: "Reemplazarlo",
