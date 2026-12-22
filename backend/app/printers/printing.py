@@ -21,6 +21,7 @@ from app.audit_log import service as audit
 from app.audit_log.models import ActionChannel
 from app.models import utcnow
 from app.printers import moonraker
+from app.printers.errors import PrinterError
 from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
 from app.slicing.models import SliceJob, SlicePrint
 
@@ -77,7 +78,7 @@ def _follow(
         try:
             moonraker.command(client, what)
             logger.info("print %s: %s", job.id, what)
-        except moonraker.PrinterError as exc:
+        except PrinterError as exc:
             job.error = str(exc)
         return  # what came of it shows at the next look
     if mine and status["state"] in BUSY:
@@ -194,8 +195,8 @@ def _start_next(
         now = moonraker.read_status(client)
         if now["state"] not in FREE:
             msg = "The printer started something else meanwhile."
-            raise moonraker.PrinterError(msg)
-    except (moonraker.PrinterError, OSError) as exc:
+            raise PrinterError(msg)
+    except (PrinterError, OSError) as exc:
         # Nothing was started: back to its place.
         job.status = PrintStatus.QUEUED
         job.error = str(exc)
@@ -208,7 +209,7 @@ def _start_next(
             {int(s["slot"]): int(s["tool"]) for s in job.slots},
             job.options,
         )
-    except moonraker.PrinterError as exc:
+    except PrinterError as exc:
         if not _started_anyway(client, job.filename):
             _end(db, job, PrintStatus.FAILED, None, str(exc))
             db.commit()
@@ -225,7 +226,7 @@ def _started_anyway(client: httpx.Client, filename: str) -> bool:
             time.sleep(2)
         try:
             now = moonraker.read_status(client)
-        except moonraker.PrinterError:
+        except PrinterError:
             continue
         if now["job"] == filename and now["state"] in BUSY:
             return True

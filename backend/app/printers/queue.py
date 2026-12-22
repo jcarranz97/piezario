@@ -21,7 +21,7 @@ from app.exceptions import AppExceptionError
 from app.models import utcnow
 from app.permissions import require_member
 from app.printers import gcode
-from app.printers.models import RUNNING, Printer, PrintJob, PrintStatus
+from app.printers.models import RUNNING, Printer, PrinterKind, PrintJob, PrintStatus
 from app.printers.schemas import (
     CheckIn,
     CheckOut,
@@ -150,6 +150,9 @@ def judge(  # noqa: C901 — one reason after another
             Finding(level=level, code=code, facts={k: str(v) for k, v in facts.items()})
         )
 
+    if printer.kind is not PrinterKind.MOONRAKER:
+        say("refused", "only_watched")
+        return found
     if not _same(made.printer_model, printer.model):
         say(
             "refused",

@@ -20,7 +20,8 @@ from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
 from app.models import utcnow
 from app.printers import moonraker
-from app.printers.models import Printer, PrinterFrame
+from app.printers.errors import PrinterError
+from app.printers.models import Printer, PrinterFrame, PrinterKind
 from app.printers.service import member_printer
 from app.sources import crypto
 
@@ -43,6 +44,9 @@ class CameraError(AppExceptionError):
 def look(db: Session, caller: CallerInfo, printer_id: uuid.UUID) -> bytes | None:
     """The latest picture, None while the camera wakes. Member."""
     printer = member_printer(db, caller, printer_id)
+    if printer.kind is not PrinterKind.MOONRAKER:
+        msg = "This printer's camera cannot be watched from here yet."
+        raise CameraError(msg)
     now = utcnow()
     frame = db.get(PrinterFrame, printer.id)
     if frame is None or frame.wanted_until < now + WANTED / 2:
@@ -101,7 +105,7 @@ class Watcher:
                 self._woken[printer_id] = time.monotonic()
             with moonraker.connect(address, port, key) as client:
                 image = moonraker.picture(client)
-        except moonraker.PrinterError as exc:
+        except PrinterError as exc:
             self._woken.pop(printer_id, None)
             error = str(exc)
         frame = db.get_one(PrinterFrame, printer_id, populate_existing=True)

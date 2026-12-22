@@ -3,9 +3,18 @@
 import datetime as dt
 import ipaddress
 import uuid
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, Base64Bytes, BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    Base64Bytes,
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
+
+from app.printers.models import PrinterKind
 
 
 def _local(value: str) -> str:
@@ -38,10 +47,21 @@ Address = Annotated[str, AfterValidator(_local)]
 class PrinterIn(BaseModel):
     """A printer to add; the rest it says itself."""
 
+    kind: PrinterKind = PrinterKind.MOONRAKER
     address: Address
-    port: int = Field(default=7125, ge=1, le=65535)
+    # Its kind's own, unless said otherwise.
+    port: int | None = Field(default=None, ge=1, le=65535)
     name: str | None = Field(default=None, max_length=120)
+    # A Moonraker key if it asks for one, or a Bambu Lab printer's access code.
     api_key: str | None = Field(default=None, max_length=400)
+
+    @model_validator(mode="after")
+    def _code(self) -> Self:
+        self.api_key = (self.api_key or "").strip() or None
+        if self.kind is PrinterKind.BAMBU and self.api_key is None:
+            msg = "A Bambu Lab printer needs its access code."
+            raise ValueError(msg)
+        return self
 
 
 class PrinterPatch(BaseModel):
@@ -174,6 +194,7 @@ class PrinterOut(BaseModel):
 class FoundPrinter(BaseModel):
     """A printer a scan came across."""
 
+    kind: str = "moonraker"
     address: str
     port: int
     name: str

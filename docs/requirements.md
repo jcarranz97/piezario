@@ -874,7 +874,7 @@ status and a queue each. Printing starts only from a slice the printer
 can take, and never onto a bed nobody has cleared.
 
 - **FR-309**: The platform must discover printers on the local network:
-  Bambu Lab printers by their SSDP announcements, Klipper / Moonraker
+  Bambu Lab printers by a probe of the local subnet, Klipper / Moonraker
   printers (the Snapmaker U1) by mDNS and a probe of the local subnet.
   A printer must also be addable by address.
 - **FR-310**: A catalog owner must be able to add a found printer to the

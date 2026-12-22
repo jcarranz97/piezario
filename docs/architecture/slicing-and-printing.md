@@ -422,8 +422,13 @@ permissively licensed (NFR-029).
 
 ## Printers
 
-> **As built.** Only the Snapmaker U1 is supported so far; what is said
-> below of Bambu Lab printers is still a design. The bridge runs on the
+> **As built.** The Snapmaker U1 is fully supported. A Bambu Lab printer
+> can be found, added and watched (tried on a P1S with an AMS 2 Pro);
+> sending it a print and its camera are still a design, and the Lab
+> refuses to send to it. It is found by probing port 8883 rather than by
+> SSDP: its certificate names its serial, and the serial its model, so
+> only the access code has to be typed. Status needs neither LAN mode nor
+> Developer mode; being told what to do will need both. The bridge runs on the
 > cluster's own network, without `hostNetwork`: it finds printers by
 > probing the configured subnets, not by mDNS, and asks each for its
 > status every two seconds instead of holding a WebSocket. A print is
@@ -441,7 +446,7 @@ them.
 
 | Kind | How it is found | Identity |
 |---|---|---|
-| Bambu Lab | SSDP announcements on UDP 2021 (`urn:bambulab-com:device:3dprinter:1`) | serial (USN), model, name, IP |
+| Bambu Lab | a probe of port 8883 across the subnet, and the certificate it shows | serial, and the model from it |
 | Klipper / Moonraker (Snapmaker U1) | mDNS `_moonraker._tcp`, else a probe of `/server/info` on port 7125 across the node's subnet | hostname, Klipper/Moonraker versions |
 
 Found printers are listed as **found, not added**. Adding one to a

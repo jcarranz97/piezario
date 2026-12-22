@@ -8,7 +8,6 @@ here to send it a line of G-code, a temperature or a move (FR-314).
 import json
 import re
 import time
-from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from typing import Any, BinaryIO
 from urllib.parse import quote
@@ -16,6 +15,8 @@ from urllib.parse import quote
 import httpx
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect as websocket
+
+from app.printers.errors import Identity, PrinterError
 
 PORT = 7125
 TIMEOUT = 4.0
@@ -39,21 +40,6 @@ STATES = {
     "cancelled": "idle",
     "error": "error",
 }
-
-
-class PrinterError(Exception):
-    """The printer did not answer, or not as Moonraker does."""
-
-
-@dataclass(frozen=True)
-class Identity:
-    """What a printer says it is."""
-
-    name: str
-    model: str
-    serial: str | None
-    firmware: str | None
-    nozzles: list[float]
 
 
 def _get(client: httpx.Client, path: str, **params: str) -> dict[str, Any]:

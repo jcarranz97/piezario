@@ -876,6 +876,9 @@ export type SliceJob = {
 
 export type PrinterState = "connecting" | "idle" | "printing" | "paused" | "finished" | "error" | "offline";
 
+export type PrinterKind = "moonraker" | "bambu";
+
+/** A toolhead, or a slot of a filament unit feeding the one nozzle. */
 export type Toolhead = {
   tool: number;
   nozzle: number | null;
@@ -888,6 +891,7 @@ export type Toolhead = {
 export type Printer = {
   id: string;
   name: string;
+  kind: PrinterKind;
   address: string;
   port: number;
   has_api_key: boolean;
@@ -906,6 +910,8 @@ export type Printer = {
     layer: number | null;
     layers: number | null;
     bed: { temperature: number | null; target: number | null };
+    /** Of a printer with one nozzle for all its slots. */
+    nozzle?: { diameter: number | null; temperature: number | null; target: number | null };
     toolheads: Toolhead[];
   } | null;
   status_at: string | null;
@@ -954,6 +960,6 @@ export type PrintJob = {
 export type PrinterScan = {
   id: string;
   status: "queued" | "running" | "done" | "failed";
-  found: { address: string; port: number; name: string; model: string; nozzles: number[]; added: boolean }[];
+  found: { kind: PrinterKind; address: string; port: number; name: string; model: string; nozzles: number[]; added: boolean }[];
   error: string | null;
 };

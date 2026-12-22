@@ -20,7 +20,8 @@ from app.config import settings
 from app.imports.kinds import FileKind
 from app.jobs.models import JobStatus
 from app.models import utcnow
-from app.printers import bridge, camera, moonraker, printing
+from app.printers import bambu, bridge, camera, moonraker, printing
+from app.printers.errors import PrinterError
 from app.printers.models import Printer, PrinterFrame, PrintJob, PrintStatus
 from app.projects.models import FileOrigin, Project, ProjectFile
 from app.slicing.models import (
@@ -166,7 +167,7 @@ def _round(db, identified=None) -> None:
     """What the bridge does every couple of seconds."""
     estimates = bridge.Estimates()
     for target in bridge.targets(db, identified or {}):
-        answer = bridge.ask(target, estimates)
+        answer = bridge.ask(target, estimates, bambu.Links())
         bridge.record(db, answer)
         db.commit()
         bridge.tend(db, answer)
@@ -282,7 +283,7 @@ def test_a_scan_finds_printers(  # noqa: PLR0913, PLR0917
     headers = auth(_owner(db, gh_catalog))
     url = f"/api/v1/catalogs/{gh_catalog.id}/printer-scans"
     monkeypatch.setattr(settings, "PRINTER_SUBNETS", ["192.168.7.0/27"])
-    monkeypatch.setattr(bridge, "_open", lambda address: address == ADDRESS)
+    monkeypatch.setattr(bridge, "_open", lambda *at: at == (ADDRESS, 7125))
     scan = client.post(url, headers=headers).json()
     assert scan["status"] == "queued"
     assert client.post(url, headers=headers).json()["id"] == scan["id"]
@@ -662,7 +663,7 @@ def test_the_camera_is_looked_through_only_while_watched(  # noqa: PLR0913, PLR0
 
     def none(_a: str, _p: int, _k: str | None) -> None:
         msg = "The printer has no camera to look through."
-        raise moonraker.PrinterError(msg)
+        raise PrinterError(msg)
 
     monkeypatch.setattr(moonraker, "wake_camera", none)
     client.get(url, headers=headers)
@@ -688,7 +689,7 @@ def test_a_u1_is_asked_for_its_camera_as_its_app_does():
         moonraker.wake_camera("127.0.0.1", port, None)
         server.shutdown()
     assert [h["method"] for h in heard] == ["camera.start_monitor"]
-    with pytest.raises(moonraker.PrinterError):
+    with pytest.raises(PrinterError):
         moonraker.wake_camera("127.0.0.1", port, None)
 
 

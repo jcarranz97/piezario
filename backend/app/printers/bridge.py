@@ -29,8 +29,9 @@ from app.database import SessionLocal
 from app.jobs.models import JobStatus
 from app.jobs.worker import wait_for_schema
 from app.models import utcnow
-from app.printers import camera, moonraker, printing
-from app.printers.models import Printer, PrinterScan, PrintJob
+from app.printers import bambu, camera, moonraker, printing
+from app.printers.errors import Identity, PrinterError
+from app.printers.models import Printer, PrinterKind, PrinterScan, PrintJob
 from app.printers.schemas import PICTURE_BYTES
 from app.sources import crypto
 
@@ -40,6 +41,7 @@ EVERY = 2.0  # seconds between looks at a printer
 KNOCK = 0.6  # seconds to wait for a port when scanning
 SCAN_HOSTS = 1024  # addresses a scan will try at most
 IDENTIFY_EVERY = dt.timedelta(minutes=10)
+PORTS = {PrinterKind.MOONRAKER: moonraker.PORT, PrinterKind.BAMBU: bambu.PORT}
 
 
 @dataclass(frozen=True)
@@ -47,9 +49,11 @@ class Target:
     """What is needed to ask one printer, outside any session."""
 
     id: uuid.UUID
+    kind: PrinterKind
     address: str
     port: int
     api_key: str | None
+    certificate: str | None
     identify: bool
 
 
@@ -59,8 +63,9 @@ class Answer:
 
     target: Target
     status: dict[str, Any] | None = None
-    identity: moonraker.Identity | None = None
+    identity: Identity | None = None
     error: str | None = None
+    certificate: str | None = None  # seen for the first time
 
 
 class Estimates:
@@ -78,9 +83,24 @@ class Estimates:
         return known[1]
 
 
-def ask(target: Target, estimates: Estimates) -> Answer:
+def _ask_bambu(target: Target, links: bambu.Links) -> Answer:
+    if not target.api_key:
+        return Answer(target, error="The printer needs its access code.")
+    pem = target.certificate or bambu.certificate(target.address, target.port)
+    try:
+        link = links.to(target.id, target.address, target.port, target.api_key, pem)
+        status, identity = link.look()
+    except PrinterError as exc:
+        # Kept even so: the code has been sent to whoever showed it.
+        return Answer(target, error=str(exc), certificate=pem)
+    return Answer(target, status, identity, certificate=pem)
+
+
+def ask(target: Target, estimates: Estimates, links: bambu.Links) -> Answer:
     """One look at one printer. Never raises."""
     try:
+        if target.kind is PrinterKind.BAMBU:
+            return _ask_bambu(target, links)
         with moonraker.connect(target.address, target.port, target.api_key) as client:
             identity = moonraker.identify(client) if target.identify else None
             status = moonraker.read_status(client)
@@ -95,7 +115,7 @@ def ask(target: Target, estimates: Estimates) -> Answer:
                 else None
             )
             return Answer(target, status, identity)
-    except moonraker.PrinterError as exc:
+    except PrinterError as exc:
         return Answer(target, error=str(exc))
     except Exception:
         logger.exception("printer %s", target.id)
@@ -111,9 +131,11 @@ def targets(db: Session, identified: dict[uuid.UUID, dt.datetime]) -> list[Targe
         out.append(
             Target(
                 p.id,
+                p.kind,
                 p.address,
                 p.port,
                 crypto.decrypt(p.credentials) if p.credentials else None,
+                p.certificate,
                 # A nozzle can be changed at any time; ask now and then.
                 p.model is None or last is None or now - last > IDENTIFY_EVERY,
             )
@@ -127,6 +149,7 @@ def record(db: Session, answer: Answer) -> None:
     if p is None or not p.active or p.address != answer.target.address:
         return  # removed or moved while it was being asked
     p.contact_error = answer.error
+    p.certificate = p.certificate or answer.certificate
     if answer.status is not None:
         p.status = answer.status
         p.status_at = utcnow()
@@ -158,39 +181,50 @@ def tend(db: Session, answer: Answer) -> None:
     if p is None or not p.active or answer.status is None:
         return
     t = answer.target
+    if t.kind is not PrinterKind.MOONRAKER:
+        return  # only looked at, so far
     try:
         with moonraker.connect(t.address, t.port, t.api_key) as client:
             printing.attend(db, client, p, answer.status)
             look_at_file(db, client, p, answer.status["job"])
-    except moonraker.PrinterError as exc:
+    except PrinterError as exc:
         db.rollback()
         logger.warning("printer %s: %s", t.id, exc)
 
 
-def _open(address: str) -> bool:
+def _open(address: str, port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(KNOCK)
-        return s.connect_ex((address, moonraker.PORT)) == 0
+        return s.connect_ex((address, port)) == 0
+
+
+def _who(kind: PrinterKind, address: str) -> Identity:
+    if kind is PrinterKind.BAMBU:
+        return bambu.recognise(address)
+    with moonraker.connect(address) as client:
+        return moonraker.identify(client)
 
 
 def look_around(subnets: list[str], pool: ThreadPoolExecutor) -> list[dict[str, Any]]:
-    """Every Moonraker printer on the given subnets."""
+    """Every printer on the given subnets."""
     hosts = [
         str(ip) for net in subnets for ip in ipaddress.IPv4Network(net, False).hosts()
     ][:SCAN_HOSTS]
     found: list[dict[str, Any]] = []
-    for host, answers in zip(hosts, pool.map(_open, hosts), strict=True):
+    doors = [(host, kind) for host in hosts for kind in PORTS]
+    knocks = pool.map(lambda d: _open(d[0], PORTS[d[1]]), doors)
+    for (host, kind), answers in zip(doors, knocks, strict=True):
         if not answers:
             continue
         try:
-            with moonraker.connect(host) as client:
-                i = moonraker.identify(client)
-        except moonraker.PrinterError:
+            i = _who(kind, host)
+        except PrinterError:
             continue
         found.append(
             {
+                "kind": kind.value,
                 "address": host,
-                "port": moonraker.PORT,
+                "port": PORTS[kind],
                 "name": i.name,
                 "model": i.model,
                 "nozzles": i.nozzles,
@@ -246,6 +280,7 @@ def main() -> None:
     watching = threading.Thread(target=camera.watch, args=(unwatch,), daemon=True)
     watching.start()
     estimates = Estimates()
+    links = bambu.Links()
     identified: dict[uuid.UUID, dt.datetime] = {}
     # Apart, so a scan of silent addresses does not hold up the status.
     with ThreadPoolExecutor(8) as askers, ThreadPoolExecutor(64) as knockers:
@@ -254,7 +289,8 @@ def main() -> None:
             try:
                 with SessionLocal() as db:
                     todo = targets(db, identified)
-                for answer in askers.map(lambda t: ask(t, estimates), todo):
+                links.keep({t.id for t in todo})
+                for answer in askers.map(lambda t: ask(t, estimates, links), todo):
                     if answer.identity is not None:
                         identified[answer.target.id] = utcnow()
                     with SessionLocal() as db:
@@ -267,6 +303,7 @@ def main() -> None:
                 logger.exception("bridge round failed")
             time.sleep(max(0.0, EVERY - (time.monotonic() - began)))
     unwatch.set()
+    links.keep(set())
     watching.join(5)
     logger.info("printer bridge stopped")
 

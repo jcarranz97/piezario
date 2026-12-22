@@ -28,6 +28,7 @@ class PrinterKind(enum.StrEnum):
     """How a printer is spoken to."""
 
     MOONRAKER = "moonraker"
+    BAMBU = "bambu"
 
 
 class Printer(BaseModel):
@@ -52,6 +53,9 @@ class Printer(BaseModel):
     port: Mapped[int] = mapped_column(Integer, nullable=False)
     # Encrypted; accepted by the API and never returned (NFR-026).
     credentials: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # A Bambu Lab printer's, kept from the first contact: whoever answers at
+    # its address without it is not told the access code.
+    certificate: Mapped[str | None] = mapped_column(Text)
     model: Mapped[str | None] = mapped_column(String(120))
     serial: Mapped[str | None] = mapped_column(String(120))
     firmware: Mapped[str | None] = mapped_column(String(60))

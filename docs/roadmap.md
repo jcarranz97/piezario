@@ -313,7 +313,7 @@ Lab:
 
 Printers:
 
-Only the Snapmaker U1 for now. Bambu Lab printers are in Phase 7.
+The Snapmaker U1 only; Bambu Lab printers are in Phase 7.
 
 - [x] The U1's Moonraker API on the LAN: status, toolheads, sending,
       starting with a toolhead for each filament
@@ -361,8 +361,10 @@ Goal: the bot can answer "what does the pencil with a name cost" and
       API already takes it (FR-310)
 - [ ] Warn when a loaded filament's colour differs from its slot's; it is
       shown, not said (FR-312)
-- [ ] Bambu Lab printers: discovery by SSDP, status over MQTT, sending
-      over FTPS (FR-309 – FR-314)
+- [x] Bambu Lab printers: found on the network, added with their access
+      code, and watched over MQTT (FR-309 – FR-311)
+- [ ] Bambu Lab printers: sending over FTPS, with the AMS mapping, and
+      their camera (FR-312 – FR-314, FR-320)
 - [ ] Deduct a finished print's grams from the spools it used
 - [ ] Editing slicer presets in the browser, written back as uploads
 
