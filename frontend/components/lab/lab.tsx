@@ -898,34 +898,6 @@ function Workbench({
             {error && <p className="text-sm text-danger">{error}</p>}
           </Card.Content>
         </Card>
-        {job && (
-          <Result
-            job={job}
-            download={download}
-            onNoted={noted}
-            projectHref={projectHref}
-            print={
-              shownNumber != null ? (
-                <SendPrint
-                  catalogId={catalogId}
-                  slug={slug}
-                  sliceId={job.id}
-                  plate={shownNumber}
-                  name={job.name ?? job.input_name}
-                  seconds={shownStats?.seconds ?? null}
-                  picture={slicedPlates.find((p) => p.plate === shownNumber)?.picture ?? null}
-                />
-              ) : null
-            }
-          />
-        )}
-        <SliceHistory
-          history={history}
-          openId={job?.id ?? null}
-          onOpen={openSlice}
-          onDeleted={sliceDeleted}
-          onNamed={sliceNamed}
-        />
       </div>
       <div className="flex min-w-0 flex-col gap-2">
         {plates.length > 0 && (
@@ -969,6 +941,37 @@ function Workbench({
               </GcodeViewer>
             )}
           </div>
+        </div>
+        {/* What came of it, where it is being looked at. */}
+        <div className="mt-2 grid items-start gap-4 xl:grid-cols-2">
+          {job && (
+            <Result
+              job={job}
+              download={download}
+              onNoted={noted}
+              projectHref={projectHref}
+              print={
+                shownNumber != null ? (
+                  <SendPrint
+                    catalogId={catalogId}
+                    slug={slug}
+                    sliceId={job.id}
+                    plate={shownNumber}
+                    name={job.name ?? job.input_name}
+                    seconds={shownStats?.seconds ?? null}
+                    picture={slicedPlates.find((p) => p.plate === shownNumber)?.picture ?? null}
+                  />
+                ) : null
+              }
+            />
+          )}
+          <SliceHistory
+            history={history}
+            openId={job?.id ?? null}
+            onOpen={openSlice}
+            onDeleted={sliceDeleted}
+            onNamed={sliceNamed}
+          />
         </div>
       </div>
     </div>
