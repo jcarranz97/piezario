@@ -699,3 +699,42 @@ def test_a_slicer_made_3mf_is_left_alone(tmp_path):
     with zipfile.ZipFile(plain, "w") as z:
         z.writestr("3D/3dmodel.model", "<model/>")
     assert not prepare.prepare(plain, [])
+
+
+def test_a_renamed_parent_is_followed(client, db, gh_catalog, ready):
+    """A preset saved with an older version names its parent's old name."""
+    del ready
+    v = service.active_version(db, "snapmaker-orca")
+    assert v is not None
+    root = presets.version_root(v.folder)
+    old = (
+        root
+        / presets.PROFILES
+        / "Snapmaker/process/0.16 High Quality @Snapmaker U1 (0.4 nozzle).json"
+    )
+    data = json.loads(old.read_text())
+    old.unlink()
+    data["name"] = "0.16mm Standard @Snapmaker U1 (0.4 nozzle)"
+    data["renamed_from"] = (
+        "0.16 Optimal @Snapmaker U1 (0.4 nozzle);"
+        "0.16 High Quality @Snapmaker U1 (0.4 nozzle)"
+    )
+    renamed = old.with_name("0.16mm Standard @Snapmaker U1 (0.4 nozzle).json")
+    renamed.write_bytes(
+        b"\xef\xbb\xbf" + json.dumps(data).encode()
+    )  # with a BOM, as some ship
+    presets.build_index(root)
+    presets._index.cache_clear()  # noqa: SLF001
+    ctx = presets.Context(db, gh_catalog.id, v.family, v.folder)
+    keycaps = next(
+        p
+        for p in presets.catalog_presets(db, gh_catalog.id, v.family)
+        if p.kind == "process"
+    )
+    cli = presets.for_cli(presets.resolve(ctx, "process", f"asset:{keycaps.asset_id}"))
+    assert cli["inherits"] == "0.16mm Standard @Snapmaker U1 (0.4 nozzle)"
+    assert cli["layer_height"] == "0.16"
+    system = presets.resolve(
+        ctx, "process", "system:0.16 High Quality @Snapmaker U1 (0.4 nozzle)"
+    )
+    assert system.name == "0.16mm Standard @Snapmaker U1 (0.4 nozzle)"

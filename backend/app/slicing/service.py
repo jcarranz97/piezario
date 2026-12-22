@@ -587,11 +587,9 @@ def _find_preset(
     ):
         if p.kind == kind and p.name == name:
             return f"asset:{p.asset_id}"
-    entries = presets._index(ctx.folder)["kinds"].get(kind, {}).get(name)  # noqa: SLF001
-    if entries:
-        return f"system:{name}"
+    current = presets.canonical(ctx.folder, kind, name)
     del vendor
-    return None
+    return f"system:{current}" if current else None
 
 
 def lab_source(

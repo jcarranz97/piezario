@@ -10,7 +10,6 @@ inside the sandbox like any other.
 
 import hashlib
 import io
-import json
 import logging
 import shutil
 import struct
@@ -305,14 +304,13 @@ def cube_3mf(size: float = 20.0) -> bytes:
 
 def test_presets(folder: str, family: families.Family) -> dict[str, Any]:
     """The system presets the reference slice uses, checked to exist."""
-    index = json.loads((presets.version_root(folder) / presets.INDEX_NAME).read_text())
-    kinds = index["kinds"]
+    presets._index.cache_clear()  # noqa: SLF001 — just written
     for kind, name in (
         ("machine", family.test_machine),
         ("process", family.test_process),
         ("filament", family.test_filament),
     ):
-        if name not in kinds.get(kind, {}):
+        if presets.canonical(folder, kind, name) is None:
             msg = f"This version has no {kind} preset {name!r} to test with."
             raise InstallError(msg)
     return {

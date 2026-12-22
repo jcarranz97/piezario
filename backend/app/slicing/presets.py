@@ -56,17 +56,23 @@ def build_index(root: Path) -> dict[str, Any]:
     """
     base = root / PROFILES
     index: dict[str, dict[str, list[dict[str, Any]]]] = {k: {} for k in KINDS}
+    # Old name -> current name, from the profiles' own ``renamed_from``:
+    # what lets a preset saved with an older version find its parent.
+    aliases: dict[str, dict[str, str]] = {k: {} for k in KINDS}
     for path in sorted(base.rglob("*.json")):
         rel = path.relative_to(base)
         if len(rel.parts) < 2:  # noqa: PLR2004 — a vendor's own bundle file
             continue
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             continue
         kind = data.get("type") if isinstance(data, dict) else None
         if kind not in KINDS or not isinstance(data.get("name"), str):
             continue
+        for old in str(data.get("renamed_from") or "").split(";"):
+            if old.strip() and old.strip() != data["name"]:
+                aliases[kind].setdefault(old.strip(), data["name"])
         index[kind].setdefault(data["name"], []).append(
             {
                 "path": rel.as_posix(),
@@ -78,7 +84,7 @@ def build_index(root: Path) -> dict[str, Any]:
                 "printer_model": data.get("printer_model") or None,
             }
         )
-    out = {"kinds": index}
+    out = {"kinds": index, "aliases": aliases}
     (root / INDEX_NAME).write_text(json.dumps(out), encoding="utf-8")
     return out
 
@@ -87,10 +93,13 @@ def build_index(root: Path) -> dict[str, Any]:
 def _index(folder: str) -> dict[str, Any]:
     path = version_root(folder) / INDEX_NAME
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        index = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         msg = "This slicer version has no preset index; install it again."
         raise PresetError(msg) from exc
+    if "aliases" not in index:  # written by an older Piezario: build it again
+        index = build_index(version_root(folder))
+    return index
 
 
 def _pick(
@@ -113,17 +122,28 @@ def _pick(
     return min(entries, key=rank)
 
 
+def canonical(folder: str, kind: str, name: str) -> str | None:
+    """The name a system preset has in this version, following renames."""
+    index = _index(folder)
+    if name in index["kinds"].get(kind, {}):
+        return name
+    renamed = index.get("aliases", {}).get(kind, {}).get(name)
+    return renamed if renamed in index["kinds"].get(kind, {}) else None
+
+
 def _system(
     folder: str, kind: str, name: str, vendor: str | None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """A system preset's file and its index entry."""
+    """A system preset's file and its index entry, by its current name."""
     entries = _index(folder)["kinds"].get(kind, {}).get(name)
     if not entries:
         msg = f"The slicer has no {kind} preset named {name!r}."
         raise PresetError(msg)
     entry = _pick(entries, name, vendor)
     data = json.loads(
-        (version_root(folder) / PROFILES / entry["path"]).read_text(encoding="utf-8")
+        (version_root(folder) / PROFILES / entry["path"]).read_text(
+            encoding="utf-8-sig"
+        )
     )
     return data, entry
 
@@ -148,7 +168,7 @@ class CatalogPreset:
 @lru_cache(maxsize=512)
 def _read_asset(storage_key: str, content_hash: str) -> dict[str, Any]:  # noqa: ARG001 — the hash keys the cache
     with storage.open_blob(storage_key) as handle:
-        data = json.loads(handle.read(4 * 1024 * 1024).decode("utf-8"))
+        data = json.loads(handle.read(4 * 1024 * 1024).decode("utf-8-sig"))
     if not isinstance(data, dict):
         msg = "not a preset"
         raise TypeError(msg)
@@ -247,9 +267,13 @@ def _merge(
         if parent in own and own[parent].data is not first:
             data = own[parent].data
         else:
-            data, entry = _system(ctx.folder, kind, parent, found_vendor)
+            current = canonical(ctx.folder, kind, parent)
+            if current is None:
+                msg = f"The slicer has no {kind} preset named {parent!r}."
+                raise PresetError(msg)
+            data, entry = _system(ctx.folder, kind, current, found_vendor)
             found_vendor = found_vendor or entry["vendor"]
-            system_name = system_name or parent
+            system_name = system_name or current
         chain.append(data)
         parent = data.get("inherits") or None
     merged: dict[str, Any] = {}
@@ -262,11 +286,15 @@ def resolve(ctx: Context, kind: str, ref: str, vendor: str | None = None) -> Res
     """Turn a reference into complete settings."""
     source, _, value = ref.partition(":")
     if source == "system":
-        data, entry = _system(ctx.folder, kind, value, vendor)
+        current = canonical(ctx.folder, kind, value)
+        if current is None:
+            msg = f"The slicer has no {kind} preset named {value!r}."
+            raise PresetError(msg)
+        data, entry = _system(ctx.folder, kind, current, vendor)
         merged, _parent, found = _merge(
             ctx, kind, data, vendor or entry["vendor"], own_too=False
         )
-        return Resolved(ref, kind, value, "system", merged, value, found)
+        return Resolved(ref, kind, current, "system", merged, current, found)
     if source == "asset" and ctx.catalog_id is not None:
         try:
             asset_id = uuid.UUID(value)
