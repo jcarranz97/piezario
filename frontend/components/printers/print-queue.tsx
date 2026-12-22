@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertDialog, Button, Chip, Spinner } from "@heroui/react";
+import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { LuArrowDown, LuArrowUp, LuPause, LuPlay, LuX } from "react-icons/lu";
 
@@ -9,6 +10,7 @@ import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import { callPrinters } from "@/lib/printers-api";
 import type { Printer, PrintJob } from "@/lib/types";
+import { labUrl, projectUrl } from "@/lib/urls";
 
 /** A button that asks before doing something to a printer. */
 function Asked({
@@ -62,8 +64,25 @@ function Asked({
   );
 }
 
+/** A print's name, leading to its slice in the Lab, or else to its project. */
+function PrintName({ job: j, slug }: { job: PrintJob; slug: string }) {
+  const { dict } = useI18n();
+  const t = dict.printing;
+  const inLab =
+    j.file_kind && j.file_id && j.slice_id
+      ? labUrl(slug, j.file_kind, j.file_id, { id: j.slice_id, plate: j.plate })
+      : null;
+  const href = inLab ?? (j.project_path !== null ? projectUrl(slug, j.project_path) : null);
+  if (!href) return <span title={j.name}>{j.name}</span>;
+  return (
+    <Link href={href} title={inLab ? t.openInLab : t.openProject} className="text-accent hover:underline">
+      {j.name}
+    </Link>
+  );
+}
+
 /** What a printer prints for the catalog, what waits, and what it printed. */
-export function PrintQueue({ printer, onChange }: { printer: Printer; onChange: () => void }) {
+export function PrintQueue({ printer, slug, onChange }: { printer: Printer; slug: string; onChange: () => void }) {
   const { dict } = useI18n();
   const t = dict.printing;
   const [busy, setBusy] = useState(false);
@@ -129,8 +148,8 @@ export function PrintQueue({ printer, onChange }: { printer: Printer; onChange: 
             {waiting.map((j, i) => (
               <li key={j.id} className="flex items-center gap-1 text-sm">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate" title={j.name}>
-                    {i + 1}. {j.name}
+                  <span className="block truncate">
+                    {i + 1}. <PrintName job={j} slug={slug} />
                   </span>
                   <span className="text-xs text-muted">
                     {[
@@ -193,12 +212,12 @@ export function PrintQueue({ printer, onChange }: { printer: Printer; onChange: 
         </div>
       )}
       {error && <p className="text-sm text-danger">{error}</p>}
-      <History printerId={printer.id} stamp={printer.jobs.map((j) => j.id).join()} />
+      <History printerId={printer.id} slug={slug} stamp={printer.jobs.map((j) => j.id).join()} />
     </div>
   );
 }
 
-function History({ printerId, stamp }: { printerId: string; stamp: string }) {
+function History({ printerId, slug, stamp }: { printerId: string; slug: string; stamp: string }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.printing;
   const [open, setOpen] = useState(false);
@@ -222,7 +241,9 @@ function History({ printerId, stamp }: { printerId: string; stamp: string }) {
         {jobs?.map((j) => (
           <li key={j.id}>
             <span className="flex items-center gap-2">
-              <span className="min-w-0 truncate">{j.name}</span>
+              <span className="min-w-0 truncate">
+                <PrintName job={j} slug={slug} />
+              </span>
               <Chip size="sm" variant="soft" color={j.status === "finished" ? "success" : j.status === "failed" ? "danger" : "default"}>
                 {t.outcomes[j.status] ?? j.status}
               </Chip>

@@ -16,10 +16,12 @@ from app import storage
 from app.audit_log.models import ActionChannel
 from app.catalogs.models import CatalogMember
 from app.config import settings
+from app.imports.kinds import FileKind
 from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.printers import bridge, camera, moonraker, printing
 from app.printers.models import Printer, PrinterFrame, PrintJob, PrintStatus
+from app.projects.models import FileOrigin, Project, ProjectFile
 from app.slicing.models import (
     SliceJob,
     SliceJobFile,
@@ -422,7 +424,10 @@ def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0917
         'SDCARD_PRINT_FILE_WITH_PARAMETERS FILENAME="Eslabon-pequeno-p1-'
     )
     assert 'MAP_TABLE="[[0, 0], [1, 1]]"' in script
-    assert 'BED_LEVEL="1"' in script
+    # Nothing that takes minutes is done without being asked for.
+    assert 'BED_LEVEL="0"' in script
+    assert 'FLOW_CALIBRATE="0"' in script
+    assert 'TIME_LAPSE_CAMERA="0"' in script
     assert """FILAMENT_TYPE="['PLA', 'NONE']" """.strip() in script
     assert 'FILAMENT_USED_G="[0.43]"' in script
     assert "M104" not in script  # nothing in a file can add a command
@@ -432,7 +437,8 @@ def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0917
     # The word is not taken while something is on the bed.
     assert client.post(f"{url}/bed-clear", headers=headers).status_code == 409
 
-    client.post(f"{url}/jobs", headers=headers, json=body)
+    wants = {"bed_level": True, "flow_calibrate": True, "timelapse": True}
+    client.post(f"{url}/jobs", headers=headers, json=body | wants)
     _round(db)
     printer.end("completed")
     for _ in range(3):
@@ -445,6 +451,11 @@ def test_nothing_starts_until_the_bed_is_said_clear(  # noqa: PLR0913, PLR0917
     assert (done["status"], done["reported_seconds"]) == ("finished", 171)
     prints = db.scalars(select(SlicePrint).where(SlicePrint.job_id == job.id)).all()
     assert len(prints) == 1  # counted by itself
+
+    client.post(f"{url}/bed-clear", headers=headers)
+    _round(db)
+    for option in ("BED_LEVEL", "FLOW_CALIBRATE", "TIME_LAPSE_CAMERA"):
+        assert f'{option}="1"' in printer.script
 
 
 def test_a_print_is_paused_resumed_and_cancelled(  # noqa: PLR0913, PLR0917
@@ -666,3 +677,42 @@ def test_a_u1_is_asked_for_its_camera_as_its_app_does():
     assert [h["method"] for h in heard] == ["camera.start_monitor"]
     with pytest.raises(moonraker.PrinterError):
         moonraker.wake_camera("127.0.0.1", port, None)
+
+
+def test_a_print_leads_back_to_what_was_sliced(  # noqa: PLR0913, PLR0917
+    client, db, gh_catalog, printer, workshop, sliced
+):
+    del printer
+    headers = auth(_owner(db, gh_catalog))
+    url = f"/api/v1/printers/{workshop['id']}"
+    project = Project(catalog_id=gh_catalog.id, path="chains/link", title="Link")
+    db.add(project)
+    db.flush()
+    file = ProjectFile(
+        project_id=project.id,
+        rel_path="link.3mf",
+        kind=FileKind.PRINT,
+        size_bytes=1,
+        content_hash="0" * 64,
+        storage_key="x",
+        origin=FileOrigin.UPLOAD,
+    )
+    db.add(file)
+    db.flush()
+    job = sliced(("PLA", "#F55A7C"))
+    job.project_id, job.project_file_id = project.id, file.id
+    db.commit()
+    body = {"slice_id": str(job.id), "plate": 1}
+    sent = client.post(f"{url}/jobs", headers=headers, json=body).json()
+    assert (sent["file_kind"], sent["file_id"]) == ("project", str(file.id))
+    client.post(f"/api/v1/print-jobs/{sent['id']}/cancel", headers=headers)
+
+    # Its slice deleted, there is still the project.
+    client.delete(f"/api/v1/slices/{job.id}", headers=headers)
+    (row,) = client.get(f"{url}/history", headers=headers).json()
+    assert (row["slice_id"], row["file_id"]) == (None, None)
+    assert row["project_path"] == "chains/link"
+    project.active = False
+    db.commit()
+    (row,) = client.get(f"{url}/history", headers=headers).json()
+    assert row["project_path"] is None

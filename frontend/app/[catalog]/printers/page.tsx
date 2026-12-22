@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 export default async function PrintersPage({ params }: { params: Promise<{ catalog: string }> }) {
   const { catalog: slug } = await params;
   const { catalog } = await loadCatalog(slug);
-  return <Printers catalogId={catalog.id} isOwner={catalog.my_role === "owner"} />;
+  return <Printers catalogId={catalog.id} slug={catalog.slug} isOwner={catalog.my_role === "owner"} />;
 }

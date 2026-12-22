@@ -339,7 +339,7 @@ def start(
     meta = _get(client, "/server/files/metadata", filename=filename)
     given: dict[str, Any] = {
         "map_table": [[slot - 1, tool - 1] for slot, tool in sorted(tools.items())],
-        "bed_level": int(bool(options.get("bed_level", True))),
+        "bed_level": int(bool(options.get("bed_level", False))),
         "flow_calibrate": int(bool(options.get("flow_calibrate", False))),
         "time_lapse_camera": int(bool(options.get("timelapse", False))),
     }

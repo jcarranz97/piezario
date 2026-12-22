@@ -61,7 +61,9 @@ class SendIn(CheckIn):
     """The same, to be printed."""
 
     accept_warnings: bool = False
-    bed_level: bool = True
+    # Each makes the print start later, so none is done unless asked for.
+    bed_level: bool = False
+    flow_calibrate: bool = False
     timelapse: bool = False
 
 
@@ -97,6 +99,11 @@ class PrintJobOut(BaseModel):
     printer_id: uuid.UUID
     project_id: uuid.UUID | None
     slice_id: uuid.UUID | None
+    # What was sliced, to open it in the Lab; null once it is gone.
+    file_kind: Literal["project", "run"] | None
+    file_id: uuid.UUID | None
+    # Where to go instead; null when the project is gone too.
+    project_path: str | None
     plate: int
     name: str
     slots: list[SlotOut]

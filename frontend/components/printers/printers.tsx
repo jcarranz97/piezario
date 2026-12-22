@@ -17,7 +17,7 @@ import { PrinterCamera } from "./printer-camera";
 const POLL_MS = 3000;
 
 /** The catalog's printers, asked after every few seconds while looked at. */
-export function Printers({ catalogId, isOwner }: { catalogId: string; isOwner: boolean }) {
+export function Printers({ catalogId, slug, isOwner }: { catalogId: string; slug: string; isOwner: boolean }) {
   const { dict } = useI18n();
   const t = dict.printers;
   const [printers, setPrinters] = useState<Printer[] | null>(null);
@@ -69,7 +69,7 @@ export function Printers({ catalogId, isOwner }: { catalogId: string; isOwner: b
         <ul className="grid gap-4 lg:grid-cols-2">
           {printers.map((p) => (
             <li key={p.id}>
-              <PrinterCard printer={p} isOwner={isOwner} onChange={refresh} />
+              <PrinterCard printer={p} slug={slug} isOwner={isOwner} onChange={refresh} />
             </li>
           ))}
         </ul>
@@ -91,7 +91,17 @@ const TONE: Record<PrinterState, "success" | "warning" | "danger" | "default" | 
 
 const degrees = (n: number | null) => (n === null ? "—" : `${Math.round(n)} °C`);
 
-function PrinterCard({ printer: p, isOwner, onChange }: { printer: Printer; isOwner: boolean; onChange: () => void }) {
+function PrinterCard({
+  printer: p,
+  slug,
+  isOwner,
+  onChange,
+}: {
+  printer: Printer;
+  slug: string;
+  isOwner: boolean;
+  onChange: () => void;
+}) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.printers;
   const s = p.status;
@@ -198,7 +208,7 @@ function PrinterCard({ printer: p, isOwner, onChange }: { printer: Printer; isOw
             ))}
           </dl>
         )}
-        <PrintQueue printer={p} onChange={onChange} />
+        <PrintQueue printer={p} slug={slug} onChange={onChange} />
       </Card.Content>
     </Card>
   );

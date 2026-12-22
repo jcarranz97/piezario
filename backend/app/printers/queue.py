@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import storage
 from app.audit_log import service as audit
+from app.customizer.models import CustomizerRun, CustomizerRunFile
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
 from app.models import utcnow
@@ -28,6 +29,7 @@ from app.printers.schemas import (
     SlotOut,
 )
 from app.printers.service import PrinterNotFoundError, member_printer
+from app.projects.models import Project, ProjectFile
 from app.slicing.models import SliceJob, SliceJobFile
 from app.users.models import User
 
@@ -240,14 +242,39 @@ def _filename(name: str, plate: int, job_id: uuid.UUID) -> str:
     return f"{stem}-p{plate}-{job_id.hex[:8]}.gcode"
 
 
+def _sliced_file(
+    db: Session, slice_id: uuid.UUID | None
+) -> tuple[Literal["project", "run"], uuid.UUID] | None:
+    """The file behind a slice, if the Lab can still open it."""
+    s = db.get(SliceJob, slice_id) if slice_id else None
+    if s is None:
+        return None
+    if s.project_file_id:
+        f = db.get(ProjectFile, s.project_file_id)
+        project = db.get(Project, f.project_id) if f else None
+        if f is not None and f.active and project is not None and project.active:
+            return "project", f.id
+    elif s.run_file_id:
+        rf = db.get(CustomizerRunFile, s.run_file_id)
+        run = db.get(CustomizerRun, rf.run_id) if rf else None
+        if rf is not None and run is not None and run.expired_at is None:
+            return "run", rf.id
+    return None
+
+
 def out(db: Session, job: PrintJob) -> PrintJobOut:
     """A print as the API shows it."""
+    file = _sliced_file(db, job.slice_job_id)
+    project = db.get(Project, job.project_id) if job.project_id else None
     user = db.get(User, job.requested_by_user_id) if job.requested_by_user_id else None
     return PrintJobOut(
         id=job.id,
         printer_id=job.printer_id,
         project_id=job.project_id,
         slice_id=job.slice_job_id,
+        file_kind=file[0] if file else None,
+        file_id=file[1] if file else None,
+        project_path=project.path if project is not None and project.active else None,
         plate=job.plate,
         name=job.name,
         slots=[SlotOut.model_validate(s) for s in job.slots],
@@ -309,6 +336,7 @@ def send(
         ],
         options={
             "bed_level": body.bed_level,
+            "flow_calibrate": body.flow_calibrate,
             "timelapse": body.timelapse,
             "nozzle": made.nozzle,
         },

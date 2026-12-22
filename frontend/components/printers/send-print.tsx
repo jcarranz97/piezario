@@ -2,9 +2,10 @@
 
 import { Button, Checkbox, Label, Modal, Spinner } from "@heroui/react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LuCircleX, LuPrinter, LuTriangleAlert } from "react-icons/lu";
 
+import { duration } from "@/components/lab/plate-stats";
 import { useI18n } from "@/i18n/provider";
 import { callPrinters } from "@/lib/printers-api";
 import type { Printer, PrintFinding, PrintJob, PrintSlot } from "@/lib/types";
@@ -14,8 +15,20 @@ export function findingText(words: Record<string, string>, f: PrintFinding): str
   return Object.entries(f.facts).reduce((text, [k, v]) => text.replace(`{${k}}`, v), words[f.code] ?? f.code);
 }
 
+type Sending = {
+  catalogId: string;
+  slug: string;
+  sliceId: string;
+  plate: number;
+  /** What the plate is called, and how long it should take. */
+  name: string;
+  seconds: number | null;
+  /** The plate drawn in the colours given for its slots. */
+  picture: ((slotColors: (string | null)[]) => Promise<string>) | null;
+};
+
 /** Sends a sliced plate to a printer's queue; it does not start it. */
-export function SendPrint({ catalogId, slug, sliceId, plate }: { catalogId: string; slug: string; sliceId: string; plate: number }) {
+export function SendPrint({ catalogId, slug, sliceId, plate, name, seconds, picture }: Sending) {
   const { dict } = useI18n();
   const t = dict.printing;
   const [open, setOpen] = useState(false);
@@ -36,6 +49,9 @@ export function SendPrint({ catalogId, slug, sliceId, plate }: { catalogId: stri
                   slug={slug}
                   sliceId={sliceId}
                   plate={plate}
+                  name={name}
+                  seconds={seconds}
+                  picture={picture}
                   onClose={() => setOpen(false)}
                 />
               )}
@@ -54,26 +70,25 @@ function Form({
   slug,
   sliceId,
   plate,
+  name,
+  seconds,
+  picture,
   onClose,
-}: {
-  catalogId: string;
-  slug: string;
-  sliceId: string;
-  plate: number;
-  onClose: () => void;
-}) {
+}: Sending & { onClose: () => void }) {
   const { dict } = useI18n();
   const t = dict.printing;
   const [printers, setPrinters] = useState<Printer[] | null>(null);
   const [printerId, setPrinterId] = useState<string | null>(null);
   const [tools, setTools] = useState<Record<number, number>>({});
   const [seen, setSeen] = useState<{ slots: PrintSlot[]; findings: PrintFinding[] } | null>(null);
-  const [level, setLevel] = useState(true);
+  const [level, setLevel] = useState(false);
+  const [flow, setFlow] = useState(false);
   const [timelapse, setTimelapse] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [drawn, setDrawn] = useState<string | null>(null);
   const printer = printers?.find((p) => p.id === printerId) ?? null;
 
   useEffect(() => {
@@ -109,6 +124,27 @@ function Form({
   const refused = seen?.findings.some((f) => f.level === "refused") ?? true;
   const warned = seen?.findings.some((f) => f.level === "warning") ?? false;
 
+  const heads = printer?.status?.toolheads ?? [];
+  const grams = seen?.slots.reduce((sum, s) => sum + (s.grams ?? 0), 0) ?? 0;
+  // In the colours it will come out in, not those it was sliced with.
+  const colors: (string | null)[] = [];
+  for (const s of seen?.slots ?? []) {
+    colors[s.slot - 1] = heads.find((h) => h.tool === s.tool)?.filament?.color ?? s.color;
+  }
+  const wanted = seen ? JSON.stringify(Array.from(colors, (c) => c ?? null)) : null;
+  const draw = useRef(picture);
+  useEffect(() => {
+    if (!wanted || !draw.current) return;
+    let live = true;
+    draw
+      .current(JSON.parse(wanted))
+      .then((url) => live && setDrawn(url))
+      .catch(() => undefined); // it can be sent without its picture
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+
   async function send() {
     if (!seen || !printerId) return;
     setBusy(true);
@@ -120,6 +156,7 @@ function Form({
         tools: Object.fromEntries(seen.slots.map((s) => [s.slot, s.tool])),
         accept_warnings: accepted,
         bed_level: level,
+        flow_calibrate: flow,
         timelapse,
       });
       setSent(true);
@@ -153,6 +190,22 @@ function Form({
         <Modal.Heading>{t.sendTitle.replace("{plate}", String(plate))}</Modal.Heading>
       </Modal.Header>
       <Modal.Body className="flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          {drawn && (
+            // eslint-disable-next-line @next/next/no-img-element -- drawn here, not a file
+            <img src={drawn} alt="" className="size-20 shrink-0 rounded-lg bg-default object-contain" />
+          )}
+          <div className="min-w-0 text-sm">
+            <p className="truncate font-medium" title={name}>
+              {name}
+            </p>
+            <p className="text-muted">
+              {[seconds != null ? duration(seconds) : null, grams > 0 ? `${grams.toFixed(2)} g` : null]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        </div>
         {!printers && !error && <Spinner />}
         {printers?.length === 0 && <p className="text-sm text-muted">{t.noPrinters}</p>}
         {printers && printers.length > 0 && (
@@ -176,8 +229,8 @@ function Form({
           </label>
         )}
         {seen?.slots.map((s) => (
-          <label key={s.slot} className="flex flex-col gap-1 text-xs font-medium text-muted">
-            <span className="flex items-center gap-1.5">
+          <fieldset key={s.slot} className="flex flex-col gap-1.5" aria-label={t.tools}>
+            <legend className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted">
               <span
                 className="size-3 rounded-full border border-separator"
                 style={{ background: s.color ?? "transparent" }}
@@ -186,27 +239,45 @@ function Form({
               {[t.from.replace("{n}", String(s.slot)), s.type, s.grams != null ? `${s.grams.toFixed(2)} g` : null]
                 .filter(Boolean)
                 .join(" · ")}
-            </span>
-            <select
-              className={`${FIELD} text-foreground`}
-              value={s.tool}
-              onChange={(e) =>
-                setTools({ ...Object.fromEntries(seen.slots.map((x) => [x.slot, x.tool])), [s.slot]: Number(e.target.value) })
-              }
-            >
-              {(printer?.status?.toolheads ?? []).map((h) => (
-                <option key={h.tool} value={h.tool}>
-                  {[
-                    t.with.replace("{n}", String(h.tool)),
-                    h.nozzle !== null ? `${h.nozzle} mm` : null,
-                    h.filament ? h.filament.type : dict.printers.unloaded,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </option>
-              ))}
-            </select>
-          </label>
+            </legend>
+            <div className="grid grid-cols-4 gap-2">
+              {heads.map((h) => {
+                const fits = h.filament?.type?.toUpperCase() === s.type?.toUpperCase();
+                return (
+                  <label
+                    key={h.tool}
+                    className={`flex flex-col items-center gap-1 rounded-lg border p-2 text-xs has-focus-visible:ring-2 has-focus-visible:ring-accent ${
+                      s.tool === h.tool ? "border-accent bg-accent/10" : "border-separator"
+                    } ${h.filament ? "cursor-pointer" : "opacity-50"}`}
+                  >
+                    <input
+                      type="radio"
+                      className="sr-only"
+                      name={`slot-${s.slot}`}
+                      aria-label={`${t.with.replace("{n}", String(h.tool))}: ${h.filament?.type ?? dict.printers.unloaded}`}
+                      checked={s.tool === h.tool}
+                      disabled={!h.filament}
+                      onChange={() =>
+                        setTools({ ...Object.fromEntries(seen.slots.map((x) => [x.slot, x.tool])), [s.slot]: h.tool })
+                      }
+                    />
+                    <span className="flex items-center gap-1 font-medium">
+                      <span
+                        className="size-4 rounded-full border border-separator"
+                        style={{ background: h.filament?.color ?? "transparent" }}
+                        aria-hidden
+                      />
+                      {h.tool}
+                    </span>
+                    <span className={`flex items-center gap-1 ${h.filament && !fits ? "text-warning" : ""}`}>
+                      {h.filament && !fits && <LuTriangleAlert className="size-3" aria-hidden />}
+                      {h.filament?.type ?? dict.printers.unloaded}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
         ))}
         {seen && seen.findings.length > 0 && (
           <ul className="flex flex-col gap-2 text-sm">
@@ -223,12 +294,13 @@ function Form({
           </ul>
         )}
         {seen && !refused && (
-          <div className="flex flex-col gap-2">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-xs font-medium text-muted">{t.before}</legend>
             {(
               [
                 [t.level, level, setLevel],
+                [t.flow, flow, setFlow],
                 [t.timelapse, timelapse, setTimelapse],
-                ...(warned ? [[t.anyway, accepted, setAccepted] as const] : []),
               ] as const
             ).map(([label, on, set]) => (
               <Checkbox key={label} isSelected={on} onChange={set}>
@@ -240,7 +312,18 @@ function Form({
                 </Checkbox.Content>
               </Checkbox>
             ))}
-          </div>
+            <p className="text-xs text-muted">{t.beforeHelp}</p>
+            {warned && (
+              <Checkbox isSelected={accepted} onChange={setAccepted}>
+                <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  <Label className="text-sm">{t.anyway}</Label>
+                </Checkbox.Content>
+              </Checkbox>
+            )}
+          </fieldset>
         )}
         {error && <p className="text-sm text-danger">{error}</p>}
       </Modal.Body>

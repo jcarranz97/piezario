@@ -866,6 +866,10 @@ export type PrintJob = {
   printer_id: string;
   project_id: string | null;
   slice_id: string | null;
+  /** What was sliced, to open it in the Lab; null once it is gone. */
+  file_kind: "project" | "run" | null;
+  file_id: string | null;
+  project_path: string | null;
   plate: number;
   name: string;
   slots: PrintSlot[];
