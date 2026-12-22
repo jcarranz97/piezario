@@ -71,6 +71,8 @@ class ProjectCard(BaseModel):
     content_updated_at: dt.datetime
     # Only on the server: not in the catalog's repository (FR-293).
     server_only: bool
+    # Hidden from the grid unless asked for (FR-325).
+    archived: bool = False
     # The shops it is sold in.
     places: list[str] = []
 
@@ -83,7 +85,7 @@ class Facet(BaseModel):
 
 
 class ProjectFacets(BaseModel):
-    """What the grid can filter by, across the whole catalog."""
+    """What the grid can filter by, across all it may show."""
 
     categories: list[Facet]
     tags: list[Facet]
@@ -99,6 +101,8 @@ class ProjectPage(BaseModel):
     limit: int
     offset: int
     facets: ProjectFacets
+    # How many the catalog has put away, shown here or not.
+    archived_count: int = 0
 
 
 class SliceFilament(BaseModel):
@@ -190,6 +194,12 @@ class ProjectMove(BaseModel):
     """Rename or move: the new path, categories included."""
 
     path: str = Field(min_length=1, max_length=500)
+
+
+class ProjectArchive(BaseModel):
+    """Put a project away, or bring it back."""
+
+    archived: bool
 
 
 class ReadmeFields(BaseModel):

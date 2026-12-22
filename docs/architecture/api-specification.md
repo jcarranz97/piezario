@@ -165,6 +165,13 @@ inventory and rates from an uploaded `catalog.yaml` (FR-126).
 **Errors:** `409 CATALOG_SLUG_TAKEN` (a catalog or a user has the
 name), `422 HANDLE_RESERVED`
 
+A `hosted` catalog may carry `import_from` — `repo_url`, `branch`,
+`subdirectory` and `token`, as in `PUT /catalogs/{id}/source` — to start
+from a copy of a repository (FR-324). Its `parts` says what to bring:
+any of `projects`, `fonts`, `icons`, `profiles`, `filaments`,
+`supplies`, `rates` and `settings`, all when left out. The repository is checked first,
+with that endpoint's errors; if it fails, no catalog is created.
+
 | Method | Path | Description |
 |---|---|---|
 | `GET`    | `/catalogs` | The caller's catalogs. |
@@ -246,6 +253,19 @@ Trigger a sync. **Member.** Returns immediately; the sync runs as a job
 
 **Errors:** `409 SYNC_ALREADY_RUNNING`, `409 NOT_A_GITHUB_CATALOG`,
 `409 SOURCE_NOT_LINKED`
+
+#### POST /catalogs/{id}/import
+
+Copy a repository into a hosted catalog, once (FR-324). **Owner.** The
+body is `import_from`, above; leaving out `token` uses the one of a
+failed attempt. **Response:** `202 Accepted`, as `POST /sync`.
+
+**Errors:** those of `PUT /source`, and `409 IMPORT_NEEDS_HOSTED`,
+`409 CATALOG_NOT_EMPTY`, `409 ALREADY_IMPORTED`,
+`409 SYNC_ALREADY_RUNNING`
+
+`GET /catalogs/{id}/import` (**Member**) returns the repository and
+its latest `run`, shaped as a sync, or `null` if there was none.
 
 #### GET /catalogs/{id}/syncs/{sync_id}
 
@@ -336,10 +356,12 @@ resolved.
 List a catalog's projects. **Member.**
 
 **Query:** `category` (path prefix), `tag`, `capability` (repeatable,
-ANDed), `search`, `limit`, `offset`. Order: declared `date`
+ANDed), `search`, `archived` (`true` adds the archived ones, left out by
+default), `limit`, `offset`. Order: declared `date`
 descending (undated last), then `content_updated_at`, then title. The
 response carries `facets` — category, tag and capability counts across
-the whole catalog — for the filter controls.
+the projects it may show — for the filter controls, and
+`archived_count`.
 
 ```json
 {
@@ -357,9 +379,11 @@ the whole catalog — for the filter controls.
       "has_printable_files": true,
       "declared_date": "2026-11-14",
       "content_updated_at": "2026-11-14T11:02:00Z",
-      "server_only": false
+      "server_only": false,
+      "archived": false
     }
   ],
+  "archived_count": 2,
   "total": 41,
   "limit": 24,
   "offset": 0
@@ -381,6 +405,11 @@ components, supply lines, files grouped by kind (each with `origin`:
 `customize_schema` and `customize_enabled` flag. `editable` says whether
 the server owns its text: true for a server-only project and for every
 project of a hosted catalog.
+
+#### PUT /projects/{id}/archived
+
+`{ "archived": true }` puts a project away, `false` brings it back
+(FR-325). **Member; any project.** Returns the project's detail.
 
 #### Projects the server owns
 

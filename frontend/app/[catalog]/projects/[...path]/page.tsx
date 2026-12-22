@@ -7,6 +7,7 @@ import { LuArrowLeft, LuPencil } from "react-icons/lu";
 import { CostCard } from "@/components/costing/cost-card";
 import { Customizer } from "@/components/customizer/customizer";
 import { PastPrints } from "@/components/printers/print-queue";
+import { ArchiveButton } from "@/components/projects/archive-button";
 import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
@@ -103,6 +104,10 @@ export default async function ProjectPage({
               {t.edit}
             </Link>
           )}
+          {/* A repository's project has no edit page to archive it from. */}
+          {!project.editable && !project.archived && (
+            <ArchiveButton projectId={project.id} slug={catalog.slug} archived={false} size="sm" />
+          )}
         </div>
         {project.description && <p className="max-w-3xl text-muted">{project.description}</p>}
         <div className="flex flex-wrap gap-1">
@@ -121,6 +126,18 @@ export default async function ProjectPage({
         </div>
       </div>
 
+      {project.archived && (
+        <Alert>
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{t.archive.title}</Alert.Title>
+            <Alert.Description>{t.archive.body}</Alert.Description>
+            <div className="mt-2">
+              <ArchiveButton projectId={project.id} slug={catalog.slug} archived size="sm" />
+            </div>
+          </Alert.Content>
+        </Alert>
+      )}
       {project.server_only && (
         <Alert status="accent">
           <Alert.Indicator />

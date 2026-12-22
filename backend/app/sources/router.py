@@ -8,6 +8,8 @@ from fastapi import APIRouter, Query, status
 from app.dependencies import Caller, DbSession
 from app.sources import service
 from app.sources.schemas import (
+    ImportFrom,
+    ImportOut,
     SourceOut,
     SourceSave,
     SyncChangeOut,
@@ -43,6 +45,26 @@ def save_source(
 def sync(db: DbSession, caller: Caller, catalog_id: uuid.UUID) -> SyncStarted:
     """Queue a sync. Member."""
     return service.request_sync(db, caller, catalog_id)
+
+
+@router.get("/catalogs/{catalog_id}/import", response_model=ImportOut | None)
+def get_import(
+    db: DbSession, caller: Caller, catalog_id: uuid.UUID
+) -> ImportOut | None:
+    """The copy a hosted catalog was filled with, or null. Member."""
+    return service.get_import(db, caller, catalog_id)
+
+
+@router.post(
+    "/catalogs/{catalog_id}/import",
+    response_model=SyncStarted,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def start_import(
+    db: DbSession, caller: Caller, catalog_id: uuid.UUID, body: ImportFrom
+) -> SyncStarted:
+    """Copy a repository into an empty hosted catalog, once. Owner (FR-324)."""
+    return service.request_import(db, caller, catalog_id, body)
 
 
 @router.get("/catalogs/{catalog_id}/syncs", response_model=list[SyncOut])

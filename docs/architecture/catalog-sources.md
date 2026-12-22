@@ -23,6 +23,9 @@ cannot change afterwards without being re-imported (FR-023).
 | Text edits in the UI | Rejected — `CATALOG_IS_READ_ONLY` | Allowed |
 | Typical use | The catalog already lives in a repository | A catalog of downloaded STLs with no scripts |
 
+A **hosted** catalog may also **start from a copy** of a repository
+(FR-324): see [below](#a-copy-made-once).
+
 **Printable files come mostly from uploads**, whichever the source. A
 repository carries the recipe — READMEs, generator scripts,
 `catalog.yaml`, cover images — and the platform stores the `.3mf`,
@@ -407,6 +410,37 @@ pointers.
 
 ---
 
+## A copy made once
+
+An owner can fill a hosted catalog from a repository when creating it,
+or later while it has no projects (FR-324). It is an ordinary sync, with
+the same importer, followed in the **same transaction** by letting go:
+
+- every file and asset it brought becomes the server's own (`upload`),
+  so it is edited, replaced and deleted there;
+- the catalog takes `exclude` and `output_dirs` from `catalog.yaml`,
+  as later uploads read them from the catalog;
+- the inventory is no longer compared with the file, though a downloaded
+  `catalog.yaml` keeps its comments and other keys;
+- the token is erased and the source deactivated. The row stays, to say
+  on **Settings** which repository and commit it came from.
+
+The owner chooses what to bring (`parts`): projects, fonts, icons,
+slicer profiles, filaments, supplies, rates, and the folder settings.
+What is left out is as if the repository did not have it. Projects
+always bring the folder settings, as files uploaded to them later must
+be sorted by the same folders.
+
+A linked source on a hosted catalog is what marks a copy; it is never
+scheduled, and `POST /sync` refuses it. The address, branch and token
+are checked before a new catalog is saved, so a wrong one leaves none
+behind. If a project appears while the copy is on its way, it stops with
+`CATALOG_NOT_EMPTY` and touches nothing. Files the repository ignores,
+usually `.stl` and `.3mf`, are not in the copy either and are uploaded
+afterwards.
+
+---
+
 ## Upload: the pipeline
 
 ```mermaid
@@ -460,6 +494,7 @@ stored once (FR-084).
 | Link the catalog repository (owners) | Catalog → **Sync** | Repo URL, branch, and a token if it is private |
 | Replace an expired token (owners) | Catalog → **Sync** | Paste a new token, **Save and check** |
 | Add printable files to a project | Project → **Files** | **Upload**; keep sliced files under `out/` |
+| Leave git, keeping what a repository has | New catalog → **Uploaded here, starting from a copy** | The repository, and a token if it is private |
 | Start a catalog without git | New catalog → **Hosted** | **Upload files** or drop a `.zip` |
 | See which projects still lack files | Catalog → **Sync** | The count of projects with no printable files |
 | Pull a commit in now | Catalog → **Sync** | **Sync now** |

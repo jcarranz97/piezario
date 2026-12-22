@@ -21,30 +21,42 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, literal, select, update
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.assets.models import AssetTree
+from app.assets.models import AssetTree, CatalogAsset
 from app.assets.sync import StagedAsset, apply_assets, stage_assets
 from app.audit_log import service as audit_log
 from app.audit_log.models import ActionChannel
-from app.catalogs.models import Catalog
+from app.catalogs.models import Catalog, SourceType
 from app.config import settings
 from app.exceptions import AppExceptionError
 from app.imports.catalog_config import read_catalog_config
 from app.imports.derive import ImportedProject, derive
 from app.imports.kinds import FileKind
 from app.imports.walker import walk
-from app.inventory.sync import apply_inventory, stage_inventory
+from app.inventory.models import InventorySection
+from app.inventory.store import cost_row
+from app.inventory.sync import (
+    StagedInventory,
+    apply_inventory,
+    refresh,
+    stage_inventory,
+)
 from app.models import utcnow
 from app.projects import components
 from app.projects.derived import apply_readme, refresh_from_files
 from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHistory
 from app.sources import crypto, git
-from app.sources.exceptions import SourceError, SourceTokenInvalidError
+from app.sources.exceptions import (
+    CatalogNotEmptyError,
+    SourceError,
+    SourceTokenInvalidError,
+)
 from app.sources.models import (
     CatalogSource,
+    ImportPart,
     SyncChange,
     SyncChangeKind,
     SyncRun,
@@ -150,8 +162,6 @@ class Outcome:
 def stage(catalog: Catalog, root: Path, outcome: Outcome) -> list[Staged]:
     """Walk, derive, hash and store. Touches the file store, not the DB."""
     config = read_catalog_config(root)
-    for message in config.warnings:
-        outcome.warn("CATALOG_YAML_UNREADABLE", message)
     exclude = config.exclude or catalog.exclude
     output_dirs = config.output_dirs or catalog.output_dirs
     models_root = root / config.models_dir
@@ -468,13 +478,15 @@ def apply(  # noqa: C901, PLR0915
             )
             continue
         # A new path. A project removed from this same path earlier comes
-        # back as itself, with its uploads.
+        # back as itself, with its uploads; not in a hosted catalog, where
+        # somebody deleted it.
         row = db.scalar(
             select(Project)
             .where(
                 Project.catalog_id == catalog.id,
                 Project.path == path,
                 Project.active.is_(False),
+                literal(catalog.source_type is SourceType.GITHUB),
             )
             .order_by(Project.updated_at.desc())
             .limit(1)
@@ -548,22 +560,99 @@ def _count_without_printables(db: Session, catalog: Catalog) -> int:
 # --------------------------------------------------------------------------
 
 
-def _stage_assets(catalog: Catalog, root: Path, outcome: Outcome) -> list[StagedAsset]:
+def _stage_assets(
+    catalog: Catalog, source: CatalogSource, root: Path, outcome: Outcome
+) -> list[StagedAsset]:
     """The fonts and icons trees (FR-297), with the projects' exclusions."""
     config = read_catalog_config(root)
+    trees = {
+        ImportPart.FONTS: (AssetTree.FONTS, config.fonts_dir),
+        ImportPart.ICONS: (AssetTree.ICONS, config.icons_dir),
+        ImportPart.PROFILES: (AssetTree.PROFILES, config.profiles_dir),
+    }
     return stage_assets(
         catalog.id,
         {
-            AssetTree.FONTS: root / config.fonts_dir,
-            AssetTree.ICONS: root / config.icons_dir,
-            AssetTree.PROFILES: root / config.profiles_dir,
+            tree: root / folder
+            for part, (tree, folder) in trees.items()
+            if source.brings(part)
         },
         config.exclude or catalog.exclude,
         outcome,
     )
 
 
-def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> None:
+def _stage_inventory(
+    catalog: Catalog, source: CatalogSource, root: Path, outcome: Outcome
+) -> StagedInventory:
+    """The sections of ``catalog.yaml`` this source brings."""
+    sections = {
+        ImportPart.RATES: InventorySection.COST,
+        ImportPart.FILAMENTS: InventorySection.FILAMENTS,
+        ImportPart.SUPPLIES: InventorySection.SUPPLIES,
+    }
+    left_out = [s for part, s in sections.items() if not source.brings(part)]
+    return stage_inventory(catalog.id, root, outcome, left_out)
+
+
+def _require_empty(db: Session, catalog: Catalog) -> None:
+    """Nothing is copied over projects made while the copy was on its way."""
+    db.refresh(catalog, with_for_update=True)
+    if db.scalar(
+        select(exists().where(Project.catalog_id == catalog.id, Project.active))
+    ):
+        raise CatalogNotEmptyError
+
+
+def _let_go(
+    db: Session, catalog: Catalog, source: CatalogSource, run: SyncRun, root: Path
+) -> None:
+    """Make everything copied the server's own, and forget the way back.
+
+    In the import's own transaction: a hosted catalog is never seen with
+    files that a repository still answers for (FR-324).
+    """
+    own = {
+        "origin": FileOrigin.UPLOAD,
+        "uploaded_by_user_id": run.requested_by_user_id,
+    }
+    db.execute(
+        update(ProjectFile)
+        .where(
+            ProjectFile.project_id.in_(
+                select(Project.id).where(Project.catalog_id == catalog.id)
+            ),
+            ProjectFile.origin == FileOrigin.GITHUB,
+        )
+        .values(own)
+    )
+    db.execute(
+        update(CatalogAsset)
+        .where(
+            CatalogAsset.catalog_id == catalog.id,
+            CatalogAsset.origin == FileOrigin.GITHUB,
+        )
+        .values(own)
+    )
+    # What the file said about folders, for the uploads that come later.
+    if source.brings(ImportPart.SETTINGS):
+        config = read_catalog_config(root)
+        catalog.exclude = config.exclude or catalog.exclude
+        catalog.output_dirs = config.output_dirs or catalog.output_dirs
+    # The file is history: a price changed here differs from nothing.
+    costs = cost_row(db, catalog.id)
+    if costs is not None:
+        costs.source_inventory = None
+        db.flush()
+        refresh(db, catalog.id)
+    source.token_ciphertext = None
+    source.token_expires_at = None
+    source.active = False
+
+
+def run_sync(  # noqa: PLR0915 — one path, start to finish
+    db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None
+) -> None:
     """Execute one queued sync run to completion, success or failure."""
     run = db.get(SyncRun, run_id)
     if run is None or run.status is not SyncStatus.RUNNING:
@@ -578,6 +667,7 @@ def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> No
         _fail(db, run, None, "SOURCE_NOT_LINKED", "The repository was disconnected.")
         return
 
+    once = catalog.source_type is SourceType.HOSTED
     outcome = Outcome()
     workdir = Path(tempfile.mkdtemp(prefix="piezario-sync-", dir=settings.WORK_DIR))
     try:
@@ -589,14 +679,22 @@ def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> No
                 "SUBDIRECTORY_MISSING",
                 f"The repository has no folder '{source.subdirectory}'.",
             )
-        staged = stage(catalog, root, outcome)
-        assets = _stage_assets(catalog, root, outcome)
-        inventory = stage_inventory(catalog.id, root, outcome)
+        for message in read_catalog_config(root).warnings:
+            outcome.warn("CATALOG_YAML_UNREADABLE", message)
+        projects = source.brings(ImportPart.PROJECTS)
+        staged = stage(catalog, root, outcome) if projects else []
+        assets = _stage_assets(catalog, source, root, outcome)
+        inventory = _stage_inventory(catalog, source, root, outcome)
+        if once:
+            _require_empty(db, catalog)
         run.commit_sha = commit
         apply(db, catalog, run, staged, outcome)
         apply_assets(db, catalog.id, assets, outcome)
         apply_inventory(db, catalog.id, inventory, outcome)
         components.bind_catalog(db, catalog.id)
+        if once:
+            _let_go(db, catalog, source, run, root)
+            outcome.stats["inventory_differences"] = 0
     except AppExceptionError as exc:
         db.rollback()
         _fail(db, run, source, exc.error_code, exc.message)
@@ -639,10 +737,14 @@ def run_sync(db: Session, run_id: uuid.UUID, fetch: Fetcher | None = None) -> No
         actor_user_id=run.requested_by_user_id,
         channel=ActionChannel.SYNC,
         catalog_id=catalog.id,
-        action="CATALOG_SYNCED",
+        action="CATALOG_IMPORTED" if once else "CATALOG_SYNCED",
         target_type="sync_run",
         target_id=run.id,
-        details={"commit_sha": run.commit_sha, **outcome.stats},
+        details={
+            "repo": source.repo_full_name,
+            "commit_sha": run.commit_sha,
+            **outcome.stats,
+        },
     )
     db.commit()
 

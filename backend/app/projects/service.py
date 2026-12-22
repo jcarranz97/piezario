@@ -3,7 +3,7 @@
 import uuid
 from collections import Counter
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.catalogs.exceptions import CatalogNotFoundError
@@ -75,6 +75,7 @@ def _card(
         declared_date=p.declared_date,
         content_updated_at=p.content_updated_at,
         server_only=p.server_only,
+        archived=p.archived_at is not None,
         places=listings.places(sold),
     )
 
@@ -87,10 +88,16 @@ def is_editable(db: Session, project: Project) -> bool:
     return catalog is not None and catalog.source_type is SourceType.HOSTED
 
 
-def _facets(db: Session, catalog_id: uuid.UUID) -> ProjectFacets:
+def _shown(catalog_id: uuid.UUID, *, archived: bool) -> list[ColumnElement[bool]]:
+    """A catalog's projects, those put away only when asked for (FR-325)."""
+    out = [Project.catalog_id == catalog_id, Project.active.is_(True)]
+    return out if archived else [*out, Project.archived_at.is_(None)]
+
+
+def _facets(db: Session, shown: list[ColumnElement[bool]]) -> ProjectFacets:
     rows = db.execute(
         select(Project.path, Project.tags, Project.capabilities, Project.id).where(
-            Project.catalog_id == catalog_id, Project.active
+            *shown
         )
     ).all()
     places: Counter[str] = Counter()
@@ -131,14 +138,14 @@ def list_projects(  # noqa: PLR0913
     capabilities: list[str],
     search: str | None,
     place: str | None = None,
+    archived: bool = False,
     limit: int,
     offset: int,
 ) -> ProjectPage:
     """The grid: filtered, ordered by date then recency then title (FR-075)."""
     require_member(db, catalog_id, caller.user)
-    query: Select[Project] = select(Project).where(
-        Project.catalog_id == catalog_id, Project.active
-    )
+    shown = _shown(catalog_id, archived=archived)
+    query: Select[Project] = select(Project).where(*shown)
     if category:
         query = query.where(
             Project.path.like(_like(category.strip("/"))[1:] + "/%", escape="\\")
@@ -179,7 +186,15 @@ def list_projects(  # noqa: PLR0913
         total=total,
         limit=limit,
         offset=offset,
-        facets=_facets(db, catalog_id),
+        facets=_facets(db, shown),
+        archived_count=db.scalar(
+            select(func.count()).where(
+                Project.catalog_id == catalog_id,
+                Project.active,
+                Project.archived_at.is_not(None),
+            )
+        )
+        or 0,
     )
 
 

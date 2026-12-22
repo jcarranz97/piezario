@@ -16,6 +16,7 @@ import { useState } from "react";
 import { LuPlus } from "react-icons/lu";
 
 import { createCatalogAction } from "@/actions/catalogs.action";
+import { RepoFields } from "@/components/catalogs/repo-fields";
 import { FormAlert } from "@/components/ui/form-alert";
 import { useI18n } from "@/i18n/provider";
 import { useFormAction } from "@/lib/use-form-action";
@@ -40,6 +41,7 @@ export function NewCatalogButton() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [source, setSource] = useState("github");
   const [state, action, pending] = useFormAction(createCatalogAction);
   // The submission whose field error the user has since edited away. An
   // invalid field blocks native submit, so it must clear on the next edit.
@@ -98,7 +100,7 @@ export function NewCatalogButton() {
                   </Label>
                   <TextArea rows={2} />
                 </TextField>
-                <RadioGroup name="source_type" defaultValue="github">
+                <RadioGroup name="source_type" value={source} onChange={setSource}>
                   <Label>{t.source}</Label>
                   <Radio value="github">
                     <Radio.Content>
@@ -118,8 +120,18 @@ export function NewCatalogButton() {
                     </Radio.Content>
                     <Description>{t.sourceHostedHelp}</Description>
                   </Radio>
+                  <Radio value="copy">
+                    <Radio.Content>
+                      <Radio.Control>
+                        <Radio.Indicator />
+                      </Radio.Control>
+                      <Label>{t.sourceCopy}</Label>
+                    </Radio.Content>
+                    <Description>{t.sourceCopyHelp}</Description>
+                  </Radio>
                   <Description>{t.sourceFixed}</Description>
                 </RadioGroup>
+                {source === "copy" && <RepoFields />}
                 <FormAlert error={state.error} />
               </Modal.Body>
               <Modal.Footer>

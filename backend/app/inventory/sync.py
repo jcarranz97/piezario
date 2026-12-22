@@ -6,6 +6,7 @@ listed on the Sync tab, and applied one at a time by a member's choice.
 """
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -91,9 +92,15 @@ def _stage_photos(
 
 
 def stage_inventory(
-    catalog_id: uuid.UUID, root: Path, outcome: Warner
+    catalog_id: uuid.UUID,
+    root: Path,
+    outcome: Warner,
+    leave_out: Collection[InventorySection] = (),
 ) -> StagedInventory:
-    """Read the checkout's ``catalog.yaml``, before the transaction."""
+    """Read the checkout's ``catalog.yaml``, before the transaction.
+
+    The sections in ``leave_out`` are as if the file did not have them.
+    """
     path = root / "catalog.yaml"
     if not path.is_file():
         return StagedInventory(ParsedInventory(), None)
@@ -104,6 +111,12 @@ def stage_inventory(
     parsed, warnings = read_text(text)
     for message in warnings:
         outcome.warn("INVENTORY_NOT_READ", message, detail=message)
+    if InventorySection.COST in leave_out:
+        parsed.cost = None
+    if InventorySection.FILAMENTS in leave_out:
+        parsed.filaments = None
+    if InventorySection.SUPPLIES in leave_out:
+        parsed.supplies, parsed.images = None, {}
     _stage_photos(catalog_id, root, parsed, outcome)
     return StagedInventory(parsed, text)
 

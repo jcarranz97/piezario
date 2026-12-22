@@ -4,11 +4,12 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from app.audit_log.models import ActionChannel
 from app.catalogs.models import MemberRole, SourceType
 from app.handles import normalize_handle
+from app.sources.schemas import ImportFrom
 
 
 def _folder_names(values: list[str]) -> list[str]:
@@ -32,6 +33,15 @@ class CatalogCreate(BaseModel):
     name: Name
     description: str | None = None
     source_type: SourceType
+    # Fill a hosted catalog from a repository, this once (FR-324).
+    import_from: ImportFrom | None = None
+
+    @model_validator(mode="after")
+    def _import_needs_hosted(self) -> "CatalogCreate":
+        if self.import_from and self.source_type is not SourceType.HOSTED:
+            msg = "Only a hosted catalog can start from a copy."
+            raise ValueError(msg)
+        return self
 
 
 class CatalogUpdate(BaseModel):

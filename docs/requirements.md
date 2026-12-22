@@ -282,6 +282,14 @@ neither.
   the imported tree for `models_dir`, `fonts_dir`, `icons_dir`,
   `supply_images_dir`, `exclude` and `output_dirs`. A malformed
   `catalog.yaml` must fall back to defaults rather than failing the sync.
+- **FR-324**: An owner must be able to fill a hosted catalog **once**
+  from a GitHub repository, when creating it or while it has no
+  projects. The owner must be able to choose what it brings — projects,
+  fonts, icons, slicer profiles, filaments, supplies, rates and folder
+  settings, all by default — so that a catalog can start with no
+  projects. From then on what it brought must belong to the server: every file editable there, nothing compared with or read
+  from the repository again, and its token erased. A copy that fails
+  must leave the catalog empty and say why, and allow another try.
 - **FR-050**: A member must be able to **attach uploaded files** to a
   project in a GitHub-backed catalog, so the repository carries the text
   and the platform carries the printable files. This is the normal way a
@@ -355,6 +363,11 @@ referenced it.
 - **FR-062**: Renaming or moving a project must preserve its ID, its
   uploaded files and every kit reference to it, and
   must leave a redirect from the old path.
+- **FR-325**: A member must be able to **archive** any project, a
+  repository's included, and bring it back. An archived project must be
+  left out of the grid, its filters and the Lab's file picker unless
+  asked for, and otherwise keep working: its page, files, prices,
+  history and the kits that use it. A sync must not change it.
 - **FR-063**: A project must derive its **categories** from its path's
   ancestor segments.
 - **FR-064**: A project's **title** must come from the `title` field, or

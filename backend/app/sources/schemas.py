@@ -7,19 +7,17 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.sources.models import SyncChangeKind, SyncStatus
+from app.sources.models import ImportPart, SyncChangeKind, SyncStatus
 
 
-class SourceSave(BaseModel):
-    """Link or update the repository. Owner (FR-039, FR-204)."""
+class RepoIn(BaseModel):
+    """A repository to read."""
 
     repo_url: str = Field(max_length=500)
     branch: str = Field(default="main", min_length=1, max_length=200)
     subdirectory: str | None = Field(default=None, max_length=500)
     # Write-only. Omitted or null keeps the stored token; "" removes it.
     token: str | None = Field(default=None, max_length=400)
-    token_expires_at: dt.date | None = None
-    sync_interval_minutes: int | None = Field(default=None, ge=15, le=10080)
 
     @field_validator("branch")
     @classmethod
@@ -42,6 +40,31 @@ class SourceSave(BaseModel):
             msg = "A folder inside the repository, like 'catalog'."
             raise ValueError(msg)
         return value
+
+
+class ImportFrom(RepoIn):
+    """A repository to copy once into a hosted catalog, or some of it (FR-324)."""
+
+    parts: list[ImportPart] = Field(default_factory=lambda: list(ImportPart))
+
+    @field_validator("parts")
+    @classmethod
+    def _parts(cls, value: list[ImportPart]) -> list[ImportPart]:
+        if not value:
+            msg = "Choose something to copy."
+            raise ValueError(msg)
+        # Its projects were told apart by those folders, and so must be the
+        # files uploaded to them later.
+        if ImportPart.PROJECTS in value:
+            value = [*value, ImportPart.SETTINGS]
+        return [p for p in ImportPart if p in value]
+
+
+class SourceSave(RepoIn):
+    """Link or update the repository. Owner (FR-039, FR-204)."""
+
+    token_expires_at: dt.date | None = None
+    sync_interval_minutes: int | None = Field(default=None, ge=15, le=10080)
 
 
 class SourceOut(BaseModel):
@@ -81,6 +104,18 @@ class SyncOut(BaseModel):
     warnings: list[dict[str, Any]]
     error: str | None
     error_code: str | None
+
+
+class ImportOut(BaseModel):
+    """The one copy a hosted catalog was filled with (FR-324)."""
+
+    repo_url: str
+    repo_full_name: str
+    branch: str
+    subdirectory: str | None
+    has_token: bool
+    parts: list[ImportPart]
+    run: SyncOut
 
 
 class SyncChangeOut(BaseModel):

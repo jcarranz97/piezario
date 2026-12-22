@@ -1974,6 +1974,7 @@ def catalog_files(
         .where(
             Project.catalog_id == catalog_id,
             Project.active,
+            Project.archived_at.is_(None),
             ProjectFile.active,
             (
                 func.lower(ProjectFile.rel_path).like("%.3mf")

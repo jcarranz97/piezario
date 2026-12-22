@@ -15,6 +15,7 @@ from app.projects import editing, listings, service
 from app.projects.schemas import (
     ListingIn,
     ListingOut,
+    ProjectArchive,
     ProjectCreate,
     ProjectDetail,
     ProjectLookup,
@@ -43,10 +44,11 @@ def list_projects(  # noqa: PLR0913, PLR0917 — FastAPI query parameters
     capability: Annotated[list[str] | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=200)] = None,
     place: Annotated[str | None, Query(max_length=60)] = None,
+    archived: Annotated[bool, Query()] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 48,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ProjectPage:
-    """The project grid. Member."""
+    """The project grid; ``archived`` adds those put away. Member."""
     return service.list_projects(
         db,
         caller,
@@ -56,6 +58,7 @@ def list_projects(  # noqa: PLR0913, PLR0917 — FastAPI query parameters
         capabilities=capability or [],
         search=search,
         place=place,
+        archived=archived,
         limit=limit,
         offset=offset,
     )
@@ -126,6 +129,15 @@ def file_content(
             "ETag": f'"{f.content_hash}"',
         },
     )
+
+
+@router.put("/projects/{project_id}/archived", response_model=ProjectDetail)
+def archive_project(
+    db: DbSession, caller: Caller, project_id: uuid.UUID, body: ProjectArchive
+) -> ProjectDetail:
+    """Put a project away, or bring it back. Member; any project (FR-325)."""
+    editing.archive_project(db, caller, project_id, archived=body.archived)
+    return service.get_project(db, caller, project_id)
 
 
 # --- Projects the server owns (FR-293, FR-055) ------------------------------

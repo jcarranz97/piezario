@@ -107,7 +107,7 @@ export type SyncWarning = {
 export type SyncRun = {
   id: string;
   status: SyncStatus;
-  trigger: "manual" | "schedule";
+  trigger: "manual" | "schedule" | "import";
   commit_sha: string | null;
   started_at: string;
   finished_at: string | null;
@@ -115,6 +115,30 @@ export type SyncRun = {
   warnings: SyncWarning[];
   error: string | null;
   error_code: string | null;
+};
+
+/** What can be copied from a repository on its own, in the order shown. */
+export const IMPORT_PARTS = [
+  "projects",
+  "fonts",
+  "icons",
+  "profiles",
+  "filaments",
+  "supplies",
+  "rates",
+  "settings",
+] as const;
+export type ImportPart = (typeof IMPORT_PARTS)[number];
+
+/** The one copy a hosted catalog was filled with (FR-324). */
+export type CatalogImport = {
+  repo_url: string;
+  repo_full_name: string;
+  branch: string;
+  subdirectory: string | null;
+  has_token: boolean;
+  parts: ImportPart[];
+  run: SyncRun;
 };
 
 export type SyncChange = {
@@ -170,6 +194,8 @@ export type ProjectCard = {
   content_updated_at: string;
   /** Created on the server; not in the catalog's repository (FR-293). */
   server_only: boolean;
+  /** Put away: hidden from the grid unless asked for (FR-325). */
+  archived: boolean;
   /** The shops it is sold in. */
   places: string[];
 };
@@ -185,6 +211,8 @@ export type ProjectPage = {
   limit: number;
   offset: number;
   facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[]; places: Facet[] };
+  /** How many are put away, shown here or not. */
+  archived_count: number;
 };
 
 export type ProjectFile = {

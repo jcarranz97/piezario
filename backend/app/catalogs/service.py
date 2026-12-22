@@ -26,6 +26,7 @@ from app.catalogs.schemas import (
 from app.dependencies import CallerInfo
 from app.handles import check_not_reserved, handle_owner
 from app.permissions import require_member, require_owner
+from app.sources import service as sources
 from app.users.exceptions import UserNotFoundError
 from app.users.models import User
 
@@ -80,6 +81,8 @@ def create_catalog(db: Session, caller: CallerInfo, data: CatalogCreate) -> Cata
     check_not_reserved(data.slug)
     if handle_owner(db, data.slug) is not None:
         raise CatalogSlugTakenError(data.slug)
+    # Before anything is saved: a wrong address leaves no catalog behind.
+    repo = sources.check_repo(data.import_from) if data.import_from else None
 
     catalog = Catalog(
         slug=data.slug,
@@ -106,6 +109,8 @@ def create_catalog(db: Session, caller: CallerInfo, data: CatalogCreate) -> Cata
         target_id=catalog.id,
         details={"slug": catalog.slug, "source_type": catalog.source_type.value},
     )
+    if repo is not None:
+        sources.begin_import(db, caller, catalog.id, repo)
     db.commit()
     return _out(catalog, MemberRole.OWNER, 1)
 
