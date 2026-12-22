@@ -312,19 +312,28 @@ Lab:
 
 Printers:
 
-- [ ] Spike: the Snapmaker U1's Moonraker API on the LAN, and Bambu LAN
-      / Developer mode on the house's printers and firmware
-- [ ] Printer bridge: `hostNetwork` Deployment, discovery by SSDP, mDNS
-      and subnet probe, network policy (FR-309, NFR-025)
-- [ ] Add, edit and remove printers with encrypted credentials (FR-310,
-      NFR-026)
-- [ ] Live status over MQTT and Moonraker; **Printers** tab (FR-311,
-      NFR-028)
-- [ ] Send to print from the Lab with model, nozzle and filament checks
-      (FR-312)
-- [ ] Per-printer queue with the bed-clear gate; pause, resume, cancel;
-      audit (FR-313 – FR-315)
-- [ ] Print history per printer and per project (FR-316)
+Only the Snapmaker U1 for now. Bambu Lab printers are in Phase 7.
+
+- [x] The U1's Moonraker API on the LAN: status, toolheads, sending,
+      starting with a toolhead for each filament
+- [x] Printer bridge: one Deployment, a probe of the local subnet, and a
+      network policy that keeps everything else off it (FR-309, NFR-025)
+- [x] Add printers, found or by address, and remove them; credentials
+      encrypted (FR-310, NFR-026)
+- [ ] Rename a printer and change its address or key from the page; the
+      API already takes it
+- [x] Live status; **Printers** tab (FR-311, NFR-028)
+- [x] Send to print from the Lab with model, nozzle, material and bed
+      temperature checks (FR-312)
+- [ ] Warn when a loaded filament's colour differs from its slot's; it is
+      shown, not said (FR-312)
+- [x] Per-printer queue with the bed-clear gate; pause, resume, cancel,
+      reorder (FR-313, FR-314)
+- [x] What members ask of a printer is audited (FR-315)
+- [ ] The start itself, which the bridge does, audited too (FR-315)
+- [x] Print history per printer, with the real time (FR-316)
+- [ ] Print history on the project's page (FR-316)
+- [x] A picture of each print, and the way back to its slice (FR-311)
 - [x] Watch a Snapmaker U1 through its camera (FR-320)
 
 ## Phase 6: MCP Server 📅
@@ -352,6 +361,8 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 - [ ] S3-compatible storage backend (MinIO) if the disk volume becomes
       limiting (§5)
 - [ ] Cross-catalog kits, if a second catalog ever appears
+- [ ] Bambu Lab printers: discovery by SSDP, status over MQTT, sending
+      over FTPS (FR-309 – FR-314)
 - [ ] Deduct a finished print's grams from the spools it used
 - [ ] Editing slicer presets in the browser, written back as uploads
 

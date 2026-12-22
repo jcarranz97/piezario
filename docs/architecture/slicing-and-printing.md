@@ -416,6 +416,14 @@ permissively licensed (NFR-029).
 
 ## Printers
 
+> **As built.** Only the Snapmaker U1 is supported so far; what is said
+> below of Bambu Lab printers is still a design. The bridge runs on the
+> cluster's own network, without `hostNetwork`: it finds printers by
+> probing the configured subnets, not by mDNS, and asks each for its
+> status every two seconds instead of holding a WebSocket. A print is
+> started with the U1's own command, which takes a toolhead for each
+> filament; Moonraker's plain start does not.
+
 ### Discovery
 
 Printers announce themselves on the local network, which is exactly
