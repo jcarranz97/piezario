@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Card, Input, Label, TextField } from "@heroui/react";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { LuExternalLink, LuPlus } from "react-icons/lu";
 
@@ -12,10 +11,10 @@ import type { Listing } from "@/lib/types";
 const SHOPS = ["Etsy", "Amazon", "Facebook Marketplace", "Mercado Libre", "eBay", "Instagram", "TikTok", "Shopify"];
 
 /** Where a project is sold: a link for each shop. */
-export function SellingLinks({ projectId, listings }: { projectId: string; listings: Listing[] }) {
+export function SellingLinks({ projectId, listings: initial }: { projectId: string; listings: Listing[] }) {
   const { dict } = useI18n();
   const t = dict.selling;
-  const router = useRouter();
+  const [listings, setListings] = useState(initial);
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [place, setPlace] = useState("");
@@ -42,7 +41,7 @@ export function SellingLinks({ projectId, listings }: { projectId: string; listi
       setUrl("");
       setPlace("");
       setAdding(false);
-      router.refresh();
+      setListings((all) => [...all, reply as Listing].sort((a, b) => a.place.localeCompare(b.place)));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -76,7 +75,7 @@ export function SellingLinks({ projectId, listings }: { projectId: string; listi
                   label={`${t.remove}: ${l.place}`}
                   title={t.removeTitle.replace("{place}", l.place)}
                   urls={[`/api/listings/${l.id}`]}
-                  onDeleted={() => router.refresh()}
+                  onDeleted={() => setListings((all) => all.filter((x) => x.id !== l.id))}
                 >
                   <p>{t.removeBody}</p>
                 </ConfirmDelete>
