@@ -161,6 +161,22 @@ const es: Dictionary = {
     more: "Más",
     onlineNote: "Los resultados vienen de svgapi.com. Un icono guardado se copia a este catálogo.",
   },
+  selling: {
+    title: "En venta",
+    empty: "Todavía no se vende en ningún lado.",
+    add: "Agregar enlace de venta",
+    link: "Enlace",
+    place: "Tienda (opcional)",
+    placeHint: "Se reconoce por el enlace",
+    exists: "El proyecto ya tiene ese enlace.",
+    invalid: "Pega el enlace de la publicación, por ejemplo https://www.etsy.com/listing/…",
+    remove: "Quitar enlace",
+    removeTitle: "¿Quitar el enlace de {place}?",
+    removeBody: "Solo se quita de Piezario; la publicación en la tienda no se toca.",
+    soldAt: "Se vende en {place}",
+    any: "En venta o no",
+    anywhere: "En venta",
+  },
   projects: {
     newProject: "Nuevo proyecto",
     newForm: {

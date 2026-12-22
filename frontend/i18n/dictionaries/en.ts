@@ -159,6 +159,22 @@ const en = {
     more: "More",
     onlineNote: "Results come from svgapi.com. A saved icon is copied into this catalog.",
   },
+  selling: {
+    title: "For sale",
+    empty: "Not sold anywhere yet.",
+    add: "Add a selling link",
+    link: "Link",
+    place: "Shop (optional)",
+    placeHint: "Told from the link",
+    exists: "The project already has that link.",
+    invalid: "Paste the link to the listing, for example https://www.etsy.com/listing/…",
+    remove: "Remove link",
+    removeTitle: "Remove the {place} link?",
+    removeBody: "It is only removed from Piezario; the listing in the shop is not touched.",
+    soldAt: "Sold on {place}",
+    any: "For sale or not",
+    anywhere: "For sale",
+  },
   projects: {
     newProject: "New project",
     newForm: {

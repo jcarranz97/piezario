@@ -170,7 +170,12 @@ export type ProjectCard = {
   content_updated_at: string;
   /** Created on the server; not in the catalog's repository (FR-293). */
   server_only: boolean;
+  /** The shops it is sold in. */
+  places: string[];
 };
+
+/** Where a project is sold. */
+export type Listing = { id: string; place: string; url: string };
 
 export type Facet = { value: string; count: number };
 
@@ -179,7 +184,7 @@ export type ProjectPage = {
   total: number;
   limit: number;
   offset: number;
-  facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[] };
+  facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[]; places: Facet[] };
 };
 
 export type ProjectFile = {
@@ -222,6 +227,7 @@ export type DownloadLink = {
 export type ProjectDetail = ProjectCard & {
   /** Members may edit its README, path and files here. */
   editable: boolean;
+  listings: Listing[];
   body: string;
   status: string | null;
   materials: string[];

@@ -9,6 +9,7 @@ import { Customizer } from "@/components/customizer/customizer";
 import { DownloadAllButton } from "@/components/projects/download-all-button";
 import { FileList } from "@/components/projects/file-list";
 import { Readme } from "@/components/projects/readme";
+import { SellingLinks } from "@/components/projects/selling-links";
 import { UploadPanel } from "@/components/projects/upload-panel";
 import { ScrollToTop } from "@/components/ui/scroll-to-top";
 import { getServerI18n } from "@/i18n/server";
@@ -161,6 +162,7 @@ export default async function ProjectPage({
 
         <div className="flex flex-col gap-6">
           {cost && <CostCard card={cost} projectId={project.id} slug={catalog.slug} />}
+          <SellingLinks projectId={project.id} listings={project.listings} />
           {facts.length > 0 && (
             <Card>
               <Card.Header>

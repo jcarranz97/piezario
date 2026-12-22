@@ -11,11 +11,18 @@ from app.catalogs.models import Catalog, SourceType
 from app.dependencies import CallerInfo
 from app.imports.kinds import KIND_ORDER, FileKind
 from app.permissions import require_member
+from app.projects import listings
 from app.projects.exceptions import ProjectFileNotFoundError, ProjectNotFoundError
-from app.projects.models import Project, ProjectFile, ProjectPathHistory
+from app.projects.models import (
+    Project,
+    ProjectFile,
+    ProjectListing,
+    ProjectPathHistory,
+)
 from app.projects.schemas import (
     Facet,
     FileOut,
+    ListingOut,
     ProjectCard,
     ProjectDetail,
     ProjectFacets,
@@ -27,6 +34,7 @@ from app.projects.schemas import (
 from app.slices.models import SliceSummary
 
 PRINTABLE = (FileKind.PRINT, FileKind.MESH)
+ANYWHERE = "*"  # sold somewhere, wherever that is
 
 
 def _like(text: str) -> str:
@@ -50,7 +58,9 @@ def _printable_ids(db: Session, ids: list[uuid.UUID]) -> set[uuid.UUID]:
     )
 
 
-def _card(p: Project, printable: set[uuid.UUID]) -> ProjectCard:
+def _card(
+    p: Project, printable: set[uuid.UUID], sold: list[ProjectListing]
+) -> ProjectCard:
     return ProjectCard(
         id=p.id,
         path=p.path,
@@ -65,6 +75,7 @@ def _card(p: Project, printable: set[uuid.UUID]) -> ProjectCard:
         declared_date=p.declared_date,
         content_updated_at=p.content_updated_at,
         server_only=p.server_only,
+        places=listings.places(sold),
     )
 
 
@@ -78,14 +89,17 @@ def is_editable(db: Session, project: Project) -> bool:
 
 def _facets(db: Session, catalog_id: uuid.UUID) -> ProjectFacets:
     rows = db.execute(
-        select(Project.path, Project.tags, Project.capabilities).where(
+        select(Project.path, Project.tags, Project.capabilities, Project.id).where(
             Project.catalog_id == catalog_id, Project.active
         )
     ).all()
+    places: Counter[str] = Counter()
+    for sold in listings.of(db, [r.id for r in rows]).values():
+        places.update(listings.places(sold))
     categories: Counter[str] = Counter()
     tags: Counter[str] = Counter()
     capabilities: Counter[str] = Counter()
-    for path, row_tags, caps in rows:
+    for path, row_tags, caps, _id in rows:
         parts = path.split("/")[:-1]
         for depth in range(1, len(parts) + 1):
             categories["/".join(parts[:depth])] += 1
@@ -103,6 +117,7 @@ def _facets(db: Session, catalog_id: uuid.UUID) -> ProjectFacets:
         categories=facets(categories, by_name=True),
         tags=facets(tags),
         capabilities=facets(capabilities),
+        places=facets(places),
     )
 
 
@@ -115,6 +130,7 @@ def list_projects(  # noqa: PLR0913
     tag: str | None,
     capabilities: list[str],
     search: str | None,
+    place: str | None = None,
     limit: int,
     offset: int,
 ) -> ProjectPage:
@@ -131,6 +147,11 @@ def list_projects(  # noqa: PLR0913
         query = query.where(Project.tags.contains([tag.lower()]))
     if capabilities:
         query = query.where(Project.capabilities.contains(capabilities))  # FR-078: AND
+    if place:
+        sold = select(ProjectListing.project_id).where(ProjectListing.active)
+        if place != ANYWHERE:
+            sold = sold.where(ProjectListing.place == place)
+        query = query.where(Project.id.in_(sold))
     if search and search.strip():
         pattern = _like(search.strip())
         query = query.where(
@@ -151,9 +172,10 @@ def list_projects(  # noqa: PLR0913
         .limit(limit)
         .offset(offset)
     ).all()
-    printable = _printable_ids(db, [p.id for p in rows])
+    ids = [p.id for p in rows]
+    printable, sold_at = _printable_ids(db, ids), listings.of(db, ids)
     return ProjectPage(
-        items=[_card(p, printable) for p in rows],
+        items=[_card(p, printable, sold_at[p.id]) for p in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -212,8 +234,9 @@ def _slice(s: SliceSummary | None) -> SliceOut | None:
 def _detail(db: Session, p: Project) -> ProjectDetail:
     files = _files(db, p.id)
     printable = {p.id} if any(f.kind in PRINTABLE for f in files) else set()
+    sold = listings.of(db, [p.id])[p.id]
     return ProjectDetail(
-        **_card(p, printable).model_dump(),
+        **_card(p, printable, sold).model_dump(),
         editable=is_editable(db, p),
         body=p.body,
         status=p.status,
@@ -237,6 +260,7 @@ def _detail(db: Session, p: Project) -> ProjectDetail:
         extra_frontmatter=p.extra_frontmatter,
         import_warnings=p.import_warnings,
         files=files,
+        listings=[ListingOut.model_validate(row) for row in sold],
     )
 
 
