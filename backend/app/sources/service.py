@@ -26,6 +26,7 @@ from app.sources.exceptions import (
 )
 from app.sources.models import (
     CatalogSource,
+    ImportPart,
     SyncChange,
     SyncChangeKind,
     SyncRun,
@@ -34,6 +35,7 @@ from app.sources.models import (
 from app.sources.schemas import (
     ImportFrom,
     ImportOut,
+    RepoIn,
     SourceOut,
     SourceSave,
     SyncChangeOut,
@@ -102,10 +104,10 @@ class Checked:
     url: str
     full_name: str
     token: str | None
-    data: ImportFrom
+    data: RepoIn
 
 
-def check_repo(data: ImportFrom, source: CatalogSource | None = None) -> Checked:
+def check_repo(data: RepoIn, source: CatalogSource | None = None) -> Checked:
     """Ask GitHub for the address, branch and token; raise if it says no.
 
     A token left out is the one ``source`` already has.
@@ -246,6 +248,8 @@ def begin_import(
     of the repository when it is done. The caller commits.
     """
     source = _link(db, catalog_id, _source(db, catalog_id), repo)
+    if isinstance(repo.data, ImportFrom):
+        source.parts = [p.value for p in repo.data.parts]
     db.flush()
     run = start_sync(db, catalog_id, trigger="import", requested_by=caller.user.id)
     audit_log.record(
@@ -256,7 +260,11 @@ def begin_import(
         action="CATALOG_IMPORT_STARTED",
         target_type="catalog_source",
         target_id=source.id,
-        details={"repo": repo.full_name, "branch": repo.data.branch},
+        details={
+            "repo": repo.full_name,
+            "branch": repo.data.branch,
+            "parts": source.parts,
+        },
     )
     return run
 
@@ -314,6 +322,7 @@ def get_import(
         branch=source.branch,
         subdirectory=source.subdirectory,
         has_token=source.token_ciphertext is not None,
+        parts=[p for p in ImportPart if source.brings(p)],
         run=_sync_out(run),
     )
 

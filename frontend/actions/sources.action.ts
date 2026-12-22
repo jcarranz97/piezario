@@ -51,6 +51,9 @@ export async function importRepoAction(
   form: FormData,
 ): Promise<ActionState> {
   const { dict } = await getServerI18n();
+  if (!form.has("parts")) {
+    return { ok: false, error: dict.imports.partsNone, stamp: Date.now() };
+  }
   try {
     await api(`/catalogs/${form.get("catalog_id")}/import`, {
       method: "POST",

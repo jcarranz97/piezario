@@ -88,6 +88,11 @@ export default async function CatalogPage({
       const reason = (copy.run.error_code && dict.errors.codes[copy.run.error_code]) || copy.run.error;
       body = [reason, dict.imports.failedBody].filter(Boolean).join(" ");
     }
+    if (copy?.run.status === "ok") {
+      // Copied without its projects: say what did arrive.
+      const parts = copy.parts.map((p) => dict.imports.parts[p]).join(", ");
+      body = `${fill(dict.imports.done, { repo: copy.repo_full_name, parts })} ${body}`;
+    }
     const canCopy = catalog.source_type === "hosted" && catalog.my_role === "owner" && copy?.run.status !== "ok";
     if (copy && copying) {
       return (

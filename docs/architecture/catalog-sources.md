@@ -425,6 +425,12 @@ the same importer, followed in the **same transaction** by letting go:
 - the token is erased and the source deactivated. The row stays, to say
   on **Settings** which repository and commit it came from.
 
+The owner chooses what to bring (`parts`): projects, fonts, icons,
+slicer profiles, filaments, supplies, rates, and the folder settings.
+What is left out is as if the repository did not have it. Projects
+always bring the folder settings, as files uploaded to them later must
+be sorted by the same folders.
+
 A linked source on a hosted catalog is what marks a copy; it is never
 scheduled, and `POST /sync` refuses it. The address, branch and token
 are checked before a new catalog is saved, so a wrong one leaves none

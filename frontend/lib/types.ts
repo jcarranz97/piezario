@@ -117,6 +117,19 @@ export type SyncRun = {
   error_code: string | null;
 };
 
+/** What can be copied from a repository on its own, in the order shown. */
+export const IMPORT_PARTS = [
+  "projects",
+  "fonts",
+  "icons",
+  "profiles",
+  "filaments",
+  "supplies",
+  "rates",
+  "settings",
+] as const;
+export type ImportPart = (typeof IMPORT_PARTS)[number];
+
 /** The one copy a hosted catalog was filled with (FR-324). */
 export type CatalogImport = {
   repo_url: string;
@@ -124,6 +137,7 @@ export type CatalogImport = {
   branch: string;
   subdirectory: string | null;
   has_token: boolean;
+  parts: ImportPart[];
   run: SyncRun;
 };
 

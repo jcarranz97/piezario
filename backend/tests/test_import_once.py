@@ -8,7 +8,7 @@ import yaml
 from sqlalchemy import select
 
 from app.assets.models import CatalogAsset
-from app.catalogs.models import Catalog
+from app.catalogs.models import DEFAULT_EXCLUDE, DEFAULT_OUTPUT_DIRS, Catalog
 from app.projects.models import FileOrigin, ProjectFile
 from app.sources import git, scheduler, sync
 from app.sources.exceptions import BranchNotFoundError, RepoUnreachableError
@@ -198,3 +198,45 @@ def test_what_was_deleted_here_does_not_come_back_with_it(client, db, owner, tre
     leaf = live(db, db.get(Catalog, uuid.UUID(made["id"])))["stamps/leaf"]
     assert str(leaf.id) != old["id"]
     assert leaf.description == "A leaf stamp."
+
+
+def test_only_what_was_chosen_is_copied(client, db, owner, tree):
+    some = REPO | {"parts": ["filaments", "supplies", "icons"]}
+    made = create(client, owner, import_from=some).json()
+    url, headers = f"{URL}/{made['id']}", auth(owner)
+    done = run(db, made["id"], copier(tree))
+    assert done.status is SyncStatus.OK, done.error
+    assert [w["code"] for w in done.warnings if "PROJECT" in w["code"]] == []
+    catalog = db.get(Catalog, uuid.UUID(made["id"]))
+    assert live(db, catalog) == {}
+    assert set(db.scalars(select(CatalogAsset.rel_path))) == {"arrow.svg"}
+    assert (catalog.exclude, catalog.output_dirs) == (
+        DEFAULT_EXCLUDE,
+        DEFAULT_OUTPUT_DIRS,
+    )
+
+    def get(path: str):
+        return client.get(f"{url}/{path}", headers=headers).json()
+
+    assert len(get("filaments")) == 1
+    assert len(get("supplies")) == len(yaml.safe_load(CATALOG_YAML)["supplies"])
+    assert get("cost-settings")["filament_per_kg"] is None
+    assert get("import")["parts"] == ["icons", "filaments", "supplies"]
+    # A project made here afterwards works as in any hosted catalog.
+    r = client.post(f"{url}/projects", headers=headers, json={"path": "mine"})
+    assert r.status_code == 201, r.json()
+
+
+def test_the_choice_must_make_sense(client, db, owner, tree):
+    nothing = create(client, owner, import_from=REPO | {"parts": []})
+    assert nothing.status_code == 422
+    assert create(client, owner, import_from=REPO | {"parts": ["x"]}).status_code == 422
+    # Projects need the folders they were read with.
+    made = create(client, owner, import_from=REPO | {"parts": ["projects"]}).json()
+    run(db, made["id"], copier(tree))
+    catalog = db.get(Catalog, uuid.UUID(made["id"]))
+    assert len(live(db, catalog)) == 3
+    assert catalog.exclude == ["drafts"]
+    assert db.scalar(select(CatalogAsset)) is None
+    url = f"{URL}/{made['id']}/filaments"
+    assert client.get(url, headers=auth(owner)).json() == []

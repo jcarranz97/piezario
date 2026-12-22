@@ -284,8 +284,10 @@ neither.
   `catalog.yaml` must fall back to defaults rather than failing the sync.
 - **FR-324**: An owner must be able to fill a hosted catalog **once**
   from a GitHub repository, when creating it or while it has no
-  projects. It must bring all a sync brings, and from then on belong to
-  the server: every file editable there, nothing compared with or read
+  projects. The owner must be able to choose what it brings — projects,
+  fonts, icons, slicer profiles, filaments, supplies, rates and folder
+  settings, all by default — so that a catalog can start with no
+  projects. From then on what it brought must belong to the server: every file editable there, nothing compared with or read
   from the repository again, and its token erased. A copy that fails
   must leave the catalog empty and say why, and allow another try.
 - **FR-050**: A member must be able to **attach uploaded files** to a

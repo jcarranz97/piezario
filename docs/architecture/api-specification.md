@@ -167,7 +167,9 @@ name), `422 HANDLE_RESERVED`
 
 A `hosted` catalog may carry `import_from` — `repo_url`, `branch`,
 `subdirectory` and `token`, as in `PUT /catalogs/{id}/source` — to start
-from a copy of a repository (FR-324). The repository is checked first,
+from a copy of a repository (FR-324). Its `parts` says what to bring:
+any of `projects`, `fonts`, `icons`, `profiles`, `filaments`,
+`supplies`, `rates` and `settings`, all when left out. The repository is checked first,
 with that endpoint's errors; if it fails, no catalog is created.
 
 | Method | Path | Description |

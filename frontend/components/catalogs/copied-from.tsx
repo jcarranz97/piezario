@@ -28,6 +28,8 @@ export async function CopiedFrom({ from }: { from: CatalogImport }) {
               ({[from.branch, from.subdirectory].filter(Boolean).join(" / ")})
             </span>
           </dd>
+          <dt className="text-muted">{t.brought}</dt>
+          <dd>{from.parts.map((p) => t.parts[p]).join(", ")}</dd>
           {run.finished_at && (
             <>
               <dt className="text-muted">{t.when}</dt>

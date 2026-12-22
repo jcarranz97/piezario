@@ -7,11 +7,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.sources.models import SyncChangeKind, SyncStatus
+from app.sources.models import ImportPart, SyncChangeKind, SyncStatus
 
 
-class ImportFrom(BaseModel):
-    """A repository to read: once (FR-324), or as a catalog's source."""
+class RepoIn(BaseModel):
+    """A repository to read."""
 
     repo_url: str = Field(max_length=500)
     branch: str = Field(default="main", min_length=1, max_length=200)
@@ -42,7 +42,25 @@ class ImportFrom(BaseModel):
         return value
 
 
-class SourceSave(ImportFrom):
+class ImportFrom(RepoIn):
+    """A repository to copy once into a hosted catalog, or some of it (FR-324)."""
+
+    parts: list[ImportPart] = Field(default_factory=lambda: list(ImportPart))
+
+    @field_validator("parts")
+    @classmethod
+    def _parts(cls, value: list[ImportPart]) -> list[ImportPart]:
+        if not value:
+            msg = "Choose something to copy."
+            raise ValueError(msg)
+        # Its projects were told apart by those folders, and so must be the
+        # files uploaded to them later.
+        if ImportPart.PROJECTS in value:
+            value = [*value, ImportPart.SETTINGS]
+        return [p for p in ImportPart if p in value]
+
+
+class SourceSave(RepoIn):
     """Link or update the repository. Owner (FR-039, FR-204)."""
 
     token_expires_at: dt.date | None = None
@@ -96,6 +114,7 @@ class ImportOut(BaseModel):
     branch: str
     subdirectory: str | None
     has_token: bool
+    parts: list[ImportPart]
     run: SyncOut
 
 

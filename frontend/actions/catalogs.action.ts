@@ -24,6 +24,9 @@ export async function createCatalogAction(
 ): Promise<ActionState> {
   const { dict } = await getServerI18n();
   const source = String(form.get("source_type") ?? "github");
+  if (source === "copy" && !form.has("parts")) {
+    return { ok: false, error: dict.imports.partsNone, stamp: Date.now() };
+  }
   let catalog: Catalog;
   try {
     catalog = await api<Catalog>("/catalogs", {

@@ -17,11 +17,25 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 from app.models import BaseModel, pg_enum, utcnow
+
+
+class ImportPart(enum.StrEnum):
+    """What can be copied from a repository on its own (FR-324)."""
+
+    PROJECTS = "projects"
+    FONTS = "fonts"
+    ICONS = "icons"
+    PROFILES = "profiles"
+    FILAMENTS = "filaments"
+    SUPPLIES = "supplies"
+    RATES = "rates"
+    # The ignored and output folders.
+    SETTINGS = "settings"
 
 
 class SyncStatus(enum.StrEnum):
@@ -64,6 +78,9 @@ class CatalogSource(BaseModel):
     repo_full_name: Mapped[str] = mapped_column(String(300), nullable=False)
     branch: Mapped[str] = mapped_column(String(200), nullable=False, default="main")
     subdirectory: Mapped[str | None] = mapped_column(String(500))
+    # What a copy into a hosted catalog brings; null is everything, as a
+    # synced catalog always does.
+    parts: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     # Encrypted with SOURCE_TOKEN_KEY; NULL for a public repository.
     token_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
     token_expires_at: Mapped[dt.date | None] = mapped_column()
@@ -74,6 +91,10 @@ class CatalogSource(BaseModel):
         pg_enum(SyncStatus, "sync_status"), nullable=False, default=SyncStatus.NEVER_RUN
     )
     last_error: Mapped[str | None] = mapped_column(Text)
+
+    def brings(self, part: ImportPart) -> bool:
+        """Whether a sync of this source reads that part."""
+        return self.parts is None or part.value in self.parts
 
 
 class SyncRun(Base):

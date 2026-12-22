@@ -244,6 +244,7 @@ CREATE TABLE catalog_sources (
     repo_full_name VARCHAR(300) NOT NULL,    -- "owner/3d-catalog"
     branch VARCHAR(200) NOT NULL DEFAULT 'main',
     subdirectory VARCHAR(500),
+    parts TEXT[],                        -- what a copy brings; NULL = all (FR-324)
     -- Fine-grained, read-only, one-repository token (FR-204). Encrypted
     -- with SOURCE_TOKEN_KEY from the environment; NULL for a public
     -- repository, which is cloned anonymously (FR-213).
