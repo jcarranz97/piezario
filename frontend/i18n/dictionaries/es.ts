@@ -1013,6 +1013,7 @@ const es: Dictionary = {
         file: "del archivo",
         project: "del proyecto",
         slice: "de este laminado",
+        part: "porque la pieza ya usa ese filamento",
       } as Record<string, string>,
     },
     slicer: "Laminador",

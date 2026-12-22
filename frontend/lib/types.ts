@@ -767,7 +767,8 @@ export type LabFile = {
 export type LabSource = {
   file: LabFile;
   plates: number;
-  slots: { slot: number; color: string | null; type: string | null; preset: string | null }[];
+  /** ``used``: the part prints with it, rather than the file only listing it. */
+  slots: { slot: number; color: string | null; type: string | null; preset: string | null; used: boolean }[];
   saved_machine: string | null;
   saved_process: string | null;
   family: string | null;

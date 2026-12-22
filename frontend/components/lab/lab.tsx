@@ -385,10 +385,11 @@ function Workbench({
         setHistory(past);
         setJob(opened);
         const used = opened?.presets;
-        if (used && active.some((f) => f.key === opened.family) && used.filaments.length === src.filaments.length) {
+        if (used && active.some((f) => f.key === opened.family) && used.filaments.length >= src.filaments.length) {
           // Its settings, to change from there; no default takes their place.
           touched.current.add("process");
-          src.slots.forEach((s) => touched.current.add(`filament-${s.slot}`));
+          // One more than the file's, if the supports had their own.
+          used.filaments.forEach((_, i) => touched.current.add(`filament-${i + 1}`));
           setFamily(opened.family);
           setMachine(used.machine.ref);
           setProcess(used.process.ref);
@@ -586,6 +587,7 @@ function Workbench({
       () => reopened && { family: reopened.family, changes: reopened.presets.process.changes ?? {} },
       [reopened],
     ),
+    useMemo(() => (source?.slots ?? []).filter((s) => s.used).map((s) => s.slot), [source]),
   );
   const uses = useMemo(
     () =>
@@ -598,7 +600,7 @@ function Workbench({
   const slots = useMemo(() => {
     const own = source?.slots ?? [];
     const count = Math.max(own.length, ...Object.keys(uses).map(Number));
-    return Array.from({ length: count }, (_, i) => own[i] ?? { slot: i + 1, color: null, type: null, preset: null });
+    return Array.from({ length: count }, (_, i) => own[i] ?? { slot: i + 1, color: null, type: null, preset: null, used: false });
   }, [source, uses]);
   useEffect(() => {
     if (!presets) return;
@@ -606,7 +608,10 @@ function Workbench({
       if (cur.length >= slots.length) return cur;
       const type = (ref: string | null) => presets.filaments.find((f) => f.ref === ref)?.facts.type;
       // A slot added by the process is there for its other material.
-      const other = presets.filaments.find((f) => f.facts.type !== type(cur[0] ?? null));
+      // PLA and PETG hardly stick to each other, so each is the other's.
+      const main = type(cur[0] ?? null);
+      const others = presets.filaments.filter((f) => f.facts.type !== main);
+      const other = others.find((f) => f.facts.type === (main === "PLA" ? "PETG" : "PLA")) ?? others[0];
       return slots.map((s, i) =>
         i < cur.length
           ? cur[i]

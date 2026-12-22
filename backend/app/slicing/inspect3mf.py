@@ -19,6 +19,7 @@ from typing import Any, BinaryIO
 SETTINGS = "Metadata/project_settings.config"
 MODEL_SETTINGS = "Metadata/model_settings.config"
 MODEL = "3D/3dmodel.model"
+LAYER_CHANGES = "Metadata/custom_gcode_per_layer.xml"
 MAX_BYTES = 8 * 1024 * 1024
 CHUNK = 1024 * 1024
 MAX_CHANGES = 400
@@ -28,6 +29,11 @@ _EXTRUDER = re.compile(r'key="extruder"\s+value="(\d+)"')
 _PART = re.compile(r'<part\s[^>]*?id="(\d+)".*?</part>', re.DOTALL)
 _MATERIAL_TAG = re.compile(rb"<(basematerials|base|object)\s([^>]*)>")
 _ATTR = re.compile(rb'([\w:]+)="([^"]*)"')
+_OBJECT = re.compile(r"<object\s.*?</object>", re.DOTALL)
+_PARTS = re.compile(r"<part\s.*?</part>", re.DOTALL)
+_LAYER_SLOT = re.compile(r'\sextruder="(\d+)"')
+# Triangles painted with another filament, in Bambu's words and in Prusa's.
+_PAINTED = re.compile(rb"\s(?:paint_color|slic3rpe:mmu_segmentation)=")
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
@@ -39,6 +45,9 @@ class Slot:
     color: str | None = None
     type: str | None = None
     preset: str | None = None
+    # Whether the part itself prints with it. One that is only listed is
+    # free for the supports.
+    used: bool = True
 
 
 @dataclass
@@ -123,6 +132,38 @@ def _slot_colours(z: zipfile.ZipFile, model_text: str) -> dict[int, str]:
     return out
 
 
+def _painted(z: zipfile.ZipFile) -> bool:
+    """Whether any triangle is painted; which filaments with is not read."""
+    for info in z.infolist():
+        if not info.filename.endswith(".model"):
+            continue
+        tail = b""
+        with z.open(info) as handle:
+            while chunk := handle.read(CHUNK):
+                if _PAINTED.search(tail + chunk):
+                    return True
+                tail = chunk[-64:]
+    return False
+
+
+def _used(z: zipfile.ZipFile, model_text: str | None, count: int) -> set[int]:
+    """The slots the parts print with, of the ``count`` the file lists."""
+    every = set(range(1, count + 1))
+    out: set[int] = set()
+    for found in _OBJECT.finditer(model_text or ""):
+        parts = _PARTS.findall(found[0])
+        whole = _EXTRUDER.search(_PARTS.sub("", found[0]))
+        # A part that names none takes its object's, and that the first.
+        usual = int(whole[1]) if whole else 1
+        for part in parts or [""]:
+            own = _EXTRUDER.search(part)
+            out.add((int(own[1]) if own else usual) or usual or 1)
+    out |= {int(n) for n in _LAYER_SLOT.findall(_read(z, LAYER_CHANGES) or "")}
+    out = (out or {1}) & every
+    # Painting is only looked for when it could matter: it reads the mesh.
+    return every if out != every and _painted(z) else out
+
+
 def _changes(data: dict[str, Any]) -> dict[str, str]:
     """The process settings changed by whoever saved the file.
 
@@ -139,6 +180,24 @@ def _changes(data: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def _parsed(settings_text: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(settings_text) if settings_text else {}
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _slot_count(data: dict[str, Any], model_text: str | None) -> int:
+    """How many filaments the file lists, or its parts name."""
+    return max(
+        len(_list(data.get("filament_colour"))),
+        len(_list(data.get("filament_settings_id"))),
+        1,
+        *(int(n) for n in _EXTRUDER.findall(model_text or "")),
+    )
+
+
 def inspect(handle: BinaryIO) -> Inspection:
     """Read a 3MF's settings; an empty inspection for a bare mesh."""
     out = Inspection()
@@ -149,15 +208,11 @@ def inspect(handle: BinaryIO) -> Inspection:
             tagged = (
                 _slot_colours(z, model_text) if model_text and not settings_text else {}
             )
+            data = _parsed(settings_text)
+            count = _slot_count(data, model_text)
+            used = _used(z, model_text, count)
     except zipfile.BadZipFile:
         return out
-    data: dict[str, Any] = {}
-    if settings_text:
-        try:
-            parsed = json.loads(settings_text)
-            data = parsed if isinstance(parsed, dict) else {}
-        except json.JSONDecodeError:
-            data = {}
     out.machine = data.get("printer_settings_id") or None
     out.process = data.get("print_settings_id") or None
     out.printer_model = data.get("printer_model") or None
@@ -169,18 +224,15 @@ def inspect(handle: BinaryIO) -> Inspection:
     colours = _list(data.get("filament_colour"))
     types = _list(data.get("filament_type"))
     names = _list(data.get("filament_settings_id"))
-    count = max(len(colours), len(names), 1)
     if model_text:
-        plates = _PLATE.findall(model_text)
-        out.plates = max(len(plates), 1)
-        used = [int(n) for n in _EXTRUDER.findall(model_text)]
-        count = max(count, *used) if used else count
+        out.plates = max(len(_PLATE.findall(model_text)), 1)
     out.slots = [
         Slot(
             slot=i + 1,
             color=colours[i] if i < len(colours) else tagged.get(i + 1),
             type=types[i] if i < len(types) else None,
             preset=names[i] if i < len(names) else None,
+            used=i + 1 in used,
         )
         for i in range(count)
     ]

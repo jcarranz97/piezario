@@ -531,6 +531,7 @@ def test_a_file_opens_in_the_lab_with_its_own_presets(
             "color": "#FF8899",
             "type": "PLA",
             "preset": "PLA Pure - Milky Pink",
+            "used": True,
         }
     ]
 
@@ -900,6 +901,7 @@ def test_a_generated_3mf_shows_its_own_colours(tmp_path, monkeypatch):
     with path.open("rb") as handle:
         slots = inspect3mf.inspect(handle).slots
     assert [s.color for s in slots] == ["#FFFFFF", None, "#16C344"]
+    assert [s.used for s in slots] == [True, False, True]
 
     files = [{"name": n} for n in ("machine", "process", "a", "b", "c")]
     assert prepare.prepare(path, files)
@@ -1677,3 +1679,48 @@ def test_a_saved_slice_keeps_its_filaments(client, db, gh_catalog, ready):
     assert seen["filament_key"] == "silk"
     (slot,) = seen["groups"][0]["files"][0]["materials"]
     assert Decimal(slot["rate"]) == 30
+
+
+@pytest.mark.parametrize(
+    ("objects", "extra", "used"),
+    [
+        # An object with no filament of its own prints with the first.
+        ('<object id="1"><part id="1"/></object>', {}, [1]),
+        # Its parts' come before its own, which the others take.
+        (
+            '<object id="1"><metadata key="extruder" value="2"/><part id="1">'
+            '<metadata key="extruder" value="3"/></part><part id="2"></part></object>',
+            {},
+            [2, 3],
+        ),
+        # Changed by layer height, as a download may be coloured.
+        (
+            '<object id="1"></object>',
+            {
+                "Metadata/custom_gcode_per_layer.xml": '<layer top_z="40.2" type="2" '
+                'extruder="2" color="#C8C8C8"/>'
+            },
+            [1, 2],
+        ),
+        # Painted: with which is not read, so none is taken for free.
+        (
+            '<object id="1"></object>',
+            {"3D/Objects/a.model": '<triangle v1="0" v2="1" v3="2" paint_color="8"/>'},
+            [1, 2, 3],
+        ),
+    ],
+)
+def test_which_filaments_the_part_itself_uses(objects, extra, used):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("3D/3dmodel.model", "<model/>")
+        z.writestr(
+            "Metadata/project_settings.config",
+            json.dumps({"filament_colour": ["#FFFFFF", "#000000", "#FF0000"]}),
+        )
+        z.writestr("Metadata/model_settings.config", f"<config>{objects}</config>")
+        for name, text in extra.items():
+            z.writestr(name, text)
+    out.seek(0)
+    slots = inspect3mf.inspect(out).slots
+    assert [s.slot for s in slots if s.used] == used
