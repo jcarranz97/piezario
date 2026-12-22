@@ -6,3 +6,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!isUuid(id)) return new Response("Not found", { status: 404 });
   return forward(`/customizer-runs/${id}`, { method: "GET" });
 }
+
+/** Delete one for good, with its files and their slices. */
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) return new Response("Not found", { status: 404 });
+  return forward(`/customizer-runs/${id}`, { method: "DELETE" });
+}

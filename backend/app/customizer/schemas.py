@@ -135,4 +135,7 @@ class RunOut(BaseModel):
     started_at: dt.datetime | None
     finished_at: dt.datetime | None
     expired: bool
+    # Made in the Lab from its files, and how often those were printed.
+    slices: int = 0
+    prints: int = 0
     files: list[RunFileOut]

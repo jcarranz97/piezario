@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowLeft, LuDownload, LuFlaskConical, LuLayers, LuRefreshCw, LuSlice, LuStar } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
-import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets } from "@/lib/types";
+import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPresets, Spool } from "@/lib/types";
 import type { ModelPlate } from "@/lib/model-file";
 import { loadModel, loadPlate } from "@/lib/plate-paths";
 import { modelThumbnail, plateThumbnail } from "@/lib/plate-thumbnail";
@@ -18,7 +18,7 @@ import { GcodeViewer } from "./gcode-viewer";
 import { AllPlates, duration, PlateStats } from "./plate-stats";
 import { ModelViewer } from "./model-viewer";
 import { ALL_PLATES, PlateStrip } from "./plate-strip";
-import { PrintedBadge, SliceHistory, SliceNotes } from "./slice-history";
+import { PrintedBadge, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
 
 const API = "/api/slicing";
 
@@ -272,6 +272,52 @@ function DefaultFor({ is, onChange }: { is: Record<Level, boolean>; onChange: (l
   );
 }
 
+function sameMaterial(a: string, b: unknown): boolean {
+  return a.trim().toUpperCase() === String(b ?? "").trim().toUpperCase();
+}
+
+/** Which spool of the inventory a slot prints with: its colour and price. */
+function SpoolPicker({
+  label,
+  spools,
+  value,
+  material,
+  onChange,
+}: {
+  label: string;
+  spools: Spool[];
+  value: Spool | null;
+  material: unknown;
+  onChange: (index: number | null) => void;
+}) {
+  const { dict } = useI18n();
+  const t = dict.lab;
+  const clash = Boolean(value?.material && material && !sameMaterial(value.material, material));
+  return (
+    <div className="-mt-2 flex flex-col gap-1 text-xs">
+      <select
+        aria-label={label}
+        title={label}
+        value={value ? spools.indexOf(value) : ""}
+        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+        className="w-full rounded-lg border border-separator bg-transparent px-2 py-1.5 outline-none focus:border-accent"
+      >
+        <option value="">{t.noSpool}</option>
+        {spools.map((s, i) => (
+          <option key={`${s.filament_id}:${s.color}`} value={i}>
+            {[s.name, s.color].filter(Boolean).join(" · ")}
+          </option>
+        ))}
+      </select>
+      {clash && (
+        <span className="text-warning">
+          {t.spoolMaterial.replace("{spool}", String(value?.material)).replace("{preset}", String(material))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Workbench({
   catalogId,
   slug,
@@ -303,6 +349,9 @@ function Workbench({
   const [modelPlateId, setModelPlateId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [spools, setSpools] = useState<Spool[]>([]);
+  // By slot: a spool's place in the list, or null for none on purpose.
+  const [picked, setPicked] = useState<Record<number, number | null>>({});
   // Which pickers were changed by hand: a default does not undo that.
   const touched = useRef(new Set<string>());
 
@@ -334,6 +383,12 @@ function Workbench({
       })
       .catch((e: Error) => setError(e.message));
   }, [kind, fileId]);
+
+  useEffect(() => {
+    getJson<Spool[]>(`catalogs/${catalogId}/slicing/spools`)
+      .then(setSpools)
+      .catch(() => setSpools([])); // slicing does not depend on them
+  }, [catalogId]);
 
   // The family's machines.
   useEffect(() => {
@@ -369,9 +424,9 @@ function Workbench({
         if (!live) return;
         setPresets(p);
         // What was picked here, then the project's default, then what the
-        // file names, then the catalog's default.
+        // file names, then the README, then the catalog's default.
         const own = touched.current.has("process") ? null : p.project_process;
-        setProcess((cur) => own ?? (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.default_process ?? p.processes[0]?.ref ?? null)));
+        setProcess((cur) => own ?? (cur && p.processes.some((x) => x.ref === cur) ? cur : (p.readme_process ?? p.default_process ?? p.processes[0]?.ref ?? null)));
         setFilaments((cur) =>
           cur.map((f, i) => {
             const slot = source.slots[i]?.slot ?? i + 1;
@@ -380,7 +435,7 @@ function Workbench({
             if (f && p.filaments.some((x) => x.ref === f)) return f;
             const type = source.slots[i]?.type;
             // The catalog's default, unless the file asks for another material.
-            const preferred = p.filaments.find((x) => x.ref === p.default_filament);
+            const preferred = p.filaments.find((x) => x.ref === (p.readme_filament ?? p.default_filament));
             if (preferred && (!type || preferred.facts.type === type)) return preferred.ref;
             const match = p.filaments.find((x) => type && x.facts.type === type) ?? preferred ?? p.filaments[0];
             return match?.ref ?? null;
@@ -511,6 +566,21 @@ function Workbench({
   const ready =
     family && machine && process && slots.length > 0 && chosen.length === slots.length && chosen.every(Boolean);
 
+  /**
+   * The spool a slot prints with: the one picked, else the one whose very
+   * colour the file asks for. A generated part takes its colours from the
+   * inventory, so that is usually the spool it was made for.
+   */
+  function spoolOf(i: number): Spool | null {
+    if (picked[i] !== undefined) return picked[i] === null ? null : (spools[picked[i]] ?? null);
+    const color = slots[i]?.color?.slice(0, 7).toUpperCase();
+    const material = presets?.filaments.find((f) => f.ref === filaments[i])?.facts.type;
+    return (
+      (color && spools.find((s) => s.hex === color && (!material || !s.material || sameMaterial(s.material, material)))) ||
+      null
+    );
+  }
+
   async function slice() {
     if (!ready || !source) return;
     setBusy(true);
@@ -526,6 +596,10 @@ function Workbench({
           machine,
           process,
           filaments: chosen,
+          spools: slots.map((_, i) => {
+            const s = spoolOf(i);
+            return s && { filament_id: s.filament_id, color: s.color };
+          }),
         }),
       });
       const body = await r.json();
@@ -586,7 +660,7 @@ function Workbench({
   const slotColors = slots.map((s, i) => {
     const chosen = presets?.filaments.find((f) => f.ref === filaments[i]);
     // As the server slices it: a slot without a colour gets a stand-in.
-    return (chosen?.facts.color as string | undefined) ?? s.color ?? (slots.length > 1 ? toolColor(i) : null);
+    return spoolOf(i)?.hex ?? (chosen?.facts.color as string | undefined) ?? s.color ?? (slots.length > 1 ? toolColor(i) : null);
   });
 
   return (
@@ -716,6 +790,15 @@ function Workbench({
                       }}
                       disabled={!presets}
                     />
+                    {spools.length > 0 && (
+                      <SpoolPicker
+                        label={`${t.spool} ${s.slot}`}
+                        spools={spools}
+                        value={spoolOf(i)}
+                        material={presets?.filaments.find((f) => f.ref === filaments[i])?.facts.type}
+                        onChange={(n) => setPicked((all) => ({ ...all, [i]: n }))}
+                      />
+                    )}
                     {presets && filaments[i] && (
                       <DefaultFor
                         is={{
@@ -915,6 +998,7 @@ function Result({
             <span className="shrink-0 text-xs text-muted">{formatBytes(download.size_bytes)}</span>
           </a>
         )}
+        {download && <SaveSlice key={`save-${job.id}`} job={job} onChange={onNoted} />}
         {download && <SliceNotes key={job.id} job={job} onChange={onNoted} />}
       </Card.Content>
     </Card>

@@ -614,6 +614,9 @@ export type CustomizerRun = {
   started_at: string | null;
   finished_at: string | null;
   expired: boolean;
+  /** Made in the Lab from its files, and how often those were printed. */
+  slices: number;
+  prints: number;
   files: { id: string; rel_path: string; size_bytes: number }[];
 };
 
@@ -681,6 +684,17 @@ export type PresetChoice = {
   all_filaments: string[];
 };
 
+/** A colour of an inventory filament, to print a slot with. */
+export type Spool = {
+  filament_id: string;
+  name: string;
+  brand: string | null;
+  material: string | null;
+  price_per_kg: string | null;
+  color: string | null;
+  hex: string | null;
+};
+
 export type SlicerPresets = {
   family: string;
   version: string;
@@ -693,6 +707,9 @@ export type SlicerPresets = {
   default_filament: string | null;
   /** The project's own, which come first; filaments by slot. */
   project_process: string | null;
+  /** What the project's README names. */
+  readme_process: string | null;
+  readme_filament: string | null;
   project_filaments: Record<string, string>;
 };
 
@@ -738,6 +755,8 @@ export type SlicePlate = {
   prepare_seconds: number | null;
   layers: number | null;
   filament_changes: number | null;
+  bed_type: string | null;
+  bed_temperature: number | null;
   grams: number | null;
   filaments: { slot: number; type: string | null; color: string | null; grams: number | null; metres: number | null }[];
   cost: SliceCost | null;
@@ -754,7 +773,7 @@ export type SliceJob = {
   presets: {
     machine: { ref: string; name: string };
     process: { ref: string; name: string };
-    filaments: { ref: string; name: string }[];
+    filaments: { ref: string; name: string; spool?: { name: string; color: string | null; hex: string | null } }[];
   };
   input_name: string;
   project_id: string | null;
@@ -772,6 +791,8 @@ export type SliceJob = {
   plates: SlicePlate[];
   files: { id: string; name: string; size_bytes: number; plate: number | null }[];
   cache_hit: boolean;
+  /** Where in its project it was saved, if it is. */
+  saved_as: string | null;
   /** Times a member noted it was printed. */
   prints: number;
   last_printed_at: string | null;

@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertDialog, Button, Card, Chip, TextArea, TextField } from "@heroui/react";
+import { Button, Card, Chip, TextArea, TextField } from "@heroui/react";
 import { useState } from "react";
-import { LuMessageSquare, LuPrinter, LuTrash2, LuUndo2, LuX } from "react-icons/lu";
+import { LuCheck, LuFolderInput, LuMessageSquare, LuPrinter, LuUndo2, LuX } from "react-icons/lu";
 
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { useI18n } from "@/i18n/provider";
 import { formatDate } from "@/lib/format";
 import type { SliceJob } from "@/lib/types";
@@ -132,64 +133,82 @@ export function SliceNotes({ job, onChange }: { job: SliceJob; onChange: (job: S
 function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void }) {
   const { dict } = useI18n();
   const t = dict.lab.past;
-  const [open, setOpen] = useState(false);
+  const printed = job.prints === 1 ? t.printedOnce : t.printed.replace("{n}", String(job.prints));
+  return (
+    <ConfirmDelete
+      label={`${t.remove}: ${job.presets.process.name}`}
+      title={t.removeTitle}
+      url={`/api/slicing/slices/${job.id}`}
+      onDeleted={onDeleted}
+      className="absolute right-1 top-1"
+    >
+      <p className="font-medium">{job.presets.process.name}</p>
+      {job.prints > 0 && <p>{t.removePrinted.replace("{printed}", printed.toLowerCase())}</p>}
+      <p>{t.removeBody}</p>
+    </ConfirmDelete>
+  );
+}
+
+/** Keeps a slice as one of its project's files, over an older one if told. */
+export function SaveSlice({ job, onChange }: { job: SliceJob; onChange: (job: SliceJob) => void }) {
+  const { dict } = useI18n();
+  const t = dict.lab.past;
   const [busy, setBusy] = useState(false);
+  const [exists, setExists] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function remove() {
+  async function save(replace: boolean) {
     setBusy(true);
     setError(null);
     try {
-      const r = await fetch(`/api/slicing/slices/${job.id}`, { method: "DELETE" });
-      // Already gone, by somebody else's hand, is as good.
-      if (!r.ok && r.status !== 404) {
-        throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+      const r = await fetch(`/api/slicing/slices/${job.id}/save`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replace }),
+      });
+      const reply = await r.json().catch(() => null);
+      if (r.status === 409 && reply?.error?.code === "SLICE_SAVE_EXISTS") {
+        setExists(true);
+        return;
       }
-      setOpen(false);
-      onDeleted();
+      if (!r.ok) throw new Error(reply?.error?.message ?? `HTTP ${r.status}`);
+      setExists(false);
+      onChange(reply as SliceJob);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
       setBusy(false);
     }
   }
 
-  const printed = job.prints === 1 ? t.printedOnce : t.printed.replace("{n}", String(job.prints));
+  if (job.saved_as) {
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-muted">
+        <LuCheck className="size-3.5 text-success" aria-hidden /> {t.savedAs.replace("{path}", job.saved_as)}
+      </p>
+    );
+  }
   return (
-    <AlertDialog isOpen={open} onOpenChange={setOpen}>
-      <Button
-        size="sm"
-        variant="ghost"
-        isIconOnly
-        aria-label={`${t.remove}: ${job.presets.process.name}`}
-        className="absolute right-1 top-1"
-      >
-        <LuTrash2 className="size-3.5" aria-hidden />
-      </Button>
-      <AlertDialog.Backdrop>
-        <AlertDialog.Container>
-          <AlertDialog.Dialog className="sm:max-w-[420px]">
-            <AlertDialog.Header>
-              <AlertDialog.Icon status="danger" />
-              <AlertDialog.Heading>{t.removeTitle}</AlertDialog.Heading>
-            </AlertDialog.Header>
-            <AlertDialog.Body className="flex flex-col gap-2">
-              <p className="font-medium">{job.presets.process.name}</p>
-              {job.prints > 0 && <p>{t.removePrinted.replace("{printed}", printed.toLowerCase())}</p>}
-              <p>{t.removeBody}</p>
-              {error && <p className="text-danger">{error}</p>}
-            </AlertDialog.Body>
-            <AlertDialog.Footer>
-              <Button slot="close" variant="tertiary" isDisabled={busy}>
-                {dict.common.cancel}
-              </Button>
-              <Button variant="danger" onPress={remove} isPending={busy}>
-                {dict.common.delete}
-              </Button>
-            </AlertDialog.Footer>
-          </AlertDialog.Dialog>
-        </AlertDialog.Container>
-      </AlertDialog.Backdrop>
-    </AlertDialog>
+    <div className="flex flex-col gap-2 text-xs">
+      {exists ? (
+        <>
+          <p>{t.saveExists}</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" isPending={busy} onPress={() => save(true)}>
+              {t.saveReplace}
+            </Button>
+            <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => setExists(false)}>
+              {dict.common.cancel}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button size="sm" variant="secondary" className="self-start" isPending={busy} onPress={() => save(false)}>
+          <LuFolderInput className="size-3.5" aria-hidden /> {t.save}
+        </Button>
+      )}
+      {error && <p className="text-danger">{error}</p>}
+    </div>
   );
 }
 
@@ -227,7 +246,7 @@ export function SliceHistory({
               >
                 <span className="font-medium">{h.presets.process.name}</span>
                 <span className="text-xs text-muted">
-                  {[...new Set(h.presets.filaments.map((f) => f.name))].join(", ")}
+                  {[...new Set(h.presets.filaments.map((f) => f.spool?.name ?? f.name))].join(", ")}
                 </span>
                 <span className="text-xs text-muted">
                   {[

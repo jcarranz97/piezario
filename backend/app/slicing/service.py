@@ -1669,13 +1669,8 @@ def save_to_project(
     return _out(db, job, caller.user.id)
 
 
-def delete_slice(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> None:
-    """Delete a slice for good: its files, prints and comments too. Member."""
-    job = _member_job(db, caller, slice_id)
-    if job.status in {JobStatus.QUEUED, JobStatus.RUNNING}:
-        raise SlicingError(
-            "SLICE_RUNNING", "This slice is still running.", status_code=409
-        )
+def remove_rows(db: Session, caller: CallerInfo, job: SliceJob) -> set[str]:
+    """Delete a slice's rows, unsaved; the stored files it leaves behind."""
     keys = set(
         db.scalars(
             select(SliceJobFile.storage_key).where(SliceJobFile.job_id == job.id)
@@ -1694,6 +1689,17 @@ def delete_slice(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> None:
     for table in (SliceJobFile, SlicePrint, SliceComment):
         db.execute(delete(table).where(table.job_id == job.id))
     db.delete(job)
+    return keys
+
+
+def delete_slice(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> None:
+    """Delete a slice for good: its files, prints and comments too. Member."""
+    job = _member_job(db, caller, slice_id)
+    if job.status in {JobStatus.QUEUED, JobStatus.RUNNING}:
+        raise SlicingError(
+            "SLICE_RUNNING", "This slice is still running.", status_code=409
+        )
+    keys = remove_rows(db, caller, job)
     db.commit()
     # Only once the rows are gone for certain, and only what nothing else
     # uses: files are stored by content, so another slice may share them.

@@ -7,10 +7,15 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
+from app import storage
+from app.audit_log.models import ActionChannel
 from app.catalogs.models import CatalogMember
 from app.config import settings
 from app.customizer import introspect, rundir, runs
+from app.customizer.models import CustomizerRunFile
 from app.customizer.runner import Command, KubernetesRunner
+from app.jobs.models import JobStatus
+from app.slicing.models import SliceJob, SlicePrint, SlicerStatus, SlicerVersion
 from app.users.models import User
 from tests.conftest import auth, write
 from tests.test_assets import TTF, put
@@ -217,7 +222,9 @@ def _owner(db, catalog) -> dict[str, str]:
     return auth(db.get(User, owner_id))
 
 
-def test_a_run_generates_caches_and_downloads(client, db, gh_catalog, maker):
+def test_a_run_generates_caches_and_downloads(  # noqa: PLR0915 — a whole life
+    client, db, make_user, gh_catalog, maker
+):
     project = _ready(db, gh_catalog, maker)
     headers = _owner(db, gh_catalog)
 
@@ -301,6 +308,51 @@ def test_a_run_generates_caches_and_downloads(client, db, gh_catalog, maker):
         f"/api/v1/projects/{project.id}/customizer/runs", headers=headers
     ).json()
     assert [r["id"] for r in history] == [other["id"], run["id"]]
+
+    # Deleted for good, with the slices of it.
+    doomed = client.post(
+        f"/api/v1/projects/{project.id}/customizer/runs",
+        headers=headers,
+        json={"params": {**params, "name_text": "Test"}},
+    ).json()
+    url = f"/api/v1/customizer-runs/{doomed['id']}"
+    assert client.delete(url, headers=headers).status_code == 409  # still queued
+    runs.execute(db, uuid.UUID(doomed["id"]))
+    made = db.scalar(
+        select(CustomizerRunFile).where(
+            CustomizerRunFile.run_id == uuid.UUID(doomed["id"])
+        )
+    )
+    version = SlicerVersion(
+        family="snapmaker-orca", version="1", status=SlicerStatus.INSTALLED
+    )
+    db.add(version)
+    db.flush()
+    job = SliceJob(
+        catalog_id=project.catalog_id,
+        project_id=project.id,
+        run_file_id=made.id,
+        input_name="tag.3mf",
+        family="snapmaker-orca",
+        slicer_version_id=version.id,
+        presets={"process": {"ref": "x", "name": "x"}},
+        channel=ActionChannel.WEB,
+        cache_key="k",
+        status=JobStatus.DONE,
+    )
+    db.add(job)
+    db.flush()
+    db.add(SlicePrint(job_id=job.id))
+    db.commit()
+    key, job_id = made.storage_key, job.id
+    seen = client.get(url, headers=headers).json()
+    assert (seen["slices"], seen["prints"]) == (1, 1)
+    assert client.delete(url, headers=auth(make_user("eve"))).status_code == 404
+    assert client.delete(url, headers=headers).status_code == 204
+    assert client.get(url, headers=headers).status_code == 404
+    db.expire_all()
+    assert db.get(SliceJob, job_id) is None
+    assert not storage.exists(key)
 
     # Thirty days without a download: the files go, the run stays.
     later = dt.datetime.now(dt.UTC) + dt.timedelta(days=31)

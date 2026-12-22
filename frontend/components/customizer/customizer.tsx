@@ -23,6 +23,7 @@ import { useParams, useRouter } from "next/navigation";
 import { LuDownload, LuFlaskConical, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
 
 import { saveCustomizerDefaultsAction, setCustomizerEnabledAction } from "@/actions/customizer.action";
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import { assetUrl, formatBytes } from "@/lib/urls";
@@ -561,7 +562,15 @@ function RunFiles({ run }: { run: CustomizerRun }) {
   );
 }
 
-function History({ runs, onLoad }: { runs: CustomizerRun[]; onLoad: (run: CustomizerRun) => void }) {
+function History({
+  runs,
+  onLoad,
+  onDeleted,
+}: {
+  runs: CustomizerRun[];
+  onLoad: (run: CustomizerRun) => void;
+  onDeleted: (id: string) => void;
+}) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.customizer;
   return (
@@ -586,6 +595,27 @@ function History({ runs, onLoad }: { runs: CustomizerRun[]; onLoad: (run: Custom
                 <Button size="sm" variant="ghost" className="ml-auto" onPress={() => onLoad(run)}>
                   {t.load}
                 </Button>
+                {run.status !== "queued" && run.status !== "running" && (
+                  <ConfirmDelete
+                    label={`${t.deleteRun}: ${formatDateTime(run.created_at, { locale, timeZone })}`}
+                    title={t.removeTitle}
+                    url={`/api/customizer-runs/${run.id}`}
+                    onDeleted={() => onDeleted(run.id)}
+                  >
+                    <p className="font-medium">
+                      {run.files.map((f) => baseName(f.rel_path)).join(", ") ||
+                        formatDateTime(run.created_at, { locale, timeZone })}
+                    </p>
+                    {run.slices > 0 && (
+                      <p>
+                        {(run.prints > 0 ? t.removePrinted : t.removeSliced)
+                          .replace("{slices}", String(run.slices))
+                          .replace("{prints}", String(run.prints))}
+                      </p>
+                    )}
+                    <p>{t.removeBody}</p>
+                  </ConfirmDelete>
+                )}
               </div>
               <code className="truncate text-xs text-muted" title={run.argv.join(" ")}>
                 {run.argv.join(" ") || "—"}
@@ -702,6 +732,14 @@ export function Customizer({
     }
   }
 
+  function forget(id: string) {
+    setHistory((list) => list.filter((r) => r.id !== id));
+    if (run?.id === id) {
+      setRun(null); // its preview has nothing left to show
+      setGeneratedFor(null);
+    }
+  }
+
   function load(past: CustomizerRun) {
     setValues(
       Object.fromEntries(
@@ -791,7 +829,7 @@ export function Customizer({
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-muted">{form.enabled ? (form.error ?? t.unavailable) : t.disabled}</p>
           {error && <p className="text-sm text-danger">{error}</p>}
-          <History runs={history} onLoad={load} />
+          <History runs={history} onLoad={load} onDeleted={forget} />
         </Card.Content>
       </Card>
     );
@@ -954,7 +992,7 @@ export function Customizer({
             </div>
           )}
 
-          <History runs={history} onLoad={load} />
+          <History runs={history} onLoad={load} onDeleted={forget} />
         </Card.Content>
       </Card>
     </SampleText.Provider>

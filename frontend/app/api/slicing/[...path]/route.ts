@@ -7,14 +7,14 @@ import { forward, isUuid } from "@/lib/api-proxy";
  */
 const ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^slicers$/ },
-  { method: "GET", pattern: /^catalogs\/UUID\/slicing\/(presets|choice)$/ },
+  { method: "GET", pattern: /^catalogs\/UUID\/slicing\/(presets|choice|spools)$/ },
   { method: "PUT", pattern: /^catalogs\/UUID\/slicing\/(choice|default)$/ },
   { method: "PUT", pattern: /^projects\/UUID\/slicing\/default$/ },
   { method: "GET", pattern: /^catalogs\/UUID\/lab\/(files|slices)$/ },
   { method: "GET", pattern: /^lab\/(source|slices)$/ },
   { method: "POST", pattern: /^slices$/ },
   { method: "GET", pattern: /^slices\/UUID$/ },
-  { method: "POST", pattern: /^slices\/UUID\/(prints|comments)$/ },
+  { method: "POST", pattern: /^slices\/UUID\/(prints|comments|save)$/ },
   { method: "DELETE", pattern: /^slices\/UUID$/ },
   { method: "DELETE", pattern: /^slices\/UUID\/(prints\/latest|comments\/UUID)$/ },
   { method: "GET", pattern: /^admin\/slicers$/ },

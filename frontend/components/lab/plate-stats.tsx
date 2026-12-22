@@ -28,10 +28,20 @@ function Dot({ color }: { color: string | null }) {
   );
 }
 
-function Row({ label, value, strong }: { label: string; value: string | null; strong?: boolean }) {
+function Row({
+  label,
+  value,
+  strong,
+  title,
+}: {
+  label: string;
+  value: string | null;
+  strong?: boolean;
+  title?: string | null;
+}) {
   if (value === null) return null;
   return (
-    <div className={`flex justify-between gap-4 ${strong ? "font-semibold" : ""}`}>
+    <div title={title ?? undefined} className={`flex justify-between gap-4 ${strong ? "font-semibold" : ""}`}>
       <dt className={strong ? "" : "text-white/70"}>{label}</dt>
       <dd className="tabular-nums">{value}</dd>
     </div>
@@ -75,6 +85,11 @@ export function PlateStats({ stats, slotColors }: { stats: SlicePlate; slotColor
           <dl className="flex flex-col gap-1 border-t border-white/20 pt-2">
             <Row label={t.changes} value={stats.filament_changes?.toString() ?? null} />
             <Row label={t.layers} value={stats.layers?.toString() ?? null} />
+            <Row
+              label={t.bed}
+              value={stats.bed_temperature != null ? `${stats.bed_temperature} °C` : null}
+              title={stats.bed_type}
+            />
             <Row label={t.cost} value={money(stats.cost)} />
           </dl>
           <dl className="flex flex-col gap-1 border-t border-white/20 pt-2">

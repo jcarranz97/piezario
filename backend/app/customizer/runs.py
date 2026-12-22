@@ -209,6 +209,23 @@ def _expected(db: Session, run: CustomizerRun) -> float | None:
     return seconds[len(seconds) // 2] if seconds else None
 
 
+def _slices(db: Session, run: CustomizerRun) -> dict[str, int]:
+    """How many slices were made of a run, and how often they were printed."""
+    from app.slicing.models import (  # noqa: PLC0415 — slicing imports the runner
+        SliceJob,
+        SlicePrint,
+    )
+
+    made = (
+        select(SliceJob.id)
+        .join(CustomizerRunFile, CustomizerRunFile.id == SliceJob.run_file_id)
+        .where(CustomizerRunFile.run_id == run.id)
+    )
+    count = select(func.count()).select_from(made.subquery())
+    prints = select(func.count(SlicePrint.id)).where(SlicePrint.job_id.in_(made))
+    return {"slices": db.scalar(count) or 0, "prints": db.scalar(prints) or 0}
+
+
 def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
     files = (
         []
@@ -239,6 +256,7 @@ def _out(db: Session, run: CustomizerRun, *, cache_hit: bool = False) -> RunOut:
         started_at=run.started_at,
         finished_at=run.finished_at,
         expired=run.expired_at is not None,
+        **_slices(db, run),
         files=[
             RunFileOut(id=f.id, rel_path=f.rel_path, size_bytes=f.size_bytes)
             for f in files
@@ -308,7 +326,8 @@ def start(
     return _out(db, run), True
 
 
-def _member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> CustomizerRun:
+def member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> CustomizerRun:
+    """The run, for a member of its catalog; not found for anybody else."""
     run = db.get(CustomizerRun, run_id)
     if run is None:
         raise CustomizerRunNotFoundError
@@ -321,7 +340,7 @@ def _member_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> Customize
 
 def get_run(db: Session, caller: CallerInfo, run_id: uuid.UUID) -> RunOut:
     """Poll one run. Member."""
-    return _out(db, _member_run(db, caller, run_id))
+    return _out(db, member_run(db, caller, run_id))
 
 
 def list_runs(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> list[RunOut]:
@@ -495,7 +514,7 @@ def file_link(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> DownloadLi
     f = db.get(CustomizerRunFile, file_id)
     if f is None:
         raise CustomizerRunNotFoundError
-    run = _member_run(db, caller, f.run_id)
+    run = member_run(db, caller, f.run_id)
     if run.expired_at is not None:
         raise CustomizerRunNotFoundError
     token, expires = signing.sign("runfile", str(f.id), f.content_hash)
