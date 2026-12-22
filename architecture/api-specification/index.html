@@ -878,6 +878,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#post-catalogsidimport" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /catalogs/{id}/import
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#get-catalogsidsyncssync_id" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -943,6 +954,17 @@
     <span class="md-ellipsis">
       
         GET /projects/{id}
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#put-projectsidarchived" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PUT /projects/{id}/archived
       
     </span>
   </a>
@@ -1629,6 +1651,12 @@ inventory and rates from an uploaded <code>catalog.yaml</code> (FR-126).</p>
 </code></pre></div>
 <p><strong>Errors:</strong> <code>409 CATALOG_SLUG_TAKEN</code> (a catalog or a user has the
 name), <code>422 HANDLE_RESERVED</code></p>
+<p>A <code>hosted</code> catalog may carry <code>import_from</code> — <code>repo_url</code>, <code>branch</code>,
+<code>subdirectory</code> and <code>token</code>, as in <code>PUT /catalogs/{id}/source</code> — to start
+from a copy of a repository (FR-324). Its <code>parts</code> says what to bring:
+any of <code>projects</code>, <code>fonts</code>, <code>icons</code>, <code>profiles</code>, <code>filaments</code>,
+<code>supplies</code>, <code>rates</code> and <code>settings</code>, all when left out. The repository is checked first,
+with that endpoint's errors; if it fails, no catalog is created.</p>
 <table>
 <thead>
 <tr>
@@ -1762,6 +1790,15 @@ than at the first sync.</p>
 </code></pre></div>
 <p><strong>Errors:</strong> <code>409 SYNC_ALREADY_RUNNING</code>, <code>409 NOT_A_GITHUB_CATALOG</code>,
 <code>409 SOURCE_NOT_LINKED</code></p>
+<h4 id="post-catalogsidimport">POST /catalogs/{id}/import</h4>
+<p>Copy a repository into a hosted catalog, once (FR-324). <strong>Owner.</strong> The
+body is <code>import_from</code>, above; leaving out <code>token</code> uses the one of a
+failed attempt. <strong>Response:</strong> <code>202 Accepted</code>, as <code>POST /sync</code>.</p>
+<p><strong>Errors:</strong> those of <code>PUT /source</code>, and <code>409 IMPORT_NEEDS_HOSTED</code>,
+<code>409 CATALOG_NOT_EMPTY</code>, <code>409 ALREADY_IMPORTED</code>,
+<code>409 SYNC_ALREADY_RUNNING</code></p>
+<p><code>GET /catalogs/{id}/import</code> (<strong>Member</strong>) returns the repository and
+its latest <code>run</code>, shaped as a sync, or <code>null</code> if there was none.</p>
 <h4 id="get-catalogsidsyncssync_id">GET /catalogs/{id}/syncs/{sync_id}</h4>
 <p>Poll a sync. <strong>Member.</strong> <code>GET /catalogs/{id}/syncs</code> lists recent ones.</p>
 <p><strong>Response:</strong> <code>200 OK</code></p>
@@ -1852,10 +1889,12 @@ resolved.</p>
 <h4 id="get-catalogsidprojects">GET /catalogs/{id}/projects</h4>
 <p>List a catalog's projects. <strong>Member.</strong></p>
 <p><strong>Query:</strong> <code>category</code> (path prefix), <code>tag</code>, <code>capability</code> (repeatable,
-ANDed), <code>search</code>, <code>limit</code>, <code>offset</code>. Order: declared <code>date</code>
+ANDed), <code>search</code>, <code>archived</code> (<code>true</code> adds the archived ones, left out by
+default), <code>limit</code>, <code>offset</code>. Order: declared <code>date</code>
 descending (undated last), then <code>content_updated_at</code>, then title. The
 response carries <code>facets</code> — category, tag and capability counts across
-the whole catalog — for the filter controls.</p>
+the projects it may show — for the filter controls, and
+<code>archived_count</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">{</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="p">{</span>
@@ -1871,13 +1910,15 @@ the whole catalog — for the filter controls.</p>
 <a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">      </span><span class="nt">"has_printable_files"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">      </span><span class="nt">"declared_date"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14"</span><span class="p">,</span>
 <a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="w">      </span><span class="nt">"content_updated_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-11-14T11:02:00Z"</span><span class="p">,</span>
-<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">      </span><span class="nt">"server_only"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
-<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">  </span><span class="p">],</span>
-<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
-<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
-<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
-<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="p">}</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="w">      </span><span class="nt">"server_only"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="w">      </span><span class="nt">"archived"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a><span class="w">  </span><span class="p">],</span>
+<a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a><span class="w">  </span><span class="nt">"archived_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a><span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="p">,</span>
+<a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">24</span><span class="p">,</span>
+<a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-11-24" name="__codelineno-11-24" href="#__codelineno-11-24"></a><span class="p">}</span>
 </code></pre></div>
 <h4 id="get-catalogsidprojectsby-path">GET /catalogs/{id}/projects/by-path</h4>
 <p><code>?path=keychains/ysisi</code> → <code>{ "project": {…}, "redirect_to": null }</code>, or
@@ -1891,6 +1932,9 @@ components, supply lines, files grouped by kind (each with <code>origin</code>:
 <code>customize_schema</code> and <code>customize_enabled</code> flag. <code>editable</code> says whether
 the server owns its text: true for a server-only project and for every
 project of a hosted catalog.</p>
+<h4 id="put-projectsidarchived">PUT /projects/{id}/archived</h4>
+<p><code>{ "archived": true }</code> puts a project away, <code>false</code> brings it back
+(FR-325). <strong>Member; any project.</strong> Returns the project's detail.</p>
 <h4 id="projects-the-server-owns">Projects the server owns</h4>
 <p>A member can create a project in any catalog (FR-055, FR-293). In a
 GitHub-backed catalog it is <strong>server-only</strong> (<code>server_only: true</code>) until a

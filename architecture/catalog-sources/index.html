@@ -887,6 +887,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-copy-made-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A copy made once
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#upload-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1202,6 +1213,8 @@ cannot change afterwards without being re-imported (FR-023).</p>
 </tr>
 </tbody>
 </table>
+<p>A <strong>hosted</strong> catalog may also <strong>start from a copy</strong> of a repository
+(FR-324): see <a href="#a-copy-made-once">below</a>.</p>
 <p><strong>Printable files come mostly from uploads</strong>, whichever the source. A
 repository carries the recipe — READMEs, generator scripts,
 <code>catalog.yaml</code>, cover images — and the platform stores the <code>.3mf</code>,
@@ -1580,6 +1593,33 @@ echoed on a failure can leak it (FR-205). Host git config, credential
 helpers and prompts are disabled, and Git LFS pointers are left as
 pointers.</p>
 <hr />
+<h2 id="a-copy-made-once">A copy made once</h2>
+<p>An owner can fill a hosted catalog from a repository when creating it,
+or later while it has no projects (FR-324). It is an ordinary sync, with
+the same importer, followed in the <strong>same transaction</strong> by letting go:</p>
+<ul>
+<li>every file and asset it brought becomes the server's own (<code>upload</code>),
+  so it is edited, replaced and deleted there;</li>
+<li>the catalog takes <code>exclude</code> and <code>output_dirs</code> from <code>catalog.yaml</code>,
+  as later uploads read them from the catalog;</li>
+<li>the inventory is no longer compared with the file, though a downloaded
+  <code>catalog.yaml</code> keeps its comments and other keys;</li>
+<li>the token is erased and the source deactivated. The row stays, to say
+  on <strong>Settings</strong> which repository and commit it came from.</li>
+</ul>
+<p>The owner chooses what to bring (<code>parts</code>): projects, fonts, icons,
+slicer profiles, filaments, supplies, rates, and the folder settings.
+What is left out is as if the repository did not have it. Projects
+always bring the folder settings, as files uploaded to them later must
+be sorted by the same folders.</p>
+<p>A linked source on a hosted catalog is what marks a copy; it is never
+scheduled, and <code>POST /sync</code> refuses it. The address, branch and token
+are checked before a new catalog is saved, so a wrong one leaves none
+behind. If a project appears while the copy is on its way, it stops with
+<code>CATALOG_NOT_EMPTY</code> and touches nothing. Files the repository ignores,
+usually <code>.stl</code> and <code>.3mf</code>, are not in the copy either and are uploaded
+afterwards.</p>
+<hr />
 <h2 id="upload-the-pipeline">Upload: the pipeline</h2>
 <div class="mermaid">sequenceDiagram
     autonumber
@@ -1641,6 +1681,11 @@ stored once (FR-084).</p>
 <td>Add printable files to a project</td>
 <td>Project → <strong>Files</strong></td>
 <td><strong>Upload</strong>; keep sliced files under <code>out/</code></td>
+</tr>
+<tr>
+<td>Leave git, keeping what a repository has</td>
+<td>New catalog → <strong>Uploaded here, starting from a copy</strong></td>
+<td>The repository, and a token if it is private</td>
 </tr>
 <tr>
 <td>Start a catalog without git</td>
