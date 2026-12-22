@@ -118,13 +118,20 @@ def batch_of(rel_path: str) -> str | None:
     return parts[1] if len(parts) > 2 else None  # noqa: PLR2004
 
 
-def _materials(filaments: object) -> tuple[engine.SliceMaterial, ...]:
-    """What a slice summary says of each filament."""
+def _materials(
+    filaments: object, spools: dict[int, str] | None = None
+) -> tuple[engine.SliceMaterial, ...]:
+    """What a slice summary says of each filament.
+
+    ``spools`` are the inventory filaments given to its slots in the Lab;
+    a file saved from there carries them itself.
+    """
     return tuple(
         engine.SliceMaterial(
             type=str(m["type"]) if m.get("type") else None,
             grams=_dec(m.get("grams")),
             color=_color(m.get("color")),
+            filament_id=m.get("filament_id") or (spools or {}).get(m.get("slot", 0)),
         )
         for m in (filaments if isinstance(filaments, list) else [])
         if isinstance(m, dict)
@@ -147,7 +154,7 @@ def _unsaved(db: Session, project: Project) -> list[engine.PrintFile]:
             batch=None,
             grams=_dec(j.summary.get("grams")),
             seconds=j.summary.get("seconds"),
-            materials=_materials(j.summary.get("filaments")),
+            materials=_materials(j.summary.get("filaments"), j.spools),
             unsaved=True,
         )
         for j in rows
@@ -285,6 +292,98 @@ def chosen_filament(
     )
 
 
+def _norm(material: str | None) -> str:
+    return (material or "").strip().lower()
+
+
+def _matching(
+    material: str | None, project: Project, state: inventory.State
+) -> Filament | None:
+    """The filament a material is taken to be printed with.
+
+    The project's preferred one if it is of that material, else the first
+    by name that has a price.
+    """
+    found = sorted(
+        (
+            f
+            for f in state.filaments.values()
+            if f.price_per_kg is not None
+            and _norm(f.material)
+            and _norm(f.material) == _norm(material)
+        ),
+        key=lambda f: f.name.lower(),
+    )
+    preferred = sections.kebab(project.preferred_filament_key or "")
+    return next((f for f in found if f.key == preferred), found[0] if found else None)
+
+
+def _with_filaments(
+    files: list[engine.PrintFile],
+    project: Project,
+    state: inventory.State,
+    filament: Filament | None,
+    *,
+    asked: bool,
+) -> tuple[engine.PrintFile, ...]:
+    """Each slot with the inventory filament that prices it (FR-323).
+
+    A filament asked for on the card wins, then the spool the slot was
+    given in the Lab. A project that declares no materials takes them
+    from its slices, each priced by a filament of its own material.
+    """
+    by_id = {str(f.id): f for f in state.filaments.values()}
+
+    def pick(m: engine.SliceMaterial) -> Filament | None:
+        if asked and (filament is None or project.materials):
+            return filament
+        if asked and filament and _norm(filament.material) == _norm(m.type):
+            return filament
+        spool = by_id.get(m.filament_id or "")
+        if spool is not None and spool.price_per_kg is not None:
+            return spool
+        return filament if project.materials else _matching(m.type, project, state)
+
+    def priced(m: engine.SliceMaterial) -> engine.SliceMaterial:
+        f = pick(m)
+        return replace(
+            m,
+            filament_id=str(f.id) if f else None,
+            per_kg=f.price_per_kg if f else None,
+        )
+
+    return tuple(
+        replace(f, materials=tuple(priced(m) for m in f.materials)) for f in files
+    )
+
+
+def _main_filament(p: engine.Project, state: inventory.State) -> Filament | None:
+    """The filament that prices the most of a project's grams."""
+    grams: dict[str, Decimal] = {}
+    for m in (m for f in p.files for m in f.materials if m.filament_id):
+        key = str(m.filament_id)
+        grams[key] = grams.get(key, Decimal(0)) + (m.grams or Decimal(0))
+    main = max(grams, key=lambda k: grams[k], default=None)
+    return next((f for f in state.filaments.values() if str(f.id) == main), None)
+
+
+def _card_options(
+    project: Project, p: engine.Project, state: inventory.State
+) -> list[Filament]:
+    """The filaments the card offers: of its materials, and those in use."""
+    used = [m for f in p.files for m in f.materials]
+    wanted = {_norm(m) for m in project.materials or [m.type for m in used]} - {""}
+    ids = {m.filament_id for m in used}
+    return sorted(
+        (
+            f
+            for f in state.filaments.values()
+            if _norm(f.material) in wanted or str(f.id) in ids
+        ),
+        key=lambda f: f.name.lower(),
+    )
+
+
 def facts(  # noqa: PLR0913 — the project and how much of it to count
     db: Session,
     project: Project,
@@ -293,8 +392,12 @@ def facts(  # noqa: PLR0913 — the project and how much of it to count
     *,
     include: tuple[str, ...] | None = None,
     components: engine.Components | None = None,
+    asked: bool = False,
 ) -> engine.Project:
     """The engine's view of the project.
+
+    ``asked`` says that ``filament`` was picked on the card, rather than
+    the one the project starts with.
 
     ``include`` limits a component to the cost parts its kit line brings
     (FR-095, FR-096); None counts everything, as the project's own card.
@@ -305,8 +408,11 @@ def facts(  # noqa: PLR0913 — the project and how much of it to count
     def counts(part: str) -> bool:
         return include is None or part in include
 
+    def slots(files: list[engine.PrintFile]) -> tuple[engine.PrintFile, ...]:
+        return _with_filaments(files, project, state, filament, asked=asked)
+
     out = engine.Project(
-        files=tuple(_print_files(db, project)),
+        files=slots(_print_files(db, project)),
         supplies=_lines(state, extra.get("supplies")) if counts("supplies") else (),
         packaging=_lines(state, extra.get("packaging")) if counts("packaging") else (),
         failure_risk=project.failure_risk,
@@ -317,7 +423,10 @@ def facts(  # noqa: PLR0913 — the project and how much of it to count
         shipping_cost=project.shipping_cost if counts("shipping") else Decimal(0),
         markup_percent=markup,
         discount_percent=discount,
-        filament_per_kg=filament.price_per_kg if filament else None,
+        # With no materials declared, only a slot's own filament prices it.
+        filament_per_kg=filament.price_per_kg
+        if filament and project.materials
+        else None,
         components=components or engine.Components(),
         has_components=components is not None,
     )
@@ -331,7 +440,7 @@ def facts(  # noqa: PLR0913 — the project and how much of it to count
         cost = engine.compute(p, rates)
         return cost.groups[0].landed if cost else Decimal(0)
 
-    guesses = [replace(out, files=(f,)) for f in _unsaved(db, project)]
+    guesses = [replace(out, files=(f,)) for f in slots(_unsaved(db, project))]
     return max(guesses, key=landed, default=out)
 
 
@@ -449,6 +558,7 @@ class Priced:
     rates: engine.Rates
     state: inventory.State
     filament: Filament | None
+    options: list[Filament]
     kit: kits.Rollup | None
     unsaved: UnsavedSlice | None
 
@@ -460,13 +570,21 @@ def compute(db: Session, project: Project, filament_key: str | None = None) -> P
     filament = chosen_filament(project, state, filament_key)
     kit = kits.roll_up(db, project, state, rates)
     project_facts = facts(
-        db, project, state, filament, components=kit.totals if kit else None
+        db,
+        project,
+        state,
+        filament,
+        components=kit.totals if kit else None,
+        asked=filament_key is not None,
     )
+    if filament_key is None:
+        filament = _main_filament(project_facts, state) or filament
     return Priced(
         engine.compute(project_facts, rates),
         rates,
         state,
         filament,
+        _card_options(project, project_facts, state),
         kit,
         _unsaved_out(db, project_facts),
     )
@@ -535,7 +653,7 @@ def cost_card(
             FilamentOption(
                 key=f.key, name=f.name, material=f.material, price_per_kg=f.price_per_kg
             )
-            for f in filament_options(project, state)
+            for f in priced.options
         ],
         groups=[_group_out(g) for g in cost.groups],
         lines=lines,

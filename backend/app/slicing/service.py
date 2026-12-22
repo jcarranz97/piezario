@@ -1622,12 +1622,10 @@ def _plate_of(name: str) -> int | None:
 def _spool_prices(db: Session, job: SliceJob) -> dict[int, Decimal]:
     """What the spools given to the slots cost a kilogram today, by slot."""
     out: dict[int, Decimal] = {}
-    for slot, preset in enumerate(job.presets.get("filaments") or [], 1):
-        spool = preset.get("spool") if isinstance(preset, dict) else None  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        if spool:
-            f = db.get(Filament, uuid.UUID(str(spool["filament_id"])))
-            if f is not None and f.price_per_kg is not None:
-                out[slot] = f.price_per_kg
+    for slot, filament_id in job.spools.items():
+        f = db.get(Filament, uuid.UUID(filament_id))
+        if f is not None and f.price_per_kg is not None:
+            out[slot] = f.price_per_kg
     return out
 
 
@@ -1872,6 +1870,7 @@ def save_to_project(
             key=result.storage_key,
             sha=result.content_hash,
             size=result.size_bytes,
+            spools=job.spools,
         )
     return _out(db, job, caller.user.id)
 

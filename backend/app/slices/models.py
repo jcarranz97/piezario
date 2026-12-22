@@ -53,6 +53,7 @@ class SliceSummary(Base):
     nozzle: Mapped[str | None] = mapped_column(String(60))
     supports: Mapped[bool | None] = mapped_column(Boolean)
     # [{"slot": 1, "type": "PLA", "grams": 12.4, "metres": 4.1, "color": "#F5C542"}]
+    # and "filament_id", the inventory's, when it was saved from the Lab.
     filaments: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list
     )

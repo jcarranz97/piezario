@@ -32,6 +32,14 @@ function usePricing(onCard: (card: Card_ | null) => void) {
   return { pending, error, confirm, setConfirm, run };
 }
 
+/**
+ * The filament picked on the card, if one was. Undefined leaves each slot
+ * its own; sending the one the card shows would price every slot with it.
+ */
+function useAskedFilament(): string | undefined {
+  return useSearchParams().get("filament") ?? undefined;
+}
+
 function pct(value: string | null): string {
   if (value === null) return "—";
   const n = Number(value);
@@ -155,6 +163,18 @@ function grams(value: string | null): string {
   return value === null ? "—" : `${Number(Number(value).toFixed(1))} g`;
 }
 
+/**
+ * The per-kg rate a file was priced at; null when several filaments each
+ * have their own, listed below it. A file with no breakdown was priced at
+ * the chosen filament's rate, or else the catalog's default.
+ */
+function fileRate(card: Card_, f: CostGroup["files"][number]): string | null {
+  if (f.filament === null || f.materials.length > 1) return null;
+  if (f.materials.length === 1) return f.materials[0].rate;
+  const chosen = card.filament_options.find((o) => o.key === card.filament_key);
+  return chosen?.price_per_kg ?? card.rates.filament_per_kg;
+}
+
 function Lines({ lines, currency }: { lines: CostLine[]; currency: string }) {
   const { dict } = useI18n();
   return (
@@ -185,13 +205,11 @@ function PriceRow({
   group,
   currency,
   projectId,
-  filamentKey,
   onCard,
 }: {
   group: CostGroup;
   currency: string;
   projectId: string;
-  filamentKey: string;
   onCard: (card: Card_ | null) => void;
 }) {
   const { dict } = useI18n();
@@ -199,6 +217,7 @@ function PriceRow({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const { pending, error, confirm, setConfirm, run } = usePricing(onCard);
+  const filamentKey = useAskedFilament();
   // A kit's price moves its discount even when it adds no cost itself.
   const isKit = group.rows.components !== null;
   const adjustable = Number(isKit ? group.landed : group.own_landed) > 0;
@@ -382,35 +401,38 @@ function GroupRows({
             ]}
             note={perUnit.trim() || undefined}
           />
-          {group.files.map((f) => (
-            <div key={f.file_id}>
-              <Detail
-                name={shortName(f.rel_path)}
-                title={f.rel_path}
-                meta={grams(f.grams)}
-                amount={money(c, f.filament)}
-              />
-              {f.materials.length > 1 &&
-                f.materials.map((m, i) => (
-                  <Detail
-                    key={i}
-                    indent
-                    name={
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className="inline-block size-3 shrink-0 rounded-full border border-separator"
-                          style={{ backgroundColor: m.color ?? "transparent" }}
-                          aria-hidden
-                        />
-                        {`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
-                      </span>
-                    }
-                    meta={grams(m.grams)}
-                    amount={money(c, m.cost)}
-                  />
-                ))}
-            </div>
-          ))}
+          {group.files.map((f) => {
+            const rate = fileRate(card, f);
+            return (
+              <div key={f.file_id}>
+                <Detail
+                  name={shortName(f.rel_path)}
+                  title={f.rel_path}
+                  meta={rate === null ? grams(f.grams) : `${grams(f.grams)} @ ${money(c, rate)}/kg`}
+                  amount={money(c, f.filament)}
+                />
+                {f.materials.length > 1 &&
+                  f.materials.map((m, i) => (
+                    <Detail
+                      key={i}
+                      indent
+                      name={
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className="inline-block size-3 shrink-0 rounded-full border border-separator"
+                            style={{ backgroundColor: m.color ?? "transparent" }}
+                            aria-hidden
+                          />
+                          {`${m.type ?? "?"} @ ${money(c, m.rate)}/kg`}
+                        </span>
+                      }
+                      meta={grams(m.grams)}
+                      amount={money(c, m.cost)}
+                    />
+                  ))}
+              </div>
+            );
+          })}
         </Row>
       )}
       {r.machine !== null && (
@@ -515,7 +537,6 @@ function GroupRows({
         group={group}
         currency={c}
         projectId={projectId}
-        filamentKey={card.filament_key ?? "-"}
         onCard={onCard}
       />
       {group.effective_markup_percent !== null &&
@@ -540,6 +561,7 @@ function PricingNote({
   const { dict } = useI18n();
   const t = dict.costing;
   const { pending, error, run } = usePricing(onCard);
+  const filamentKey = useAskedFilament();
   const p = card.pricing;
   if (p.markup !== "web" && p.discount !== "web") {
     return <p className="text-xs text-muted">{t.source[p.markup]}</p>;
@@ -556,7 +578,7 @@ function PricingNote({
         variant="secondary"
         className="self-start"
         isDisabled={pending}
-        onPress={() => run({ reset: true, filament_key: card.filament_key ?? "-" }, projectId)}
+        onPress={() => run({ reset: true, filament_key: filamentKey }, projectId)}
       >
         {t.useReadme}
       </Button>

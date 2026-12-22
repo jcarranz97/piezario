@@ -158,6 +158,15 @@ class SliceJob(Base):
         DateTime(timezone=True), nullable=False, default=utcnow
     )
 
+    @property
+    def spools(self) -> dict[int, str]:
+        """The inventory filament's id given to each slot that has one."""
+        return {
+            slot: str(preset["spool"]["filament_id"])
+            for slot, preset in enumerate(self.presets.get("filaments") or [], 1)
+            if isinstance(preset, dict) and preset.get("spool")
+        }
+
 
 class SliceJobFile(Base):
     """One file a slice produced, stored by content hash."""
