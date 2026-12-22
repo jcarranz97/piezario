@@ -188,7 +188,9 @@ Generated files are an **artifact of a request, never catalog content**
   member of the catalog, with who asked for them and with which
   parameters;
 - they are kept 30 days after their last download, then deleted; the
-  run's parameters stay, so it can be regenerated (FR-279).
+  run's parameters stay, so it can be regenerated (FR-279). A file saved
+  into the project, or needed by one of its versions (FR-326), outlives
+  the run.
 
 A generated `.3mf` is not sliced, so it has no grams or seconds of its
 own, and no cost card is shown for it. Its real cost comes from slicing

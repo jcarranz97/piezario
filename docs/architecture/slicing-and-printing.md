@@ -362,7 +362,8 @@ generated file (FR-279) — 30 days after it was last opened, downloaded or
 printed. What is kept is the `.gcode.3mf` and each plate's G-code on its
 own, for the Lab's preview. "Save to project" uploads it into the project's `out/` like any
 hosted upload, after which it is the project's slice data and drives its
-cost card (FR-307).
+cost card (FR-307). It makes a version of the project (Phase 9, FR-326),
+so the slice it replaces can be brought back.
 
 ---
 
@@ -582,9 +583,8 @@ Slicers page links to that release and its source.
 
 Each is the first task of its part of the phase.
 
-- **The Snapmaker U1's API.** Confirm it exposes Moonraker on the LAN as
-  Snapmaker Orca's upload uses it, and what it reports about its
-  toolheads' filaments.
-- **Bambu firmware.** Which models and firmware versions in the house
-  need Developer mode for LAN control, and whether the A1's MQTT
-  differs from the P1S's.
+- ~~**The Snapmaker U1's API.**~~ It exposes Moonraker on the LAN, and
+  reports the material and colour in each toolhead.
+- **Bambu firmware.** A P1S on 01.11 gives its status in any mode, and
+  takes prints with LAN Only and Developer mode on. Whether an A1's MQTT
+  differs is still not known: none has been tried.

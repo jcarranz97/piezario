@@ -67,12 +67,13 @@ frontend/
 │   ├── login/  logout/route.ts
 │   ├── page.tsx                        # home: the only catalog, or the list
 │   ├── catalogs/                       # the user's catalogs, "New catalog"
-│   ├── settings/{account,tokens}/      # password, API tokens for the bot
+│   ├── settings/{account,tokens}/      # password, API tokens for pz and the bot
 │   ├── admin/users/                    # create, reset, deactivate (admin only)
 │   ├── api/{download,upload}/          # route handlers that inject the token
 │   └── [catalog]/                      # catalog slug — LAST segment
 │       ├── page.tsx                    # the project grid
 │       ├── projects/[...path]/         # project detail, by path with redirects
+│       ├── versions/[...path]/         # a project's history (Phase 9)
 │       ├── fonts/  icons/
 │       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
 │       ├── sync/                       # source, sync status, sync review
@@ -389,6 +390,25 @@ broke (NFR-015):
 On a project of a GitHub-backed catalog the Files tab shows the
 repository's text files read-only and an **Upload** area for printable
 files, which go under `out/` by default (FR-050).
+
+## Versions
+
+Phase 9 (FR-328 – FR-331). The project page shows its current version and
+who made it, and leads to **Versions**: a list, latest first, each with
+its description, author, time, whether it came from the terminal or the
+web, and the files it added, changed, renamed and removed. A version
+opens to its files; text is read and compared in the page, as escaped
+text like any other file, and the rest is downloaded through a signed
+link. **Go back to this version** asks first, and says that it makes a
+new one.
+
+Tokens are made in **Settings → API tokens**, which shows a token once,
+with the `pz login` line to paste it into. The catalog's settings have
+**Space**, for owners: choose what to purge, read the report, confirm.
+
+A tab left open can be behind: saving a README sends the version it was
+opened at, and `OUT_OF_DATE` is shown as "this project changed
+meanwhile", with the text kept.
 
 ## Customizer
 

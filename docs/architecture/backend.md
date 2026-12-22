@@ -27,7 +27,12 @@ see [`mcp-server.md`](mcp-server.md).
   into the standard `{success, error}` envelope.
 - **Soft deletes only** — the shared `BaseModel` supplies `id`,
   `created_at`, `updated_at` and `active`. Nothing user-created is ever
-  passed to `db.delete()` (NFR-018).
+  passed to `db.delete()`; NFR-018 lists the two exceptions.
+- **Every change to a project's files records a version** (Phase 9,
+  FR-326) — whatever writes `project_files` or moves a project the server
+  owns calls `versions.record()` in the same transaction. A new way of
+  changing a project that forgets it leaves a hole in the history, so the
+  test suite goes through all of them.
 - **The database is the catalog** — the file store holds bytes and is
   never scanned to answer a question. Every field a page renders comes
   from a row (NFR-019, NFR-004).
@@ -57,7 +62,7 @@ backend/
 │   ├── bootstrap.py            # default admin, dev seed — run in lifespan
 │   ├── auth/                   # JWT issuance, login, password change
 │   ├── users/                  # admin: create, reset, deactivate, roles
-│   ├── tokens/                 # personal API tokens for MCP
+│   ├── tokens/                 # personal API tokens for pz and MCP (Phase 9)
 │   ├── catalogs/               # catalog CRUD, members
 │   ├── sources/                # GitHub link, token, sync orchestration
 │   │   ├── git.py              # ls-remote + capped clone; the token stays out of argv
@@ -74,6 +79,7 @@ backend/
 │   │   └── threemf.py          # slice-summary extraction
 │   ├── projects/               # Project, ProjectFile, components, path history
 │   ├── uploads/                # multipart + zip ingest
+│   ├── versions/               # history, push, restore, purge (Phase 9)
 │   ├── downloads/              # signed URLs, archives
 │   ├── inventory/              # filaments, supplies, purchases (per catalog)
 │   ├── costing/                # the pricing engine — pure functions, no I/O
@@ -292,10 +298,11 @@ Caller = Annotated[Caller, Depends(get_caller)]  # cookie JWT or API token
 ```
 
 `get_caller` accepts either the session cookie (channel `web`) or an
-`Authorization: Bearer pz_…` API token (channel `mcp`), looks the token
-up by its hash, refuses revoked tokens and deactivated users, and
-touches `last_used_at`. Every route that the MCP server may call takes a
-`Caller`; admin routes take `AdminUser` and are cookie-only.
+`Authorization: Bearer pz_…` API token (channel `cli` or `mcp`, as the
+token says), looks the token up by its hash, refuses revoked tokens and
+deactivated users, and touches `last_used_at`. Every route that `pz` or
+the MCP server may call takes a `Caller`. Admin routes, token routes and
+those that move a printer take a session only (FR-339).
 
 ### `app/permissions.py` — the membership gate
 
@@ -419,6 +426,15 @@ verifies it and streams the file. For `S3` it is a presigned URL. A
 download is always: membership check → mint a short-lived signed URL for
 that one key → redirect (FR-167 – FR-169).
 
+### What keeps a stored file
+
+Because many rows share one object, nothing deletes bytes without asking
+`referenced(key)`, the one function that knows every table pointing at
+the store. From Phase 9 the versions of a project count too, so an expiry
+or a deleted slice cannot take a file that an old version needs. The
+whole rule is in
+[`versions-and-cli.md`](versions-and-cli.md#what-keeps-a-stored-file-alive).
+
 ## Background Jobs
 
 Every expensive operation is a job, never a request (NFR-003). The
@@ -437,6 +453,7 @@ by a worker that died, so a catalog never sticks at "Syncing…".
 | `introspect_customizer` | sync or upload touching a generator | Read the click parameters in the sandbox (FR-272) |
 | `run_customizer` | a member presses Generate | Assemble the run directory, launch the sandbox, collect `out/` (FR-274 – FR-277) |
 | `expire_generated` | daily | Delete generated files past 30 days (FR-279) |
+| `drop_unclaimed` | daily | Delete bytes sent for a push that never came, after seven days (Phase 9) |
 | `reconcile_counters` | nightly | Recompute `catalogs.*_count` and `total_bytes` (FR-035) |
 
 Jobs are idempotent and record their outcome. A failed job leaves the

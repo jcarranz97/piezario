@@ -145,6 +145,11 @@ mcp-server/
    selector, not the ingress IP: the ingress address is DNATed to the
    Traefik pod, so an `ipBlock` on it never matches.
 
+Tokens are shared with the `pz` command line and arrive with it, in
+Phase 9. One made for the bot is audited as `mcp`, one for a terminal as
+`cli`. Neither can manage accounts or tokens, or move a printer (FR-339),
+so the limits of FR-289 and FR-317 hold even if a tool here were wrong.
+
 The token acts as the user who created it. A bot shared by several members
 can hold one token per person, or one shared token from an account made for
 the bot and added to the catalog as an editor; the second keeps the

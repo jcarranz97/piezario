@@ -21,6 +21,8 @@ cannot change afterwards without being re-imported (FR-023).
 | Access | Public: anonymous clone. Private: a read-only token | Ours already |
 | Who edits text | Members, via git | Members, in the browser |
 | Text edits in the UI | Rejected — `CATALOG_IS_READ_ONLY` | Allowed |
+| Work from a terminal | git, and a sync | [`pz`](versions-and-cli.md): clone and push (Phase 9) |
+| History | The repository's | Numbered versions of each project (Phase 9) |
 | Typical use | The catalog already lives in a repository | A catalog of downloaded STLs with no scripts |
 
 A **hosted** catalog may also **start from a copy** of a repository
@@ -499,6 +501,8 @@ stored once (FR-084).
 | See which projects still lack files | Catalog → **Sync** | The count of projects with no printable files |
 | Pull a commit in now | Catalog → **Sync** | **Sync now** |
 | Rename a project without breaking kits | Rename the folder in git | The sync detects the move (FR-220) |
+| Edit a hosted catalog in a folder, with any tool (Phase 9) | A terminal | `pz clone`, then `pz push -m "…"` |
+| Undo a change in a hosted catalog (Phase 9) | Project → **Versions** | **Go back to this version** |
 | Add a font or icon without a commit | Catalog → **Fonts** / **Icons** | **Add fonts** / **Add icons**, or **Search online** and **Save** |
 
 ### Everyday problems
