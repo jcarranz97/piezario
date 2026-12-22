@@ -12,7 +12,6 @@ import {
   ColorSwatchPicker,
   Label,
   ListBox,
-  ProgressBar,
   Select,
   Switch,
   Tooltip,
@@ -20,7 +19,7 @@ import {
 import type { KeyboardEvent } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { LuDownload, LuFlaskConical, LuPlus, LuRefreshCw, LuSettings2, LuX } from "react-icons/lu";
 
 import { saveCustomizerDefaultsAction, setCustomizerEnabledAction } from "@/actions/customizer.action";
@@ -30,6 +29,7 @@ import { assetUrl, formatBytes } from "@/lib/urls";
 import type { CustomizerForm, CustomizerParam, CustomizerRun } from "@/lib/types";
 
 import { MeshPreview } from "./mesh-preview";
+import { RunProgress, SLICEABLE } from "./run-progress";
 
 /**
  * The customizer: a form built from a generator's own click options,
@@ -527,74 +527,6 @@ function seconds(run: CustomizerRun): string {
   return ((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000).toFixed(1);
 }
 
-/** Seconds since an ISO time, ticking while mounted. */
-function useElapsed(since: string | null): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
-  return since ? Math.max(0, (now - Date.parse(since)) / 1000) : 0;
-}
-
-/**
- * Where a run is. The scripts report no progress of their own, so the
- * bar measures time against this project's usual run and stops short of
- * full; the stage and the script's latest output say what is happening.
- */
-function RunProgress({ run }: { run: CustomizerRun }) {
-  const { dict } = useI18n();
-  const t = dict.customizer;
-  const elapsed = useElapsed(run.started_at ?? run.created_at);
-  const expected = run.expected_seconds;
-  const queued = run.status === "queued";
-  const stage = queued ? "queued" : (run.stage ?? "preparing");
-  const label =
-    queued && run.position ? `${t.stages.queued} · ${t.queued.replace("{n}", String(run.position))}` : t.stages[stage];
-  const secs = elapsed.toFixed(0);
-  const timing = queued
-    ? t.elapsed.replace("{s}", secs)
-    : expected
-      ? elapsed > expected * 1.1
-        ? t.overdue.replace("{s}", secs)
-        : t.elapsedOf.replace("{s}", secs).replace("{total}", expected.toFixed(0))
-      : t.elapsed.replace("{s}", secs);
-  const percent = !queued && expected ? Math.min(95, (elapsed / expected) * 100) : null;
-  const lines = (run.log_tail ?? "")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line) => line.trim() !== "")
-    .slice(-6);
-  return (
-    <div className="flex flex-col gap-2">
-      <ProgressBar
-        aria-label={label}
-        value={percent ?? undefined}
-        isIndeterminate={percent === null}
-        className="flex flex-col gap-1"
-      >
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="font-medium">
-            {label}
-            {percent !== null && ` · ${percent.toFixed(0)}%`}
-          </span>
-          <span className="text-xs text-muted tabular-nums">{timing}</span>
-        </div>
-        <ProgressBar.Track>
-          <ProgressBar.Fill />
-        </ProgressBar.Track>
-      </ProgressBar>
-      {lines.length > 0 && (
-        <pre className="max-h-36 overflow-auto rounded-lg border border-separator p-2 text-xs text-muted">
-          {lines.join("\n")}
-        </pre>
-      )}
-    </div>
-  );
-}
-
-const SLICEABLE = /^(?!.*\.gcode\.3mf$).*\.(3mf|stl)$/i;
-
 function RunFiles({ run }: { run: CustomizerRun }) {
   const { dict } = useI18n();
   const params = useParams<{ catalog: string }>();
@@ -678,6 +610,8 @@ export function Customizer({
 }) {
   const { dict } = useI18n();
   const t = dict.customizer;
+  const router = useRouter();
+  const { catalog: slug } = useParams<{ catalog: string }>();
   const [form, setForm] = useState(initialForm);
   const { basic, advanced } = form;
   const allParams = useMemo(() => [...basic, ...advanced.flatMap((group) => group.params)], [basic, advanced]);
@@ -739,7 +673,8 @@ export function Customizer({
     return () => clearInterval(timer);
   }, [run, remember]);
 
-  async function generate() {
+  /** Queue a run; with ``inLab``, follow it from the Lab instead of here. */
+  async function generate(inLab = false) {
     setError(null);
     setStarting(true);
     try {
@@ -751,6 +686,10 @@ export function Customizer({
       const body = await response.json();
       if (!response.ok) {
         setError(body?.error?.message ?? dict.errors.generic);
+        return;
+      }
+      if (inLab) {
+        router.push(`/${slug}/lab?run=${(body as CustomizerRun).id}`);
         return;
       }
       setShown(0);
@@ -894,8 +833,12 @@ export function Customizer({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button onPress={generate} isPending={busy}>
+            <Button onPress={() => generate()} isPending={busy}>
               {busy ? t.generating : stale ? t.regenerate : t.generate}
+            </Button>
+            <Button variant="secondary" onPress={() => generate(true)} isDisabled={busy}>
+              <LuFlaskConical className="size-4" aria-hidden />
+              {t.generateInLab}
             </Button>
             {stale ? (
               <span className="text-sm font-medium text-accent">{t.stale}</span>
@@ -997,7 +940,7 @@ export function Customizer({
                       <div className="flex flex-col items-center gap-2 px-4 text-center">
                         <p className="text-sm font-medium">{t.previous}</p>
                         <p className="max-w-xs text-xs text-muted">{t.previousBody}</p>
-                        <Button size="sm" onPress={generate} isPending={busy}>
+                        <Button size="sm" onPress={() => generate()} isPending={busy}>
                           <LuRefreshCw className="size-3.5" />
                           {t.regenerate}
                         </Button>
