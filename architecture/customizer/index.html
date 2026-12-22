@@ -14,7 +14,7 @@
         <link rel="prev" href="../cost-model/">
       
       
-        <link rel="next" href="../mcp-server/">
+        <link rel="next" href="../slicing-and-printing/">
       
       
         
@@ -852,6 +852,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../slicing-and-printing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../mcp-server/" class="md-nav__link">
         
   
@@ -1030,8 +1058,41 @@ dependencies at run time. Instead the platform ships a small set of
 <strong>runtime images</strong> with pinned libraries, and a generator names one
 (FR-275):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">customize</span><span class="p">:</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">runtime</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cad-py312</span><span class="w">         </span><span class="c1"># build123d, trimesh, manifold3d, numpy, click, rich</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">runtime</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">freecad</span><span class="w">           </span><span class="c1"># usually left out; see below</span>
 </code></pre></div>
+<p>Left out, the runtime follows the scripts: a project whose Python files
+import <code>FreeCAD</code>, and none <code>build123d</code>, gets <code>freecad</code>; anything else
+<code>cad-py312</code>. (build123d scripts may call <code>freecadcmd</code> for an optional
+export, which does not make them FreeCAD generators.)</p>
+<p>Besides the project's own files and its declared <code>inputs</code>, a run gets
+the <code>.py</code> files of the projects beside it in the same folder. Generators
+reach next door for shared modules (<code>../mx-keycap/mx_keycap.py</code>), as they
+could when run in place on the desktop. A project whose scripts name
+the <code>fonts</code> or <code>icons</code> folder by path (a default font of
+<code>../../fonts/Overpass/…</code>) also gets that whole tree, laid out as in the
+catalog. A sibling project whose folder name the scripts write as a
+string (<code>HERE.parent / "multi-color" / "Pencil.3mf"</code>) comes whole, not
+just its scripts. Files in a category folder
+itself are not imported, so a module kept there has to move into a
+project and be named in <code>inputs</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Runtime</th>
+<th>Carries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cad-py312</code> (default)</td>
+<td>Python 3.12, build123d, bd_warehouse, trimesh, manifold3d, numpy, scipy, shapely, lib3mf, ezdxf, fonttools, svgpathtools, svgelements, click, rich</td>
+</tr>
+<tr>
+<td><code>freecad</code></td>
+<td>Debian's FreeCAD with <code>freecadcmd</code> on <code>PATH</code>, plus click and rich, for generators whose CLI drives FreeCAD</td>
+</tr>
+</tbody>
+</table>
 <p>Adding a library is a platform release, not a catalog change. That is
 deliberate: a per-catalog dependency build is a supply-chain surface and
 a cold-start cost the first release does not need. A script that
@@ -1091,8 +1152,9 @@ nothing.</p>
   run's parameters stay, so it can be regenerated (FR-279).</li>
 </ul>
 <p>A generated <code>.3mf</code> is not sliced, so it has no grams or seconds of its
-own. Its cost card uses the project's slice summaries, labelled as an
-estimate (FR-281).</p>
+own, and no cost card is shown for it. Its real cost comes from slicing
+it on the server in the Lab
+(<a href="../slicing-and-printing/"><code>slicing-and-printing.md</code></a>, Phase 5).</p>
 <h2 id="controls">Controls</h2>
 <p>Per project, a member can switch the customizer off without editing
 the README, see recent runs with their parameters and outcome, and read

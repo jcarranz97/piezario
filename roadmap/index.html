@@ -611,7 +611,7 @@
   <a href="#phase-4-customizer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 4: Customizer 📅
+        Phase 4: Customizer ✅
       
     </span>
   </a>
@@ -619,10 +619,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#phase-5-mcp-server" class="md-nav__link">
+  <a href="#phase-5-slicing-lab-printing" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 5: MCP Server 📅
+        Phase 5: Slicing, Lab &amp; Printing 📅
       
     </span>
   </a>
@@ -630,10 +630,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#phase-6-polish" class="md-nav__link">
+  <a href="#phase-6-mcp-server" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 6: Polish 💫
+        Phase 6: MCP Server 📅
       
     </span>
   </a>
@@ -641,10 +641,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#phase-7-production" class="md-nav__link">
+  <a href="#phase-7-polish" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Phase 7: Production 📅
+        Phase 7: Polish 💫
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#phase-8-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Phase 8: Production 📅
       
     </span>
   </a>
@@ -971,6 +982,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../architecture/slicing-and-printing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../architecture/mcp-server/" class="md-nav__link">
         
   
@@ -1052,7 +1091,8 @@
 catalog use it to find and download printable files, price prints, and
 generate customized variants. Customers order elsewhere and never see
 it. The ordering below follows that use — a catalog you can open and
-download from first, then prices, then generation, then the bot.</p>
+download from first, then prices, then generation, then slicing and
+printing, then the bot.</p>
 <p>Requirements are numbered in <a href="../requirements/"><code>requirements.md</code></a> and
 cited here as <code>FR-NNN</code>. The schema they imply is in
 <a href="../architecture/database-schema/"><code>architecture/database-schema.md</code></a>.</p>
@@ -1062,15 +1102,17 @@ cited here as <code>FR-NNN</code>. The schema they imply is in
     P2["Phase 2&lt;br/&gt;Catalog Import"]
     P3["Phase 3&lt;br/&gt;Inventory and Cost"]
     P4["Phase 4&lt;br/&gt;Customizer"]
-    P5["Phase 5&lt;br/&gt;MCP Server"]
-    P6["Phase 6&lt;br/&gt;Polish"]
-    P7["Phase 7&lt;br/&gt;Production"]
+    P5["Phase 5&lt;br/&gt;Slicing, Lab, Printing"]
+    P6["Phase 6&lt;br/&gt;MCP Server"]
+    P7["Phase 7&lt;br/&gt;Polish"]
+    P8["Phase 8&lt;br/&gt;Production"]
 
     P0 --&gt; P1 --&gt; P2
     P2 --&gt; P3 --&gt; P5
     P2 --&gt; P4 --&gt; P5
     P5 --&gt; P6
-    P5 --&gt; P7
+    P6 --&gt; P7
+    P6 --&gt; P8
 
     classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
@@ -1078,9 +1120,10 @@ cited here as <code>FR-NNN</code>. The schema they imply is in
     class P0,P1 done
     class P2 now
     class P3,P4 core</div>
-<p>Phases 3 and 4 depend only on Phase 2 and can run in either order. The
-MCP server comes after both, because its useful tools are prices and
-customizer runs. Production needs the MCP server, because remote use
+<p>Phases 3 and 4 depend only on Phase 2 and can run in either order.
+Slicing comes after both: it prices with Phase 3's rates and slices what
+Phase 4 generates. The MCP server comes after slicing, because its
+useful tools are prices, customizer runs and printer status. Production needs the MCP server, because remote use
 goes through the bot, but not the polish.</p>
 <h2 id="guiding-constraints">Guiding Constraints</h2>
 <ul>
@@ -1269,27 +1312,81 @@ members.</p>
       (FR-143, FR-144)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Blended kit markup (FR-146)</li>
 </ul>
-<h2 id="phase-4-customizer">Phase 4: Customizer 📅</h2>
+<h2 id="phase-4-customizer">Phase 4: Customizer ✅</h2>
 <p>Goal: fill a form on a parametric project and download the variant,
 generated on the server. Design:
 <a href="../architecture/customizer/"><code>architecture/customizer.md</code></a>.</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Sandbox runner: separate container, unprivileged, read-only, no
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Sandbox runner: separate container, unprivileged, read-only, no
       network, CPU / memory / time caps (NFR-011)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> First runtime image, <code>cad-py312</code>, with pinned libraries (FR-275)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Introspection at sync and upload; schema stored on the project
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Runtime images <code>cad-py312</code> and <code>freecad</code>, with pinned libraries
+      (FR-275)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Introspection at sync and upload; schema stored on the project
       (FR-272)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>customize.inputs</code> resolution, including another project's
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> <code>customize.inputs</code> resolution, including another project's
       uploaded file; missing inputs reported at sync (FR-274)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Port <code>toArgv</code>: schema validation, <code>from_catalog</code> ids (FR-273)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Run queue, polling, cache by key (FR-276, FR-277)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Generated files under their run, expiry (FR-278, FR-279)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Customizer form on the project page, ported from
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Port <code>toArgv</code>: schema validation, <code>from_catalog</code> ids (FR-273)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Run queue, polling, cache by key (FR-276, FR-277)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Generated files under their run, expiry (FR-278, FR-279)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Customizer form on the project page, ported from
       <code>web/components/model/customizer.tsx</code>, with the 3MF preview</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Disable switch and run history (FR-280)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Estimated cost card on generated output (FR-281)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Disable switch and run history (FR-280)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled checked/><span class="task-list-indicator"></span></label> Saved form values per project, offered after a generation</li>
 </ul>
-<h2 id="phase-5-mcp-server">Phase 5: MCP Server 📅</h2>
+<h2 id="phase-5-slicing-lab-printing">Phase 5: Slicing, Lab &amp; Printing 📅</h2>
+<p>Goal: open any printable file — synced, uploaded or just generated — in
+the browser, slice it on the server with the catalog's own presets, see
+exactly how it will print, and send it to a printer in the house. No
+slicer installed anywhere. Design:
+<a href="../architecture/slicing-and-printing/"><code>architecture/slicing-and-printing.md</code></a>.</p>
+<p>Slicing:</p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Spike: OrcaSlicer, Snapmaker Orca and Bambu Studio slicing
+      headless in a container, resolving <code>inherits</code> against their
+      vendor profiles, exporting <code>.gcode.3mf</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>slicer-base</code> image and the <code>piezario-slicers</code> volume; OrcaSlicer
+      2.5.4, Snapmaker Orca 2.3.5 and Bambu Studio 2.9.2.65 as the
+      first versions (FR-301, FR-318)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <strong>Admin → Slicers</strong>: install from upstream releases, checksum,
+      reference-slice test, activate, roll back, remove (FR-319)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>profiles_dir</code> import and preset resolution in the sandbox, with
+      errors for presets whose parent is missing (FR-299)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Slice jobs: queue, cache, result storage, expiry, "save to
+      project" (FR-302, FR-306, FR-307, FR-308)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Slice summary and cost card from the result, so a generated
+      variant gets its real price (FR-303)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Default presets from the file's own settings, saved slicing
+      defaults, then <code>profiles:</code> (FR-300)</li>
+</ul>
+<p>Lab:</p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Spike: <code>gcode-preview</code> against our own three.js renderer on the
+      largest <code>.gcode.3mf</code> in the catalog; permissive licences only
+      (NFR-027, NFR-029)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <strong>Lab</strong> tab, file picker, recent slices, and <strong>Open in the Lab</strong>
+      on project and generated files (FR-304)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Plate view, options panel with slot-to-filament and spool
+      mapping (FR-300, FR-306)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> G-code preview: layers, moves, playback, colour by feature,
+      filament or speed, per-filament totals (FR-305)</li>
+</ul>
+<p>Printers:</p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Spike: the Snapmaker U1's Moonraker API on the LAN, and Bambu LAN
+      / Developer mode on the house's printers and firmware</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Printer bridge: <code>hostNetwork</code> Deployment, discovery by SSDP, mDNS
+      and subnet probe, network policy (FR-309, NFR-025)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Add, edit and remove printers with encrypted credentials (FR-310,
+      NFR-026)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Live status over MQTT and Moonraker; <strong>Printers</strong> tab (FR-311,
+      NFR-028)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Send to print from the Lab with model, nozzle and filament checks
+      (FR-312)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Per-printer queue with the bed-clear gate; pause, resume, cancel;
+      audit (FR-313 – FR-315)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Print history per printer and per project (FR-316)</li>
+</ul>
+<h2 id="phase-6-mcp-server">Phase 6: MCP Server 📅</h2>
 <p>Goal: the bot can answer "what does the pencil with a name cost" and
 "make one that says Sofia" from outside the house. Design:
 <a href="../architecture/mcp-server/"><code>architecture/mcp-server.md</code></a>.</p>
@@ -1302,19 +1399,23 @@ generated on the server. Design:
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Write tools: record a purchase, set a filament price, set a target
       price, start and poll a customizer run — audited as MCP (FR-288,
       FR-289)</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Printer status, queues and slice results as read tools; no
+      print control from the bot (FR-317)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Compact textual results; signed links for files (FR-290)</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Wire the bot to the in-cluster service, with a network policy that
       lets it reach the MCP server and nothing else (IR-006)</li>
 </ul>
-<h2 id="phase-6-polish">Phase 6: Polish 💫</h2>
+<h2 id="phase-7-polish">Phase 7: Polish 💫</h2>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> S3-compatible storage backend (MinIO) if the disk volume becomes
       limiting (§5)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Slicer profiles as a first-class entity, replacing the free-text
-      <code>profiles</code> list</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Cross-catalog kits, if a second catalog ever appears</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Printer camera snapshots on the Printers tab, where the printer
+      exposes one</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Deduct a finished print's grams from the spools it used</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Editing slicer presets in the browser, written back as uploads</li>
 </ul>
-<h2 id="phase-7-production">Phase 7: Production 📅</h2>
+<h2 id="phase-8-production">Phase 8: Production 📅</h2>
 <p>Goal: the real catalog moves off the desktop app onto
 <code>piezario.dev.lan</code>. Until then everything runs in <code>piezario-dev</code>,
 whose data is disposable.</p>

@@ -1,0 +1,1604 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Hosted catalog platform for makers — organize, share and price your projects">
+      
+      
+      
+      
+        <link rel="prev" href="../customizer/">
+      
+      
+        <link rel="next" href="../mcp-server/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Slicing, Lab & Printing - Piezario Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#slicing-lab-and-printing" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Piezario Documentation" class="md-header__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Piezario Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Slicing, Lab & Printing
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../requirements/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Requirements
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../repository-layout/" class="md-tabs__link">
+          
+  
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Piezario Documentation" class="md-nav__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Piezario Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../requirements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Requirements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository Layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../backend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frontend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../database-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../catalog-sources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog Sources & Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cost-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cost Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../customizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Customizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-pieces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The pieces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Profiles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slicer-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slicer versions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slicing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slicing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Slicing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#choosing-what-to-slice-with" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing what to slice with
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running it
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keeping-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keeping it
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-lab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Lab
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#printers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Printers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Printers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sending-a-print" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending a print
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The queue
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        History
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#licences" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Licences
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="slicing-lab-and-printing">Slicing, Lab and Printing</h1>
+<p>How a member goes from a file in the catalog — synced, uploaded, or just
+generated by the customizer — to real grams, real time, a G-code preview
+and a print running on a printer in the house, from the browser, without
+installing a slicer.</p>
+<p>Today that path leaves Piezario at the download button: the file is
+opened in OrcaSlicer or Snapmaker Orca on someone's desktop, sliced with
+the presets in the catalog's <code>profiles/</code> folder, and sent to the printer
+from there. This page is that path carried onto the server.</p>
+<hr />
+<h2 id="the-pieces">The pieces</h2>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Where it runs</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Profile import</td>
+<td>Sync (backend)</td>
+<td>Reads <code>profiles/</code> into slicer presets (FR-299)</td>
+</tr>
+<tr>
+<td>Slicers</td>
+<td>Sandbox runner</td>
+<td>The real OrcaSlicer, Snapmaker Orca and Bambu Studio, headless, at versions an admin installs and activates from the web (FR-301, FR-318, FR-319)</td>
+</tr>
+<tr>
+<td>Slice jobs</td>
+<td>Worker + sandbox</td>
+<td>Queue, cache, store the result and its slice summary (FR-302, FR-303)</td>
+</tr>
+<tr>
+<td>Lab</td>
+<td>Browser</td>
+<td>Plates, slicing options, G-code preview, send to print (FR-304 – FR-306)</td>
+</tr>
+<tr>
+<td>Printer bridge</td>
+<td>Its own Deployment, on the host network</td>
+<td>Discovery, live status, uploads, print commands (FR-309 – FR-314)</td>
+</tr>
+<tr>
+<td>Print queue</td>
+<td>Postgres, executed by the bridge</td>
+<td>One queue per printer, gated on a clear bed (FR-313)</td>
+</tr>
+</tbody>
+</table>
+<div class="mermaid">flowchart LR
+    subgraph Browser
+        LAB["Lab tab&lt;br/&gt;plates · options · G-code"]
+        PRN["Printers tab&lt;br/&gt;status · queue"]
+    end
+    subgraph Cluster
+        API["FastAPI"]
+        DB[("PostgreSQL")]
+        W["Worker"]
+        SB["Sandbox&lt;br/&gt;slicer runtime"]
+        BR["Printer bridge&lt;br/&gt;hostNetwork"]
+        ST[("File storage")]
+    end
+    subgraph LAN["Local network"]
+        BL["Bambu Lab&lt;br/&gt;P1S · A1 · X1C"]
+        KL["Klipper / Moonraker&lt;br/&gt;Snapmaker U1"]
+    end
+
+    LAB --&gt; API
+    PRN --&gt; API
+    API --&gt; DB
+    W --&gt; SB
+    SB --&gt; ST
+    W --&gt; DB
+    BR --&gt; DB
+    BR --&gt; ST
+    BR &lt;--&gt;|MQTT over TLS · FTPS| BL
+    BR &lt;--&gt;|HTTP · WebSocket| KL</div>
+<p>Only the bridge talks to printers. The slicer sandbox keeps the
+customizer's rules — no network, read-only root, capped — so a preset or
+a 3MF cannot reach anything (NFR-011, NFR-025).</p>
+<hr />
+<h2 id="profiles">Profiles</h2>
+<p>The catalog already keeps its presets in git, one tree per slicer,
+because a preset only carries its overrides and names its parent in
+<code>inherits</code>, and parents only exist inside the slicer that ships them:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>profiles/
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── orca-slicer/&lt;scope&gt;/{machine,process,filament}/*.json
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── snapmaker-orca/&lt;scope&gt;/{machine,process,filament}/*.json
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>└── bambu-studio/&lt;scope&gt;/{machine,process,filament}/*.json
+</code></pre></div>
+<p>A new <code>catalog.yaml</code> key, <code>profiles_dir</code> (default <code>profiles</code>), points at
+it. Sync imports each <code>.json</code> as a <strong>slicer preset</strong>: its family (the
+first folder), its kind (machine, process, filament), its name, its
+<code>inherits</code>, and the file itself. The <code>.info</code> sidecars are ignored. The
+<code>&lt;scope&gt;</code> folder (<code>default</code>, <code>account</code>) is kept only to tell two presets
+of the same name apart.</p>
+<p>Presets are useless to show until their parents are resolved, so sync
+queues a <strong>resolve</strong> step, the same shape as customizer introspection:
+with the family's active slicer version, the preset is flattened against the
+vendor profiles the slicer ships, and the result's facts are stored —
+printer model, nozzle diameter, layer height, filament type and colour.
+A preset whose parent the active slicer version does not ship is listed with
+that error, not hidden (FR-299). The vendor's own system presets
+("Bambu Lab P1S 0.4 nozzle", "0.20mm Standard @BBL P1P") are listed from
+the slicer too, so a member is never limited to the catalog's overrides.</p>
+<p>Families are not interchangeable, so neither are presets: the Lab only
+offers presets of one family together.</p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Upstream</th>
+<th>First version</th>
+<th>Printers it is used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>orca-slicer</code></td>
+<td>OrcaSlicer (<code>OrcaSlicer/OrcaSlicer</code> releases)</td>
+<td>2.5.4</td>
+<td>Bambu Lab, and anything else Orca ships</td>
+</tr>
+<tr>
+<td><code>snapmaker-orca</code></td>
+<td>Snapmaker Orca (Snapmaker's OrcaSlicer fork, releases)</td>
+<td>2.3.5</td>
+<td>Snapmaker U1</td>
+</tr>
+<tr>
+<td><code>bambu-studio</code></td>
+<td>Bambu Studio (<code>bambulab/BambuStudio</code> releases)</td>
+<td>2.9.2.65</td>
+<td>Bambu Lab, with Bambu Studio's own presets</td>
+</tr>
+</tbody>
+</table>
+<p>The first versions are the ones the catalog's presets were saved with,
+on the desktop, when this phase was planned (2026-12-21). The versions
+running at any moment are whatever an admin last activated, shown on
+the admin's <strong>Slicers</strong> page and on every slice (FR-318).</p>
+<hr />
+<h2 id="slicer-versions">Slicer versions</h2>
+<p>Slicers change: a new printer appears in a vendor's profiles, a firmware
+needs a newer slicer, a bug is fixed. Moving to a new version must not
+need a code change or a redeploy, so the slicer is <strong>not</strong> baked into an
+image. The sandbox runs one generic image, <code>slicer-base</code> (the
+libraries the slicers' Linux builds need, and <code>xvfb</code>), and the slicer
+itself is a folder on a read-only volume, <code>piezario-slicers</code>, one folder
+per installed version:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>/slicers/
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>├── orca-slicer/2.5.4/          ← the extracted AppImage
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>├── snapmaker-orca/2.3.5/
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>└── bambu-studio/2.9.2.65/
+</code></pre></div>
+<p>An admin manages them from <strong>Admin → Slicers</strong> (FR-319):</p>
+<div class="mermaid">stateDiagram-v2
+    [*] --&gt; installing: admin picks a release
+    installing --&gt; testing: downloaded, checksum verified, extracted
+    installing --&gt; failed
+    testing --&gt; installed: reference slice matches
+    testing --&gt; failed
+    installed --&gt; active: admin activates
+    active --&gt; installed: another version activated
+    installed --&gt; removed: admin removes, nothing refers to it
+    failed --&gt; [*]
+    removed --&gt; [*]</div>
+<ol>
+<li><strong>Pick a release.</strong> The page lists each family's installed versions,
+   which one is active, and the upstream releases newer than it, read
+   from the project's GitHub releases. An admin can also paste a release
+   asset URL.</li>
+<li><strong>Install.</strong> A one-off Job downloads the Linux AppImage, checks it
+   against the release's published SHA-256 where upstream publishes one
+   (and records its own hash either way), and extracts it with
+   <code>--appimage-extract</code> into the version's folder — no FUSE, nothing
+   executed yet. This Job is the only slicer workload with network
+   access, it is limited to HTTPS, and it never runs catalog content.</li>
+<li><strong>Test.</strong> The new version slices a small reference file per family,
+   with that family's presets, in the normal sandbox. The page shows the
+   result next to the active version's: time, grams per filament, and
+   whether any preset no longer resolves. A version whose test fails
+   cannot be activated.</li>
+<li><strong>Activate.</strong> One active version per family. Activation re-resolves
+   the family's presets (FR-299) and applies to new slices only; the
+   slice cache key includes the version (FR-302), so nothing sliced
+   with the old one is reused under the new one.</li>
+<li><strong>Roll back</strong> by activating the previous version, which stays
+   installed. A version can be removed once no unexpired slice refers to
+   it.</li>
+</ol>
+<p>Every install, activation and removal is audited. Each slice records the
+family and version that produced it, and the Lab shows it beside the
+result, so "this was 5 h 47 min" always says with which slicer.</p>
+<p>Running the real slicers is the point: Piezario does not reimplement
+slicing, so its numbers are the desktop slicers' numbers.</p>
+<hr />
+<h2 id="slicing">Slicing</h2>
+<h3 id="choosing-what-to-slice-with">Choosing what to slice with</h3>
+<p>The Lab fills the options in this order and stops at the first that
+answers:</p>
+<ol>
+<li><strong>The 3MF's own settings.</strong> A Bambu or Orca 3MF records the
+   <code>printer_settings_id</code>, <code>print_settings_id</code> and <code>filament_settings_id</code>
+   it was set up with, and its project config. A name that matches an
+   imported or system preset is chosen; the project config itself is
+   used as the process when nothing matches, as the desktop slicer
+   would.</li>
+<li><strong>The project's saved slicing defaults</strong>, saved like the customizer's
+   (a member's "save as default" after a good slice).</li>
+<li><strong>The README's <code>profiles:</code></strong>, already in the frontmatter.</li>
+<li>Nothing: the member picks.</li>
+</ol>
+<p>Each of the file's <strong>filament slots</strong> gets a filament preset and,
+optionally, a spool from the inventory (§3.9). The spool is what prices
+the grams in the cost card; the preset is what the slicer uses. A
+filament preset whose colour or material differs from the slot's is
+allowed and shown.</p>
+<h3 id="running-it">Running it</h3>
+<p>A slice is a job like a customizer run: queued, polled, cached, run in
+the sandbox (FR-301, FR-302). The run directory holds the input file and
+the flattened presets; the command is the family's CLI, for example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>orca-slicer<span class="w"> </span>--slice<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--load-settings<span class="w"> </span><span class="s2">"machine.json;process.json"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>--load-filaments<span class="w"> </span><span class="s2">"slot1.json;slot2.json"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span>--export-3mf<span class="w"> </span>result.gcode.3mf<span class="w"> </span>input.3mf
+</code></pre></div>
+<p><code>--slice 0</code> slices every plate, <code>--slice N</code> one. The output is a
+<code>.gcode.3mf</code> (G-code per plate, with thumbnails and the slicer's own
+statistics) for Orca and Bambu Studio, and a plain <code>.gcode</code> where the
+printer wants one (Moonraker). The job's cache key is the input's hash,
+the flattened presets' hashes, the plate, the slot mapping and the
+slicer family and version: the same file sliced the same way is sliced
+once.</p>
+<p>After the run, the existing slice-summary extractor (FR-087) reads the
+result, so the cost card is computed exactly as for a slice someone
+uploaded — real grams per filament, real seconds — and labelled with the
+presets used (FR-303). For a customizer run this is the real price of
+the variant that was asked for, which is why FR-281 was withdrawn.</p>
+<h3 id="keeping-it">Keeping it</h3>
+<p>A slice belongs to the file it was made from and expires like a
+generated file (FR-279) — 30 days after it was last downloaded or
+printed. "Save to project" uploads it into the project's <code>out/</code> like any
+hosted upload, after which it is the project's slice data and drives its
+cost card (FR-307).</p>
+<hr />
+<h2 id="the-lab">The Lab</h2>
+<p>A new top-level tab, <strong>Lab</strong>, next to Models, Fonts and Icons. Its
+landing page lists recent slices and has a file picker over the
+catalog's printable files; every printable file in a project, and every
+file a customizer run produced, gets an <strong>Open in the Lab</strong> action.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>┌──────────────┬───────────────────────────────────────┬──────────────┐
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>│ Printer      │                                       │ 5 h 47 min   │
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>│ Process      │        plate view / G-code view       │ 107.5 g      │
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>│ Slots 1…4    │                                       │  PLA  98.1 g │
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>│ Plate  [1▾]  │                                       │  PETG  9.4 g │
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>│              │                                       │ Cost  $3.12  │
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>│ [ Slice ]    │                                       │ ⚠ slot 3 …   │
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>│              ├───────────────────────────────────────┤ [ Print… ]   │
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>│              │ layer ▕━━━━━━━━━━●━━━━━━▏ 142 / 310 ▶ │              │
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>└──────────────┴───────────────────────────────────────┴──────────────┘
+</code></pre></div>
+<p>Before slicing, the centre shows the file's plates (the customizer's
+3MF preview, which already places objects where the build puts them).
+After, it shows the G-code (FR-305):</p>
+<ul>
+<li>a <strong>layer slider</strong> and a <strong>move slider</strong> within the layer, with
+  playback, so a print can be watched being built;</li>
+<li>colour by <strong>feature</strong> (outer wall, inner wall, infill, support,
+  bridge…), by <strong>filament</strong>, or by <strong>speed</strong>;</li>
+<li>travel moves, retractions and tool changes as toggles;</li>
+<li>a legend with time and grams per feature and per filament.</li>
+</ul>
+<p>G-code is parsed in a Web Worker into typed arrays per layer, from the
+comments the slicers already write (<code>;LAYER_CHANGE</code>, <code>;TYPE:</code> in Orca,
+<code>; FEATURE:</code> in Bambu Studio, <code>Tn</code> for tool changes), and drawn with
+three.js, which the customizer preview already ships. A <code>.gcode.3mf</code> is
+unzipped in the browser with <code>fflate</code> as the preview does today. Files
+of 100 MB must stay interactive (NFR-027); the first spike decides
+between <code>gcode-preview</code> (MIT, three.js) as a base and a small renderer
+of our own. Either way it is drawn to look like the desktop slicers:
+their feature colours, the bed at the real size from the machine
+preset, and the layer and move sliders where they put them.</p>
+<p>Viewers under the GPL family — Mainsail's (Sindarius), PrusaSlicer's
+<code>libvgcode</code> — are not candidates, nor is code copied out of the slicers'
+own previews: Piezario may be published, and code inside it must be
+permissively licensed (NFR-029).</p>
+<hr />
+<h2 id="printers">Printers</h2>
+<h3 id="discovery">Discovery</h3>
+<p>Printers announce themselves on the local network, which is exactly
+what a pod on the cluster's overlay network cannot hear: multicast and
+broadcast stop at the node. The <strong>printer bridge</strong> therefore runs as its
+own single-replica Deployment with <code>hostNetwork: true</code>, pinned to a
+node on the printers' network. It is the only component with a route to
+them.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>How it is found</th>
+<th>Identity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bambu Lab</td>
+<td>SSDP announcements on UDP 2021 (<code>urn:bambulab-com:device:3dprinter:1</code>)</td>
+<td>serial (USN), model, name, IP</td>
+</tr>
+<tr>
+<td>Klipper / Moonraker (Snapmaker U1)</td>
+<td>mDNS <code>_moonraker._tcp</code>, else a probe of <code>/server/info</code> on port 7125 across the node's subnet</td>
+<td>hostname, Klipper/Moonraker versions</td>
+</tr>
+</tbody>
+</table>
+<p>Found printers are listed as <strong>found, not added</strong>. Adding one to a
+catalog is an owner's action (FR-310) and asks for what the printer
+needs to accept commands: the <strong>access code</strong> and serial for a Bambu
+printer (LAN mode, and Developer mode on firmware that requires it for
+third-party control); an API key for Moonraker if one is set. A printer
+can also be added by address when discovery cannot see it.</p>
+<p>Credentials are encrypted at rest with a key held in the release's
+Secret, sent only to the bridge, never returned by the API and never
+logged (NFR-026).</p>
+<h3 id="status">Status</h3>
+<p>The bridge holds one connection per added printer:</p>
+<ul>
+<li><strong>Bambu Lab</strong> — MQTT over TLS on 8883 as <code>bblp</code> with the access code,
+  subscribed to <code>device/&lt;serial&gt;/report</code>, with a <code>pushall</code> on connect.
+  The printer's self-signed certificate is pinned on first connection.</li>
+<li><strong>Moonraker</strong> — a WebSocket subscription to <code>print_stats</code>,
+  <code>display_status</code>, <code>virtual_sdcard</code>, <code>extruder*</code> and <code>heater_bed</code>.</li>
+</ul>
+<p>It writes each printer's state to one status row at most every two
+seconds: state (idle, printing, paused, finished, error, offline),
+job name, progress, layer, remaining time, nozzle and bed temperatures,
+the loaded filaments when the printer reports them (AMS trays, U1
+toolheads), and the last error. The <strong>Printers</strong> tab reads those rows
+and refreshes while open (FR-311). A printer silent for 30 seconds is
+offline.</p>
+<h3 id="sending-a-print">Sending a print</h3>
+<p>From the Lab, <strong>Print…</strong> opens a dialog with the catalog's printers
+that can take this slice, and why the others cannot (FR-312):</p>
+<ul>
+<li><strong>refused</strong> when the slice's printer model or nozzle does not match
+  the printer's;</li>
+<li><strong>warned</strong> when a loaded filament's material or colour differs from
+  its slot, with the mapping editable (a Bambu <code>ams_mapping</code>, a U1
+  toolhead per slot).</li>
+</ul>
+<p>Confirming adds a <strong>print job</strong> to that printer's queue.</p>
+<h3 id="the-queue">The queue</h3>
+<div class="mermaid">stateDiagram-v2
+    [*] --&gt; queued
+    queued --&gt; waiting_bed: printer idle, bed not confirmed clear
+    queued --&gt; uploading: printer idle, bed confirmed clear
+    waiting_bed --&gt; uploading: a member confirms the bed is clear
+    uploading --&gt; printing
+    printing --&gt; paused
+    paused --&gt; printing
+    printing --&gt; finished
+    printing --&gt; failed
+    printing --&gt; cancelled
+    paused --&gt; cancelled
+    queued --&gt; cancelled
+    finished --&gt; [*]
+    failed --&gt; [*]
+    cancelled --&gt; [*]</div>
+<p>One job prints at a time per printer. The next one starts only when the
+printer is idle <strong>and</strong> a member has confirmed, since the last print
+ended, that the bed is clear (FR-313). Piezario never starts a print on
+its own after a finish: a printer that just finished still has the last
+part on it. The confirmation is a button on the Printers tab and the
+printer's card; it is audited like every start, pause, resume and
+cancel (FR-315).</p>
+<p>Starting is two steps on the bridge:</p>
+<ul>
+<li><strong>Bambu Lab</strong> — upload the <code>.gcode.3mf</code> by implicit FTPS on port 990,
+  then publish a <code>project_file</code> command naming it, the plate, and the
+  AMS mapping.</li>
+<li><strong>Moonraker</strong> — <code>POST /server/files/upload</code> into <code>gcodes</code>, then
+  <code>POST /printer/print/start</code>.</li>
+</ul>
+<p>Pause, resume and cancel map to each protocol's own commands. Nothing
+else is exposed: no G-code console, no temperatures, no motion (FR-314).
+Remote control of a heater is not something an internal catalog tool
+should be able to do by accident.</p>
+<p>The queue is ordered by the members, not optimised: Piezario does not
+choose a printer or reorder jobs by itself, which keeps automatic
+print-farm scheduling out of scope (§1.2).</p>
+<h3 id="history">History</h3>
+<p>Each finished, failed or cancelled job stays in the printer's and the
+project's history with its file, presets, who sent it, and the real
+duration the printer reported (FR-316).</p>
+<hr />
+<h2 id="security">Security</h2>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Slicing untrusted files</td>
+<td>Same sandbox as the customizer: no network, read-only root, non-root, CPU / memory / time caps (NFR-011)</td>
+</tr>
+<tr>
+<td>Who can reach printers</td>
+<td>The bridge only; a NetworkPolicy keeps every other pod off the printers' subnet (NFR-025)</td>
+</tr>
+<tr>
+<td>Printer credentials</td>
+<td>Encrypted at rest, write-only through the API, never logged (NFR-026)</td>
+</tr>
+<tr>
+<td>Physical actions</td>
+<td>Start, pause, resume, cancel and bed-clear audited; no arbitrary commands (FR-314, FR-315)</td>
+</tr>
+<tr>
+<td>From the bot</td>
+<td>Printer status and the queue are readable; prints are not started or cancelled from MCP (FR-317)</td>
+</tr>
+<tr>
+<td>Installing a slicer</td>
+<td>Admin only; a one-off Job with HTTPS egress that downloads, verifies and extracts, and runs nothing; testing happens in the normal sandbox (FR-319)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="licences">Licences</h2>
+<p>Piezario may be published, so what ends up <strong>inside</strong> it must be
+permissively licensed — MIT, BSD, Apache-2.0 (NFR-029). The G-code
+viewer, the 3MF preview and every library the frontend or backend
+imports fall under that rule.</p>
+<p>The slicers are a different case. OrcaSlicer, Snapmaker Orca and Bambu
+Studio are AGPL-3.0 programs, and Piezario runs them unmodified, as
+separate processes, through their command line — it does not link,
+import or copy their code, so their licence does not extend to
+Piezario's. Piezario does not redistribute them either: an admin's
+install downloads the release from its upstream project, and the
+Slicers page links to that release and its source.</p>
+<hr />
+<h2 id="open-questions">Open questions</h2>
+<p>Each is the first task of its part of the phase.</p>
+<ul>
+<li><strong>Headless slicer CLIs.</strong> Confirm OrcaSlicer 2.5.4, Snapmaker Orca
+  2.3.5 and Bambu Studio 2.9.2.65 slice headless from an extracted
+  AppImage in <code>slicer-base</code> (with <code>xvfb</code> if their CLI still needs a
+  display), resolve <code>inherits</code> against their bundled vendor profiles,
+  and export <code>.gcode.3mf</code>; and which of their releases publish
+  checksums.</li>
+<li><strong>The Snapmaker U1's API.</strong> Confirm it exposes Moonraker on the LAN as
+  Snapmaker Orca's upload uses it, and what it reports about its
+  toolheads' filaments.</li>
+<li><strong>Bambu firmware.</strong> Which models and firmware versions in the house
+  need Developer mode for LAN control, and whether the A1's MQTT
+  differs from the P1S's.</li>
+<li><strong>G-code viewer.</strong> <code>gcode-preview</code> against our own three.js renderer,
+  measured on the largest <code>.gcode.3mf</code> in the catalog. Permissive
+  licences only.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "toc.integrate", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+      
+        <script src="../../javascripts/mermaid-init.js"></script>
+      
+    
+  </body>
+</html>

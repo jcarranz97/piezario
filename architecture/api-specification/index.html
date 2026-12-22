@@ -1105,6 +1105,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#9a-slicing-lab-printers-phase-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9a. Slicing, Lab &amp; Printers (Phase 5)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#10-fonts-icons" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1294,6 +1305,34 @@
     
   
     Customizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../slicing-and-printing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
   
 
     
@@ -2308,6 +2347,16 @@ says the same. <code>reset</code> clears it. Those projects are listed by
 <td><code>{ "enabled": false }</code> (FR-280). <strong>Member.</strong></td>
 </tr>
 <tr>
+<td><code>PUT</code></td>
+<td><code>/projects/{id}/customizer/defaults</code></td>
+<td><code>{ "params": {…} }</code>: save these values as where the form starts, for every member. Checked as a run would be (<code>422 CUSTOMIZER_PARAM_INVALID</code>); returned as the form's <code>saved</code>. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/projects/{id}/customizer/defaults</code></td>
+<td>Forget them; the form starts from the script's defaults again. <strong>Member.</strong></td>
+</tr>
+<tr>
 <td><code>POST</code></td>
 <td><code>/projects/{id}/customizer/runs</code></td>
 <td>Start a run. <strong>Member.</strong></td>
@@ -2321,6 +2370,16 @@ says the same. <code>reset</code> clears it. Those projects are listed by
 <td><code>GET</code></td>
 <td><code>/customizer-runs/{id}</code></td>
 <td>Poll one run; its files once <code>done</code>. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/customizer-files/{id}/link</code></td>
+<td>A short-lived signed link to one generated file. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/customizer-files/signed/{token}</code></td>
+<td>Follow it; counts as a download for expiry (FR-279). No session.</td>
 </tr>
 </tbody>
 </table>
@@ -2340,8 +2399,117 @@ finished run when the same parameters were already generated (FR-276).</p>
 (FR-273), <code>409 CUSTOMIZER_DISABLED</code>, <code>409 CUSTOMIZER_UNAVAILABLE</code> when
 introspection failed, <code>422 CUSTOMIZER_INPUT_MISSING</code> when a declared
 input has no file (FR-274).</p>
-<p>A finished run lists its files with <code>download_url</code>s. A <code>failed</code> run
-carries <code>error</code> and <code>log_tail</code>.</p>
+<p>Values are keyed by field <code>name</code>. Fields the README gives a <code>defaults:</code>
+entry are filled in when not sent, so a caller without the form gets
+what the form starts from; unknown names are ignored. A font or icon is
+sent as the id the form lists, never as a path. Argv follows the form's
+field order, so the same values in any order are the same run.</p>
+<p>A finished run lists its files (<code>id</code>, <code>rel_path</code>, <code>size_bytes</code>); a
+download link comes from <code>/customizer-files/{id}/link</code>. A <code>failed</code> run
+carries <code>error</code> (the script's last line) and <code>log_tail</code>. An <code>expired</code>
+run keeps its <code>params</code> and lists no files.</p>
+<h3 id="9a-slicing-lab-printers-phase-5">9a. Slicing, Lab &amp; Printers (Phase 5)</h3>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}/slicer-presets</code></td>
+<td>Presets by family and kind, with their resolved facts or error (FR-299). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/slices</code></td>
+<td><code>{ "file": …, "family", "machine", "process", "filaments": [...], "spools": [...], "plate" }</code>: start a slice (FR-300 – FR-302). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/slices/{id}</code></td>
+<td>Poll; its result files and slice summary once <code>done</code>. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}/slices</code></td>
+<td>Recent slices, for the Lab's landing page (FR-304). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/slices/{id}/save</code></td>
+<td>Save the result into its project (FR-307). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/admin/slicers</code></td>
+<td>Families, installed versions, the active one, newer upstream releases (FR-318, FR-319). <strong>Admin.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/admin/slicers/{family}/versions</code></td>
+<td><code>{ "version" }</code> or <code>{ "url" }</code>: install and test a release. <strong>Admin.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/admin/slicer-versions/{id}/activate</code></td>
+<td>Activate it (rolling back is activating an older one). <strong>Admin.</strong></td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/admin/slicer-versions/{id}</code></td>
+<td>Remove a version nothing refers to. <strong>Admin.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}/printers/discovered</code></td>
+<td>Printers the bridge sees that are not added yet (FR-309). <strong>Owner.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/catalogs/{id}/printers</code></td>
+<td>Add a printer; credentials write-only (FR-310). <strong>Owner.</strong></td>
+</tr>
+<tr>
+<td><code>PATCH</code> / <code>DELETE</code></td>
+<td><code>/printers/{id}</code></td>
+<td>Edit or remove it. <strong>Owner.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/catalogs/{id}/printers</code></td>
+<td>Printers with live status (FR-311). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/printers/{id}/jobs</code></td>
+<td><code>{ "slice": …, "plate", "slot_mapping" }</code>: queue a print, after the model, nozzle and filament checks (FR-312). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/printers/{id}/bed-clear</code></td>
+<td>Confirm the bed is clear (FR-313). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/print-jobs/{id}/pause</code> · <code>/resume</code> · <code>/cancel</code></td>
+<td>Control the current print (FR-314). <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>PATCH</code> / <code>DELETE</code></td>
+<td><code>/print-jobs/{id}</code></td>
+<td>Reorder or remove a queued job. <strong>Member.</strong></td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/printers/{id}/history</code> · <code>/projects/{id}/prints</code></td>
+<td>Print history (FR-316). <strong>Member.</strong></td>
+</tr>
+</tbody>
+</table>
 <h3 id="10-fonts-icons">10. Fonts &amp; Icons</h3>
 <p>A catalog's <code>fonts/</code> and <code>icons/</code> trees come from two places: a sync
 imports the repository's (FR-297), and members add files directly on the

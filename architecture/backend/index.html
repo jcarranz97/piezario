@@ -1002,6 +1002,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../slicing-and-printing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../mcp-server/" class="md-nav__link">
         
   
@@ -1509,19 +1537,31 @@ swaps only on success.</p>
         the server log (NFR-015).
     end note</div>
 <h3 id="the-customizer-sandbox">The customizer sandbox</h3>
-<p>The worker never runs a catalog's script in its own process. <code>runner.py</code>
-has two implementations behind one interface:</p>
+<p>On the cluster the worker never runs a catalog's script in its own
+process. <code>app/customizer/runner.py</code> has two implementations behind one
+interface, chosen by <code>CUSTOMIZER_RUNNER</code>:</p>
 <ul>
-<li><strong>Docker</strong> (local development): <code>docker run --network none
-  --read-only --user 65534 --memory 2g --cpus 1</code> with the run directory
-  bind-mounted and nothing else.</li>
-<li><strong>Kubernetes</strong> (the cluster): a <code>Job</code> in the <code>piezario-sandbox</code>
-  namespace, created by the worker's service account, with the runtime
-  image, <code>runAsNonRoot</code>, <code>readOnlyRootFilesystem</code>, dropped capabilities,
-  resource limits, <code>activeDeadlineSeconds</code>, and a deny-all
-  <code>NetworkPolicy</code>. The run directory is a per-run subdirectory of a
-  shared volume. See <a href="../deployment/"><code>deployment.md</code></a>.</li>
+<li><strong><code>kubernetes</code></strong> (the cluster): a <code>Job</code> in the release's namespace,
+  created by the worker's service account, with the runtime image,
+  <code>runAsNonRoot</code>, <code>readOnlyRootFilesystem</code>, dropped capabilities,
+  resource limits, <code>activeDeadlineSeconds</code>, no service account token,
+  and a deny-all <code>NetworkPolicy</code> selecting the runs by label. The run
+  directory is mounted by <code>subPath</code> from the file store's claim, which is
+  why the Jobs share the namespace: a claim cannot be mounted across
+  namespaces. See <a href="../deployment/"><code>deployment.md</code></a>.</li>
+<li><strong><code>process</code></strong> (tests and docker compose): the same command as a
+  subprocess of the worker, under the worker's Python. It isolates
+  nothing, and the backend image carries none of the CAD libraries, so
+  in compose most forms fail to read; it exists to exercise the
+  plumbing.</li>
 </ul>
+<p><code>off</code> hides the customizer. Introspection (FR-272) runs through the same
+runner: <code>app/customizer/describe.py</code> is copied into every runtime image
+and prints the click command's options as one line marked
+<code>PIEZARIO-SCHEMA</code>, so whatever the script prints while it is imported
+cannot corrupt it. The worker re-reads a form whenever a hash of the
+project's files, its <code>customize:</code> block, its resolved inputs and its
+runtime image differs from the one stored with the schema.</p>
 <p>Either way the worker waits for completion, collects <code>out/</code>, stores each
 file as a <code>generated</code> project file, and records the log tail on the run.</p>
 <h2 id="testing">Testing</h2>
@@ -1543,9 +1583,10 @@ a route that forgets <code>require_member</code> fails in CI rather than in use.
 <code>MEDIA_ROOT</code>, <code>S3_*</code>, <code>SIGNED_URL_SECRET</code>, <code>MAX_UPLOAD_FILE_BYTES</code>,
 <code>MAX_ARCHIVE_BYTES</code>, <code>DOWNLOAD_URL_TTL_SECONDS</code>, <code>GIT_CLONE_MAX_BYTES</code>,
 <code>GIT_CLONE_TIMEOUT_SECONDS</code>, <code>SOURCE_TOKEN_KEY</code>,
-<code>SANDBOX_BACKEND</code> (<code>docker</code> | <code>kubernetes</code>), <code>SANDBOX_NAMESPACE</code>,
-<code>SANDBOX_RUNTIMES</code> (runtime name → image digest),
-<code>CUSTOMIZER_TIMEOUT_SECONDS</code>, <code>CUSTOMIZER_MEMORY</code>,
+<code>CUSTOMIZER_RUNNER</code> (<code>process</code> | <code>kubernetes</code> | <code>off</code>),
+<code>CUSTOMIZER_RUNTIMES</code> (runtime name → image),
+<code>CUSTOMIZER_DEFAULT_RUNTIME</code>, <code>CUSTOMIZER_TIMEOUT_SECONDS</code>,
+<code>CUSTOMIZER_MEMORY</code>, <code>CUSTOMIZER_CPU</code>, <code>CUSTOMIZER_FILES_CLAIM</code>,
 <code>DEFAULT_ADMIN_USERNAME</code>, <code>DEFAULT_ADMIN_PASSWORD</code>.</p>
 <p>Insecure placeholder defaults are defined explicitly and <code>bootstrap.py</code>
 refuses to start with them outside debug mode (NFR-013).</p>

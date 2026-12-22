@@ -801,6 +801,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#315-slicing-lab" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.15 Slicing &amp; Lab
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#316-printers-print-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.16 Printers &amp; Print Queue
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -867,6 +889,17 @@
     <span class="md-ellipsis">
       
         4.5 Internationalization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#46-licensing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.6 Licensing
       
     </span>
   </a>
@@ -1077,6 +1110,61 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#617-slicer-preset-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.17 Slicer Preset Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#618-slice-job-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.18 Slice Job Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#618a-slicer-version-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.18a Slicer Version Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#619-printer-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.19 Printer Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#620-print-job-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.20 Print Job Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1110,6 +1198,17 @@
     <span class="md-ellipsis">
       
         7.2 Assistants
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#73-printers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.3 Printers
       
     </span>
   </a>
@@ -1425,6 +1524,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../architecture/slicing-and-printing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../architecture/mcp-server/" class="md-nav__link">
         
   
@@ -1519,13 +1646,16 @@ than reused.</p>
 <p>Piezario holds <strong>catalogs of projects</strong> and the inventory and prices of
 the business that prints them. It is used only by that business's own
 members — a few people, each with their own account, maintaining the
-same catalog. It does three jobs:</p>
+same catalog. It does four jobs:</p>
 <ul>
 <li><strong>Find and download</strong> a project's printable files.</li>
 <li><strong>Price</strong> a print from its sliced geometry, its supplies and the
   business's own rates.</li>
 <li><strong>Generate</strong> a customized variant from a project's generator script —
   a name on a part, a size on a box.</li>
+<li><strong>Slice and print</strong> any of those files on the server with the
+  catalog's own slicer presets, preview the G-code in the browser, and
+  queue it on a printer in the house (§3.15, §3.16).</li>
 </ul>
 <p>Customers never use Piezario. They order and pay on a separate
 storefront; Piezario is where the order is then fulfilled. There are
@@ -1549,7 +1679,8 @@ that talks to
 Piezario's <strong>MCP server</strong> on the local network (§3.14). The web
 application itself is never exposed to the internet.</p>
 <p>Out of scope: customer accounts, payments, entitlements, public
-catalogs, comments and notifications, print-farm job scheduling, and
+catalogs, comments and notifications, automatic print-farm scheduling
+(Piezario never picks a printer or reorders a queue by itself), and
 PCB or firmware <em>validation</em> of any kind (electronics files are stored,
 listed and priced, never parsed).</p>
 <h3 id="13-background">1.3 Background</h3>
@@ -2270,8 +2401,6 @@ script. A member fills a form and downloads the variant; see
 <li><strong>FR-280</strong>: A member must be able to disable a project's customizer,
   see its recent runs and their outcome, and read introspection and run
   errors in plain language.</li>
-<li><strong>FR-281</strong>: A generated file's cost card must use the project's slice
-  summaries, labelled as an estimate.</li>
 </ul>
 <h3 id="314-mcp-server">3.14 MCP Server</h3>
 <p>An MCP server exposes the catalog to an assistant — in practice, a chat
@@ -2298,10 +2427,113 @@ backend's own API, not a second implementation; see
   status. Every write must be audited as coming from MCP (FR-186).</li>
 <li><strong>FR-289</strong>: The MCP server must not offer tools that delete anything,
   change memberships, or change a GitHub source.</li>
+<li><strong>FR-317</strong>: The MCP server must offer read tools for printer status,
+  print queues and slice results, and must not start, pause, resume or
+  cancel a print: a physical action needs someone at the printer to
+  confirm the bed (FR-313).</li>
 <li><strong>FR-290</strong>: Tool results must be compact and textual — a cost card as
   a short table, a file as its name, kind and size — so a chat reply
   stays readable. A file the bot needs to hand over must be returned as a
   signed download link (FR-168), not as bytes.</li>
+</ul>
+<h3 id="315-slicing-lab">3.15 Slicing &amp; Lab</h3>
+<p>Any printable file — synced, uploaded or generated — can be sliced on
+the server with the catalog's own presets, and the result inspected in
+the browser; see
+<a href="../architecture/slicing-and-printing/"><code>architecture/slicing-and-printing.md</code></a>.</p>
+<ul>
+<li><strong>FR-299</strong>: Sync must import the catalog's slicer presets from
+  <code>profiles_dir</code> (default <code>profiles/</code>), one tree per slicer family
+  (<code>orca-slicer</code>, <code>snapmaker-orca</code>, <code>bambu-studio</code>), each preset with
+  its kind (machine, process, filament), name and <code>inherits</code>. Presets
+  must be resolved against the vendor profiles of the family's pinned
+  slicer, in the sandbox, and their facts stored — printer model,
+  nozzle, layer height, filament type and colour. A preset whose parent
+  the slicer does not ship must be listed with that error.</li>
+<li><strong>FR-300</strong>: A member must be able to slice any <code>.3mf</code> or <code>.stl</code> in a
+  catalog, including files produced by a customizer run, choosing a
+  machine preset, a process preset and, per filament slot, a filament
+  preset and optionally an inventory spool. Presets must come from one
+  family. Defaults come from the file's own recorded settings, then the
+  project's saved slicing defaults, then the README's <code>profiles:</code>.</li>
+<li><strong>FR-301</strong>: Slicing must run in the sandbox (NFR-011) with the
+  unmodified upstream slicer of the preset's family — OrcaSlicer,
+  Snapmaker Orca or Bambu Studio — at the version an admin activated
+  (FR-319). Piezario must not reimplement slicing.</li>
+<li><strong>FR-302</strong>: Slice jobs must be asynchronous and cached by the input
+  file's hash, the resolved presets' hashes, the plate, the slot mapping
+  and the slicer family and version, so identical requests reuse the
+  finished result.</li>
+<li><strong>FR-303</strong>: A slice's result (<code>.gcode.3mf</code> or <code>.gcode</code>) must be stored
+  under its job, and its slice summary extracted (FR-087), so its cost
+  card shows real grams per filament and real time, labelled with the
+  presets used.</li>
+<li><strong>FR-304</strong>: The web application must have a <strong>Lab</strong> tab listing recent
+  slices and a picker over the catalog's printable files, and every
+  printable file and every generated file must offer <strong>Open in the
+  Lab</strong>.</li>
+<li><strong>FR-305</strong>: The Lab must preview G-code in the browser, without
+  installing anything: a layer slider, a move slider with playback,
+  colouring by feature, filament or speed, toggles for travel,
+  retraction and tool changes, and time and grams per feature and per
+  filament. Before slicing it must show the file's plates.</li>
+<li><strong>FR-306</strong>: A member must be able to slice one plate or all of them;
+  each plate's result is shown and sent separately.</li>
+<li><strong>FR-307</strong>: Slice results must expire as generated files do (FR-279),
+  unless a member saves one into its project, where it becomes the
+  project's slice data like any uploaded slice.</li>
+<li><strong>FR-308</strong>: Slicer failures — nothing to print, an object off the bed,
+  a preset with no parent — must be shown in plain language with the
+  slicer's log.</li>
+<li><strong>FR-318</strong>: Every slice must record the slicer family and version that
+  produced it, and the Lab must show it with the result. The versions
+  in use must be listed on the admin's <strong>Slicers</strong> page and documented
+  in <code>architecture/slicing-and-printing.md</code>.</li>
+<li><strong>FR-319</strong>: An admin must be able to manage slicer versions from the
+  web UI, per family: list the upstream releases newer than the active
+  one; install a release (download, verify its checksum where upstream
+  publishes one, extract); test it against a reference slice beside the
+  active version; activate it; roll back to a previous installed
+  version; and remove a version no unexpired slice refers to. No
+  redeploy may be needed, and every step must be audited.</li>
+</ul>
+<h3 id="316-printers-print-queue">3.16 Printers &amp; Print Queue</h3>
+<p>The catalog's printers, found on the local network, with their live
+status and a queue each. Printing starts only from a slice the printer
+can take, and never onto a bed nobody has cleared.</p>
+<ul>
+<li><strong>FR-309</strong>: The platform must discover printers on the local network:
+  Bambu Lab printers by their SSDP announcements, Klipper / Moonraker
+  printers (the Snapmaker U1) by mDNS and a probe of the local subnet.
+  A printer must also be addable by address.</li>
+<li><strong>FR-310</strong>: A catalog owner must be able to add a found printer to the
+  catalog, with its name, model, nozzle and credentials (a Bambu
+  printer's serial and access code; a Moonraker API key when set), and
+  remove it.</li>
+<li><strong>FR-311</strong>: A <strong>Printers</strong> tab must list the catalog's printers with
+  their live state (idle, printing, paused, finished, error, offline),
+  current job, progress, layer, remaining time, nozzle and bed
+  temperatures, loaded filaments when the printer reports them, and the
+  last error.</li>
+<li><strong>FR-312</strong>: A member must be able to send a slice from the Lab to a
+  printer. It must be refused when the slice's printer model or nozzle
+  does not match the printer, and warned, with the slot mapping
+  editable, when a loaded filament's material or colour differs from
+  its slot.</li>
+<li><strong>FR-313</strong>: Each printer must have a queue that prints one job at a
+  time. A job must start only when the printer is idle <strong>and</strong> a member
+  has confirmed, since the last print ended, that the bed is clear. The
+  platform must never start a print on its own after a finish.</li>
+<li><strong>FR-314</strong>: Members must be able to pause, resume and cancel the
+  current print and reorder or remove queued jobs; cancelling asks for
+  confirmation. No G-code console, temperature or motion command may be
+  exposed.</li>
+<li><strong>FR-315</strong>: Every print start, pause, resume, cancel and bed-clear
+  confirmation must be audited (FR-186) with the job's file, presets and
+  member.</li>
+<li><strong>FR-316</strong>: Finished, failed and cancelled jobs must stay in the
+  printer's and the project's print history with the real duration the
+  printer reported.</li>
 </ul>
 <h2 id="4-non-functional-requirements">4. Non-Functional Requirements</h2>
 <h3 id="41-performance">4.1 Performance</h3>
@@ -2313,6 +2545,13 @@ backend's own API, not a second implementation; see
 <li><strong>NFR-003</strong>: Slice-summary extraction, thumbnail generation,
   repository sync and customizer runs must run as background jobs and
   must never block a request.</li>
+<li><strong>NFR-027</strong>: A slice of a typical single-plate 3MF must finish within
+  two minutes on the cluster, and the Lab's G-code preview must stay
+  interactive on a 100 MB G-code on a recent laptop, parsing off the
+  page's main thread.</li>
+<li><strong>NFR-028</strong>: Printer status shown in the UI must be at most five
+  seconds old while the page is open, and a printer silent for thirty
+  seconds must be shown offline.</li>
 <li><strong>NFR-004</strong>: The platform must never read a project's binary geometry
   to render its page. Everything a page shows must come from the
   database.</li>
@@ -2338,10 +2577,17 @@ away, a leaked token — not against hostile tenants.</p>
   cap, and must treat the repository's contents as untrusted input to
   the importer. Nothing in a cloned tree is executed during import.</li>
 <li><strong>NFR-011</strong>: Any server-side execution of a catalog's own scripts
-  (FR-202, FR-271 – FR-281) — introspection included — must run in a
+  (FR-202, FR-271 – FR-280), slicing (FR-299 – FR-308) — introspection
+  and preset resolution included — must run in a
   separate container as an unprivileged user, with a read-only root
   filesystem, no network access, no filesystem access outside its own
   run directory, and CPU, memory and time limits.</li>
+<li><strong>NFR-025</strong>: Only the printer bridge may reach the printers' network;
+  a network policy must keep every other component, the slicer sandbox
+  included, off it.</li>
+<li><strong>NFR-026</strong>: Printer credentials must be encrypted at rest with a key
+  from the environment, accepted by the API but never returned, and
+  never logged.</li>
 <li><strong>NFR-012</strong>: Login must be rate-limited.</li>
 <li><strong>NFR-013</strong>: Secrets must come from the environment and must never be
   committed. The application must refuse to start with a default secret
@@ -2378,6 +2624,15 @@ away, a leaked token — not against hostile tenants.</p>
 <li><strong>NFR-020</strong>: All user-facing copy must live in a translation layer,
   with English and Spanish shipped. Code identifiers, table names, enum
   values, URL segments and documentation must be English-only.</li>
+</ul>
+<h3 id="46-licensing">4.6 Licensing</h3>
+<ul>
+<li><strong>NFR-029</strong>: Code included in Piezario — its own and every library it
+  imports or bundles — must be under a permissive licence (MIT, BSD,
+  Apache-2.0 or similar), so the project can be published. GPL-family
+  programs, the slicers among them, may be used only unmodified, as
+  separate processes, and are downloaded from their upstream rather than
+  redistributed.</li>
 </ul>
 <h2 id="5-technical-constraints">5. Technical Constraints</h2>
 <ul>
@@ -2670,6 +2925,81 @@ away, a leaked token — not against hostile tenants.</p>
   run, never listed among the project's own files.</li>
 <li>One <code>done</code> run per <code>cache_key</code>; later requests reuse it.</li>
 </ul>
+<h3 id="617-slicer-preset-schema">6.17 Slicer Preset Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>- id: UUID
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>- catalog_id: UUID (FK Catalog, required)
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>- kind: Enum (machine, process, filament)
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>- name: String
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>- scope: String (the folder under the family: default, account)
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>- inherits: String (nullable)
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>- asset_id: UUID (FK CatalogAsset in the profiles tree; null for a slicer's system preset)
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a>- resolved: JSONB (nullable; printer model, nozzle, layer height, filament type, colour)
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a>- resolve_error: Text (nullable)
+<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a>- active: Boolean
+</code></pre></div>
+<h3 id="618-slice-job-schema">6.18 Slice Job Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>- id: UUID
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>- catalog_id: UUID (FK Catalog, required)
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>- input: project file or customizer run file (one of, required)
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>- slicer_version_id: UUID (FK SlicerVersion, required)
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>- requested_by: UUID (FK User, required)
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>- family: Enum
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>- presets: JSONB (machine, process, filament per slot, spool per slot)
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>- plate: Integer (0 = all)
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>- cache_key: String
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>- status: Enum (queued, running, done, failed)
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>- error: Text (nullable)
+<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>- log_tail: Text (nullable)
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>- summary_id: UUID (FK SliceSummary, nullable)
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a>- started_at, finished_at, last_used_at, expired_at: DateTime (nullable)
+</code></pre></div>
+<h3 id="618a-slicer-version-schema">6.18a Slicer Version Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>- id: UUID
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>- family: Enum (orca-slicer, snapmaker-orca, bambu-studio)
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>- version: String
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>- source_url: String (the upstream release asset)
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>- sha256: String (computed; checked against upstream's when published)
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>- status: Enum (installing, testing, installed, active, failed, removed)
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>- test_result: JSONB (nullable; time, grams, unresolved presets)
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>- error: Text (nullable)
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>- installed_by: UUID (FK User), installed_at, activated_at: DateTime (nullable)
+</code></pre></div>
+<p>Invariant: at most one <code>active</code> version per family.</p>
+<h3 id="619-printer-schema">6.19 Printer Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>- id: UUID
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>- catalog_id: UUID (FK Catalog, required)
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>- name: String
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>- kind: Enum (bambu, moonraker)
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>- model: String
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>- nozzle_mm: Numeric
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>- address: String
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>- serial: String (nullable)
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>- credentials: Bytes (encrypted, nullable)
+<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>- status: JSONB (state, job, progress, layer, remaining, temperatures, filaments, error)
+<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>- status_at: DateTime (nullable)
+<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>- bed_clear: Boolean (false after every finished, failed or cancelled print)
+<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>- active: Boolean
+</code></pre></div>
+<h3 id="620-print-job-schema">6.20 Print Job Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>- id: UUID
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>- printer_id: UUID (FK Printer, required)
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>- slice_job_id: UUID (FK SliceJob, required)
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>- plate: Integer
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>- slot_mapping: JSONB
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>- position: Integer (queue order)
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>- status: Enum (queued, waiting_bed, uploading, printing, paused, finished, failed, cancelled)
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a>- requested_by: UUID (FK User, required)
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a>- error: Text (nullable)
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a>- started_at, finished_at: DateTime (nullable)
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a>- reported_seconds: Integer (nullable)
+</code></pre></div>
+<p>Invariants:</p>
+<ul>
+<li>At most one job per printer is <code>uploading</code>, <code>printing</code> or <code>paused</code>.</li>
+<li>A job moves to <code>uploading</code> only when its printer is idle and
+  <code>bed_clear</code> is true; starting it sets <code>bed_clear</code> to false.</li>
+</ul>
 <h2 id="7-integration-requirements">7. Integration Requirements</h2>
 <h3 id="71-source-control">7.1 Source Control</h3>
 <ul>
@@ -2683,6 +3013,17 @@ away, a leaked token — not against hostile tenants.</p>
 <li><strong>IR-006</strong>: The platform must expose its MCP server (§3.14) at an
   in-cluster service address and a <code>.dev.lan</code> hostname, so a bot running
   on the same cluster or network can reach it with a bearer token.</li>
+</ul>
+<h3 id="73-printers">7.3 Printers</h3>
+<ul>
+<li><strong>IR-007</strong>: Bambu Lab printers must be reached over their LAN
+  protocol — MQTT over TLS on port 8883 for status and commands, FTPS on
+  port 990 for uploads — in LAN mode, with Developer mode where the
+  firmware requires it for third-party control. The Bambu cloud is
+  never used.</li>
+<li><strong>IR-008</strong>: Klipper-based printers, the Snapmaker U1 among them, must
+  be reached through the Moonraker HTTP and WebSocket API: file upload,
+  print start, pause, resume, cancel, and status subscription.</li>
 </ul>
 <h2 id="8-withdrawn-requirements">8. Withdrawn Requirements</h2>
 <p>The platform was first specified as a multi-tenant marketplace with
@@ -2701,9 +3042,17 @@ numbers are not reused.</p>
 </ul>
 <p>Withdrawn later, as not needed:</p>
 <ul>
-<li><strong>FR-053</strong>: a <code>.zip</code> uploaded to a hosted catalog walked into new
+<li>
+<p><strong>FR-281</strong>: a generated file's cost card estimated from the project's
+  slice summaries. An estimate borrowed from another variant would
+  mislead; the real cost comes from slicing the generated file on the
+  server (§3.15, FR-303).</p>
+</li>
+<li>
+<p><strong>FR-053</strong>: a <code>.zip</code> uploaded to a hosted catalog walked into new
   projects. Projects are created one at a time (FR-055, FR-293), and a
-  <code>.zip</code> uploaded into a project still expands into it (FR-052).</li>
+  <code>.zip</code> uploaded into a project still expands into it (FR-052).</p>
+</li>
 </ul>
 
 
