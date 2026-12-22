@@ -144,7 +144,8 @@ export function filamentUses(values: Values, preset: Record<string, string[]>): 
   const out: Record<string, string[]> = {};
   for (const [use, on] of Object.entries(active)) {
     const slot = parseInt(values[`${use}_filament`] ?? "0", 10);
-    if (on && slot > 0) (out[slot] ??= []).push(use);
+    // The first is what everything prints with anyway: nothing to tell.
+    if (on && (slot > 1 || (slot === 1 && preset[slot]?.includes(use)))) (out[slot] ??= []).push(use);
   }
   if (values.enable_prime_tower === "1") {
     // Which filament the tower takes is not changed here.
@@ -425,6 +426,7 @@ function NumberField({
           value={text}
           disabled={disabled}
           aria-invalid={next === null}
+          onFocus={(e) => e.target.select()}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => e.key === "Enter" && commit()}
