@@ -46,7 +46,7 @@ from app.jobs.models import JobStatus
 from app.models import utcnow
 from app.permissions import require_member
 from app.projects.models import Project, ProjectFile
-from app.slices import extract
+from app.slices import extract, plates as slice_plates
 from app.slicing import families, inspect3mf, installer, prepare, presets
 from app.slicing.models import (
     CatalogPresetChoice,
@@ -66,6 +66,7 @@ from app.slicing.schemas import (
     SliceFileOut,
     SliceIn,
     SliceOut,
+    SlicePlateOut,
     SlicerFamilyOut,
     SlicerVersionOut,
     SlotOut,
@@ -1019,6 +1020,7 @@ def _finish(db: Session, job: SliceJob) -> None:
 def _summary(out: Path) -> dict[str, Any]:
     with out.open("rb") as handle:
         s = extract.read(handle)
+        per_plate = slice_plates.read(handle)
     return {
         "sliced": s.sliced,
         "plates": s.plates,
@@ -1031,6 +1033,7 @@ def _summary(out: Path) -> dict[str, Any]:
             {k: (float(x) if isinstance(x, Decimal) else x) for k, x in f.items()}
             for f in s.filaments
         ],
+        "per_plate": per_plate,
     }
 
 
@@ -1089,24 +1092,21 @@ def _plate_of(name: str) -> int | None:
     return None
 
 
-def _cost(db: Session, job: SliceJob) -> SliceCostOut | None:
+def _cost(rates: engine.Rates, summary: dict[str, Any]) -> SliceCostOut:
     """Filament and machine time at the catalog's rates (FR-303)."""
-    if job.catalog_id is None or not job.summary or not job.summary.get("sliced"):
-        return None
-    rates = rates_of(inventory.load(db, job.catalog_id))
     filament: Decimal | None = Decimal(0)
-    for f in job.summary.get("filaments") or []:
+    for f in summary.get("filaments") or []:
         grams = f.get("grams")
         rate = engine.rate_for(f.get("type"), rates, None)
         if grams is None or rate is None:
             filament = None
             break
         filament += Decimal(str(grams)) / 1000 * rate
-    if not job.summary.get("filaments") and job.summary.get("grams") is not None:
+    if not summary.get("filaments") and summary.get("grams") is not None:
         rate = rates.filament_per_kg
-        filament = Decimal(str(job.summary["grams"])) / 1000 * rate if rate else None
+        filament = Decimal(str(summary["grams"])) / 1000 * rate if rate else None
     hourly = engine.machine_rate(rates, rates.risk.get("medium", Decimal(1)))
-    seconds = job.summary.get("seconds")
+    seconds = summary.get("seconds")
     machine = (
         hourly.per_hour * Decimal(seconds) / 3600
         if hourly is not None and seconds is not None
@@ -1123,8 +1123,25 @@ def _cost(db: Session, job: SliceJob) -> SliceCostOut | None:
     )
 
 
+def _costs(
+    db: Session, job: SliceJob
+) -> tuple[SliceCostOut | None, list[SlicePlateOut]]:
+    """What the whole slice costs, and each of its plates."""
+    if job.catalog_id is None or job.status is not JobStatus.DONE or not job.summary:
+        return None, []
+    if not job.summary.get("sliced"):
+        return None, []
+    rates = rates_of(inventory.load(db, job.catalog_id))
+    plates = [
+        SlicePlateOut(**p, cost=_cost(rates, p))
+        for p in job.summary.get("per_plate") or []
+    ]
+    return _cost(rates, job.summary), plates
+
+
 def _out(db: Session, job: SliceJob, *, cache_hit: bool = False) -> SliceOut:
     v = db.get(SlicerVersion, job.slicer_version_id)
+    cost, plates = _costs(db, job)
     project = db.get(Project, job.project_id) if job.project_id else None
     kind: Literal["project", "run"] | None = None
     if job.project_file_id:
@@ -1154,8 +1171,12 @@ def _out(db: Session, job: SliceJob, *, cache_hit: bool = False) -> SliceOut:
         project_title=project.title if project else None,
         file_kind=kind,
         file_id=job.project_file_id or job.run_file_id,
-        summary=job.summary,
-        cost=_cost(db, job) if job.status is JobStatus.DONE else None,
+        # The plates go out once, with their costs, not twice.
+        summary={k: v for k, v in job.summary.items() if k != "per_plate"}
+        if job.summary
+        else None,
+        cost=cost,
+        plates=plates,
         files=[
             SliceFileOut(
                 id=f.id, name=f.name, size_bytes=f.size_bytes, plate=_plate_of(f.name)

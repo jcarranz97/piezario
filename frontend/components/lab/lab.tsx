@@ -11,6 +11,8 @@ import type { LabFile, LabSource, SliceJob, SlicerFamily, SlicerPreset, SlicerPr
 import { formatBytes } from "@/lib/urls";
 
 import { GcodeViewer } from "./gcode-viewer";
+import { AllPlates, duration, PlateStats } from "./plate-stats";
+import { ALL_PLATES, PlateStrip } from "./plate-strip";
 
 const API = "/api/slicing";
 
@@ -19,12 +21,6 @@ async function getJson<T>(path: string): Promise<T> {
   const body = await r.json().catch(() => null);
   if (!r.ok) throw new Error(body?.error?.message ?? `HTTP ${r.status}`);
   return body as T;
-}
-
-function duration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return h ? `${h} h ${m} min` : `${m} min`;
 }
 
 /** The Lab (FR-304 to FR-306): open a file, choose presets, slice, look. */
@@ -348,7 +344,12 @@ function Workbench({
     return () => clearTimeout(timer);
   }, [job, refreshHistory]);
 
-  const plates = useMemo(() => (job?.files ?? []).filter((f) => f.plate !== null), [job]);
+  // Keyed by the files, not the job: polling hands over a new job each time.
+  const files = job?.files;
+  const plates = useMemo(
+    () => (files ?? []).filter((f) => f.plate !== null).sort((a, b) => (a.plate ?? 0) - (b.plate ?? 0)),
+    [files],
+  );
   const download = job?.files.find((f) => f.plate === null) ?? null;
   useEffect(() => {
     setPlate(plates[0]?.id ?? null);
@@ -396,6 +397,8 @@ function Workbench({
   }
   if (!source) return <Spinner />;
 
+  const shownNumber = plates.find((p) => p.id === plate)?.plate;
+  const shownStats = job?.plates.find((p) => p.plate === shownNumber);
   const running = job && (job.status === "queued" || job.status === "running");
   const bed = (presets?.machine?.facts.bed as [number, number] | undefined) ?? null;
   const slotColors = source.slots.map((s, i) => {
@@ -523,17 +526,27 @@ function Workbench({
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-2">
-        {plates.length > 1 && (
-          <div className="flex flex-wrap gap-1">
-            {plates.map((p) => (
-              <Button key={p.id} size="sm" variant={plate === p.id ? "primary" : "ghost"} onPress={() => setPlate(p.id)}>
-                {t.plate.replace("{n}", String(p.plate))}
-              </Button>
-            ))}
-          </div>
-        )}
         {plate ? (
-          <GcodeViewer url={`/api/slice-files/${plate}`} slotColors={slotColors} bed={bed} />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {plates.length > 1 && (
+              <PlateStrip
+                plates={plates}
+                stats={job?.plates ?? []}
+                slotColors={slotColors}
+                selected={plate}
+                onSelect={setPlate}
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              {plate === ALL_PLATES && job ? (
+                <AllPlates job={job} slotColors={slotColors} onOpen={(n) => setPlate(plates.find((p) => p.plate === n)?.id ?? plate)} />
+              ) : (
+                <GcodeViewer plateId={plate} slotColors={slotColors} bed={bed}>
+                  {shownStats && <PlateStats stats={shownStats} slotColors={slotColors} />}
+                </GcodeViewer>
+              )}
+            </div>
+          </div>
         ) : (
           <div className="grid h-[560px] place-items-center rounded-xl border border-dashed border-separator text-sm text-muted">
             {running ? (

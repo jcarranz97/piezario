@@ -176,6 +176,20 @@ class SliceCostOut(BaseModel):
     note: str | None = None
 
 
+class SlicePlateOut(BaseModel):
+    """What one plate takes to print."""
+
+    plate: int
+    names: list[str] = []
+    seconds: int | None = None
+    prepare_seconds: int | None = None
+    layers: int | None = None
+    filament_changes: int | None = None
+    grams: float | None = None
+    filaments: list[dict[str, Any]] = []
+    cost: SliceCostOut | None = None
+
+
 class SliceOut(BaseModel):
     """A slice: queued, running, done or failed."""
 
@@ -194,6 +208,7 @@ class SliceOut(BaseModel):
     file_id: uuid.UUID | None = None
     summary: dict[str, Any] | None
     cost: SliceCostOut | None = None
+    plates: list[SlicePlateOut] = []
     files: list[SliceFileOut]
     cache_hit: bool = False
     created_at: dt.datetime

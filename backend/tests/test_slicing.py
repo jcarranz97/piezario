@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.catalogs.models import CatalogMember
 from app.projects.models import ProjectFile
+from app.slices import plates as slice_plates
 from app.slicing import inspect3mf, installer, prepare, presets, service
 from app.slicing.families import FAMILIES
 from app.slicing.models import SliceJob, SlicerStatus, SlicerVersion
@@ -546,6 +547,10 @@ def test_a_slice_runs_caches_and_downloads(client, db, gh_catalog, ready):
     assert done["status"] == "done", (done["error"], done["log_tail"])
     assert done["summary"]["seconds"] == 469
     assert done["summary"]["grams"] == 2.08
+    assert "per_plate" not in done["summary"]
+    assert [p["plate"] for p in done["plates"]] == [1]
+    assert done["plates"][0]["seconds"] == 469
+    assert done["plates"][0]["cost"] == done["cost"]  # the only plate
     assert done["presets"]["process"]["name"].endswith("- Keycaps")
     names = {x["name"]: x for x in done["files"]}
     assert set(names) == {"J.gcode.3mf", "plate_1.gcode"}
@@ -852,3 +857,48 @@ def test_a_generated_3mf_shows_its_own_colours(tmp_path, monkeypatch):
     with zipfile.ZipFile(path) as z:
         cfg = json.loads(z.read("Metadata/project_settings.config"))
     assert cfg["filament_colour"] == ["#FFFFFF", "#F2754E", "#16C344"]
+
+
+def test_each_plate_reports_its_own_print(tmp_path):
+    path = tmp_path / "two.gcode.3mf"
+
+    def plate(n: int, seconds: int, name: str, slots: str) -> str:
+        return (
+            f'<plate><metadata key="index" value="{n}"/>'
+            f'<metadata key="prediction" value="{seconds}"/>'
+            f'<metadata key="weight" value="{n}.5"/>'
+            f'<object identify_id="8" name="{name}" skipped="false" />{slots}</plate>'
+        )
+
+    one = '<filament id="3" type="PLA" color="#FEC600" used_m="38" used_g="113" />'
+    two = one + '<filament id="4" type="PLA" color="#000000" used_m="1" used_g="1" />'
+    gcode = """T0
+;TYPE:Custom
+G1 X5 E3
+T2 ; the first part's filament
+;TYPE:Outer wall
+G1 X1 Y1 E.5
+T3
+G1 X2 Y1 E1.5
+T2
+G1 X3 Y3
+G1 X2 Y1 E1.5
+; total layers count = 699
+; estimated printing time (normal mode) = 3h 36m 58s
+; estimated first layer printing time (normal mode) = 1m 18s
+"""
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "Metadata/slice_info.config",
+            "<config>" + plate(2, 13018, "Body", two) + plate(1, 60, "Tip", one),
+        )
+        z.writestr("Metadata/plate_2.gcode", gcode)
+    with path.open("rb") as handle:
+        tip, body = slice_plates.read(handle)
+    assert (tip["plate"], tip["names"], tip["seconds"]) == (1, ["Tip"], 60)
+    assert "prepare_seconds" not in tip  # no G-code to read it from
+    assert body["seconds"] == 13018
+    assert body["prepare_seconds"] == 78
+    assert body["layers"] == 699
+    assert body["filament_changes"] == 2
+    assert [f["slot"] for f in body["filaments"]] == [3, 4]

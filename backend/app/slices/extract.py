@@ -125,6 +125,17 @@ def parse(xml: str) -> Summary:
     return out
 
 
+def each_plate(xml: str) -> list[tuple[str, Summary]]:
+    """Each plate's own text and summary, in file order."""
+    return [(b, parse(f"<plate>{b}</plate>")) for b in _PLATE.findall(xml)]
+
+
+def plate_index(body: str) -> int | None:
+    """The plate's number, as in ``plate_<n>.gcode``."""
+    index = _num(_meta(body, "index"))
+    return int(index) if index else None
+
+
 def read(handle: BinaryIO) -> Summary:
     """Open a ``.3mf`` and summarise it. ``UnreadableError`` if it is not one."""
     try:

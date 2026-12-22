@@ -713,6 +713,28 @@ export type LabSource = {
   filaments: (string | null)[];
 };
 
+export type SliceCost = {
+  currency: string;
+  filament: string | null;
+  machine: string | null;
+  total: string | null;
+  note: string | null;
+};
+
+/** What one plate of a slice takes to print. */
+export type SlicePlate = {
+  plate: number;
+  names: string[];
+  seconds: number | null;
+  /** Heating, homing and the purge line, within `seconds`. */
+  prepare_seconds: number | null;
+  layers: number | null;
+  filament_changes: number | null;
+  grams: number | null;
+  filaments: { slot: number; type: string | null; color: string | null; grams: number | null; metres: number | null }[];
+  cost: SliceCost | null;
+};
+
 export type SliceJob = {
   id: string;
   status: "queued" | "running" | "done" | "failed";
@@ -738,7 +760,8 @@ export type SliceJob = {
     seconds: number | null;
     filaments: { slot: number; type: string | null; color: string | null; grams: number | null; metres: number | null }[];
   } | null;
-  cost: { currency: string; filament: string | null; machine: string | null; total: string | null; note: string | null } | null;
+  cost: SliceCost | null;
+  plates: SlicePlate[];
   files: { id: string; name: string; size_bytes: number; plate: number | null }[];
   cache_hit: boolean;
   created_at: string;
