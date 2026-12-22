@@ -464,6 +464,14 @@ function Workbench({
     setJob(past);
     router.replace(`${labHref(slug, kind, fileId)}&slice=${past.id}`, { scroll: false });
   }
+  function sliceDeleted(id: string) {
+    setHistory((all) => all.filter((h) => h.id !== id));
+    if (job?.id === id) {
+      setJob(null); // back to the part
+      router.replace(labHref(slug, kind, fileId), { scroll: false });
+    }
+    refreshHistory();
+  }
   // The most printed comes first; one that never was is no recommendation.
   const best = history.find((h) => h.prints > 0 && h.files.length > 0) ?? null;
 
@@ -733,6 +741,7 @@ function Workbench({
           history={history}
           openId={job?.id ?? null}
           onOpen={openSlice}
+          onDeleted={sliceDeleted}
         />
       </div>
       <div className="flex min-w-0 flex-col gap-2">

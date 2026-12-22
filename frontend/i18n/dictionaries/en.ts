@@ -866,6 +866,10 @@ const en = {
       saving: "Saving the G-code",
     } as Record<string, string>,
     past: {
+      remove: "Delete slice",
+      removeTitle: "Delete this slice?",
+      removeBody: "Its G-code, its comments and its counted prints are deleted for good. The original file is not touched.",
+      removePrinted: "It is marked as {printed}.",
       model: "Model",
       gcode: "Sliced",
       modelLoading: "Loading the model…",

@@ -18,13 +18,14 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
+from app import storage
 from app.catalogs.models import CatalogMember
 from app.models import utcnow
 from app.projects.models import ProjectFile
 from app.slices import plates as slice_plates
 from app.slicing import inspect3mf, installer, prepare, presets, service
 from app.slicing.families import FAMILIES
-from app.slicing.models import SliceJob, SlicerStatus, SlicerVersion
+from app.slicing.models import SliceJob, SliceJobFile, SlicerStatus, SlicerVersion
 from app.users.models import User
 from tests.conftest import auth, write
 from tests.test_sync import do_sync, live
@@ -1081,3 +1082,48 @@ def test_a_printed_slice_is_remembered(client, db, make_user, gh_catalog, ready)
     url = f"{first}/comments/{comment['id']}"
     assert client.delete(url, headers=headers).json()["comments"] == []
     assert client.delete(url, headers=headers).status_code == 404
+
+
+def test_a_slice_is_deleted_for_good(client, db, make_user, gh_catalog, ready):
+    headers = auth(_owner(db, gh_catalog))
+    body = {
+        "file_kind": "project",
+        "file_id": str(ready.id),
+        "family": "snapmaker-orca",
+        "machine": "system:Snapmaker U1 (0.4 nozzle)",
+        "process": "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+        "filaments": ["system:Generic PLA"],
+    }
+    ids = []
+    for process in ("0.20 Standard", "0.16 High Quality"):
+        body["process"] = f"system:{process} @Snapmaker U1 (0.4 nozzle)"
+        ids.append(
+            client.post("/api/v1/slices", headers=headers, json=body).json()["id"]
+        )
+    wrong, good = (f"/api/v1/slices/{i}" for i in ids)
+    busy = client.delete(wrong, headers=headers)
+    assert (busy.status_code, busy.json()["error"]["code"]) == (409, "SLICE_RUNNING")
+    for i in ids:
+        service.execute(db, uuid.UUID(i))
+    client.post(f"{wrong}/prints", headers=headers)
+    client.post(f"{wrong}/comments", headers=headers, json={"body": "warped"})
+
+    def keys(i: str) -> dict[str, str]:
+        rows = select(SliceJobFile).where(SliceJobFile.job_id == uuid.UUID(i))
+        return {f.name: f.storage_key for f in db.scalars(rows)}
+
+    gone, kept = keys(ids[0]), keys(ids[1])
+    assert gone["plate_1.gcode"] == kept["plate_1.gcode"]  # the same content
+    assert gone["J.gcode.3mf"] != kept["J.gcode.3mf"]
+
+    assert client.delete(wrong, headers=auth(make_user("eve"))).status_code == 404
+    assert client.delete(wrong, headers=headers).status_code == 204
+    assert client.get(wrong, headers=headers).status_code == 404
+    assert client.delete(wrong, headers=headers).status_code == 404
+    assert not storage.exists(gone["J.gcode.3mf"])
+    assert storage.exists(kept["plate_1.gcode"])  # the other slice still has it
+    assert client.get(good, headers=headers).json()["files"]
+    # The same slice asked for again is made again, not found in the cache.
+    body["process"] = "system:0.20 Standard @Snapmaker U1 (0.4 nozzle)"
+    again = client.post("/api/v1/slices", headers=headers, json=body).json()
+    assert again["status"] == "queued"

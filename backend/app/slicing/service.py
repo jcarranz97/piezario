@@ -21,7 +21,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session
 
 from app import storage
@@ -51,8 +51,10 @@ from app.slicing import families, feedback, inspect3mf, installer, prepare, pres
 from app.slicing.models import (
     CatalogPresetChoice,
     ProjectPresetDefaults,
+    SliceComment,
     SliceJob,
     SliceJobFile,
+    SlicePrint,
     SlicerStatus,
     SlicerVersion,
 )
@@ -1427,6 +1429,39 @@ def uncomment(
     if not feedback.remove_comment(db, job, caller.user, comment_id):
         raise NotFoundError("comment")
     return _out(db, job, caller.user.id)
+
+
+def delete_slice(db: Session, caller: CallerInfo, slice_id: uuid.UUID) -> None:
+    """Delete a slice for good: its files, prints and comments too. Member."""
+    job = _member_job(db, caller, slice_id)
+    if job.status in {JobStatus.QUEUED, JobStatus.RUNNING}:
+        raise SlicingError(
+            "SLICE_RUNNING", "This slice is still running.", status_code=409
+        )
+    keys = set(
+        db.scalars(
+            select(SliceJobFile.storage_key).where(SliceJobFile.job_id == job.id)
+        )
+    )
+    audit.record(
+        db,
+        actor_user_id=caller.user.id,
+        channel=caller.channel,
+        action="slice.delete",
+        target_type="slice",
+        target_id=job.id,
+        catalog_id=job.catalog_id,
+        details={"input": job.input_name, "process": job.presets["process"]["name"]},
+    )
+    for table in (SliceJobFile, SlicePrint, SliceComment):
+        db.execute(delete(table).where(table.job_id == job.id))
+    db.delete(job)
+    db.commit()
+    # Only once the rows are gone for certain, and only what nothing else
+    # uses: files are stored by content, so another slice may share them.
+    for key in keys:
+        if not referenced(db, key):
+            storage.delete(key)
 
 
 def admin_get(db: Session, slice_id: uuid.UUID) -> SliceOut:

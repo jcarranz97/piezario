@@ -154,6 +154,13 @@ def get_slice(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
     return service.get(db, caller, slice_id)
 
 
+@router.delete("/slices/{slice_id}", status_code=204)
+def delete_slice(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> Response:
+    """Delete a slice for good, with its files, prints and comments."""
+    service.delete_slice(db, caller, slice_id)
+    return Response(status_code=204)
+
+
 @router.post("/slices/{slice_id}/prints", response_model=SliceOut)
 def note_print(db: DbSession, caller: Caller, slice_id: uuid.UUID) -> SliceOut:
     """Count one more print of a slice."""

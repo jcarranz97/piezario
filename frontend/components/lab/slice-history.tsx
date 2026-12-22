@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, Card, Chip, TextArea, TextField } from "@heroui/react";
+import { AlertDialog, Button, Card, Chip, TextArea, TextField } from "@heroui/react";
 import { useState } from "react";
-import { LuMessageSquare, LuPrinter, LuUndo2, LuX } from "react-icons/lu";
+import { LuMessageSquare, LuPrinter, LuTrash2, LuUndo2, LuX } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
 import { formatDate } from "@/lib/format";
@@ -128,15 +128,82 @@ export function SliceNotes({ job, onChange }: { job: SliceJob; onChange: (job: S
   );
 }
 
+/** Deletes a slice for good, once confirmed. */
+function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void }) {
+  const { dict } = useI18n();
+  const t = dict.lab.past;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/slicing/slices/${job.id}`, { method: "DELETE" });
+      // Already gone, by somebody else's hand, is as good.
+      if (!r.ok && r.status !== 404) {
+        throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+      }
+      setOpen(false);
+      onDeleted();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  const printed = job.prints === 1 ? t.printedOnce : t.printed.replace("{n}", String(job.prints));
+  return (
+    <AlertDialog isOpen={open} onOpenChange={setOpen}>
+      <Button
+        size="sm"
+        variant="ghost"
+        isIconOnly
+        aria-label={`${t.remove}: ${job.presets.process.name}`}
+        className="absolute right-1 top-1"
+      >
+        <LuTrash2 className="size-3.5" aria-hidden />
+      </Button>
+      <AlertDialog.Backdrop>
+        <AlertDialog.Container>
+          <AlertDialog.Dialog className="sm:max-w-[420px]">
+            <AlertDialog.Header>
+              <AlertDialog.Icon status="danger" />
+              <AlertDialog.Heading>{t.removeTitle}</AlertDialog.Heading>
+            </AlertDialog.Header>
+            <AlertDialog.Body className="flex flex-col gap-2">
+              <p className="font-medium">{job.presets.process.name}</p>
+              {job.prints > 0 && <p>{t.removePrinted.replace("{printed}", printed.toLowerCase())}</p>}
+              <p>{t.removeBody}</p>
+              {error && <p className="text-danger">{error}</p>}
+            </AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button slot="close" variant="tertiary" isDisabled={busy}>
+                {dict.common.cancel}
+              </Button>
+              <Button variant="danger" onPress={remove} isPending={busy}>
+                {dict.common.delete}
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+    </AlertDialog>
+  );
+}
+
 /** The slices made of a file before, the most printed first. */
 export function SliceHistory({
   history,
   openId,
   onOpen,
+  onDeleted,
 }: {
   history: SliceJob[];
   openId: string | null;
   onOpen: (job: SliceJob) => void;
+  onDeleted: (id: string) => void;
 }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.lab;
@@ -149,12 +216,12 @@ export function SliceHistory({
       <Card.Content>
         <ul className="flex flex-col gap-1">
           {history.map((h, i) => (
-            <li key={h.id}>
+            <li key={h.id} className="relative">
               <button
                 type="button"
                 onClick={() => onOpen(h)}
                 aria-pressed={h.id === openId}
-                className={`flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-default ${
+                className={`flex w-full flex-col gap-0.5 rounded-md py-1.5 pl-2 pr-9 text-left text-sm hover:bg-default ${
                   h.id === openId ? "bg-default" : ""
                 }`}
               >
@@ -189,6 +256,9 @@ export function SliceHistory({
                   </span>
                 ))}
               </button>
+              {h.status !== "queued" && h.status !== "running" && (
+                <DeleteSlice job={h} onDeleted={() => onDeleted(h.id)} />
+              )}
             </li>
           ))}
         </ul>

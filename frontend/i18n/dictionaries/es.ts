@@ -870,6 +870,10 @@ const es: Dictionary = {
       saving: "Guardando el G-code",
     } as Record<string, string>,
     past: {
+      remove: "Eliminar laminado",
+      removeTitle: "¿Eliminar este laminado?",
+      removeBody: "Se borran para siempre su G-code, sus comentarios y sus impresiones contadas. El archivo original no se toca.",
+      removePrinted: "Está marcado como {printed}.",
       model: "Modelo",
       gcode: "Laminado",
       modelLoading: "Cargando el modelo…",
