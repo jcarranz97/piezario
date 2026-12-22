@@ -1,8 +1,9 @@
 """Linking a repository, starting syncs, and the sync review."""
 
 import uuid
+from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.audit_log import service as audit_log
@@ -15,7 +16,10 @@ from app.projects.derived import refresh_from_files
 from app.projects.models import Project, ProjectFile, ProjectPathHistory
 from app.sources import crypto, git
 from app.sources.exceptions import (
+    AlreadyImportedError,
+    CatalogNotEmptyError,
     NotAGithubCatalogError,
+    NotAHostedCatalogError,
     SourceNotLinkedError,
     SyncAlreadyRunningError,
     SyncChangeNotFoundError,
@@ -28,6 +32,8 @@ from app.sources.models import (
     SyncStatus,
 )
 from app.sources.schemas import (
+    ImportFrom,
+    ImportOut,
     SourceOut,
     SourceSave,
     SyncChangeOut,
@@ -80,6 +86,51 @@ def get_source(
     return _out(source) if source else None
 
 
+@dataclass(frozen=True)
+class Checked:
+    """A repository GitHub has just answered for."""
+
+    url: str
+    full_name: str
+    token: str | None
+    data: ImportFrom
+
+
+def check_repo(data: ImportFrom, source: CatalogSource | None = None) -> Checked:
+    """Ask GitHub for the address, branch and token; raise if it says no.
+
+    A token left out is the one ``source`` already has.
+    """
+    url, full_name = git.parse_repo_url(data.repo_url)
+    if data.token is not None:
+        token = data.token.strip() or None
+    elif source is not None and source.token_ciphertext is not None:
+        token = crypto.decrypt(source.token_ciphertext)
+    else:
+        token = None
+    git.ls_remote(url, data.branch, token)
+    return Checked(url, full_name, token, data)
+
+
+def _link(
+    db: Session, catalog_id: uuid.UUID, source: CatalogSource | None, repo: Checked
+) -> CatalogSource:
+    """Save a checked repository as the catalog's. The caller commits."""
+    if source is None:
+        source = CatalogSource(catalog_id=catalog_id)
+        db.add(source)
+    elif source.repo_url != repo.url:
+        # A different repository: the last commit says nothing about it.
+        source.last_commit_sha = None
+    source.repo_url = repo.url
+    source.repo_full_name = repo.full_name
+    source.branch = repo.data.branch
+    source.subdirectory = repo.data.subdirectory
+    if repo.data.token is not None:
+        source.token_ciphertext = crypto.encrypt(repo.token) if repo.token else None
+    return source
+
+
 def save_source(
     db: Session, caller: CallerInfo, catalog_id: uuid.UUID, data: SourceSave
 ) -> SourceOut:
@@ -90,33 +141,12 @@ def save_source(
     """
     catalog = require_owner(db, catalog_id, caller.user)
     _github_catalog(catalog)
-    url, full_name = git.parse_repo_url(data.repo_url)
     source = _source(db, catalog_id)
-
-    if data.token is not None:
-        token = data.token.strip() or None
-    elif source is not None and source.token_ciphertext is not None:
-        token = crypto.decrypt(source.token_ciphertext)
-    else:
-        token = None
-    git.ls_remote(url, data.branch, token)
-
-    if source is None:
-        source = CatalogSource(
-            catalog_id=catalog_id, repo_url=url, repo_full_name=full_name
-        )
-        db.add(source)
-    elif source.repo_url != url:
-        # A different repository: the last commit says nothing about it.
-        source.last_commit_sha = None
-    source.repo_url = url
-    source.repo_full_name = full_name
-    source.branch = data.branch
-    source.subdirectory = data.subdirectory
+    repo = check_repo(data, source)
+    source = _link(db, catalog_id, source, repo)
     source.sync_interval_minutes = data.sync_interval_minutes
     if data.token is not None:
-        source.token_ciphertext = crypto.encrypt(token) if token else None
-        source.token_expires_at = data.token_expires_at if token else None
+        source.token_expires_at = data.token_expires_at if repo.token else None
     elif data.token_expires_at is not None:
         source.token_expires_at = data.token_expires_at
     db.flush()
@@ -129,7 +159,7 @@ def save_source(
         target_type="catalog_source",
         target_id=source.id,
         details={
-            "repo": full_name,
+            "repo": repo.full_name,
             "branch": data.branch,
             "token_changed": data.token is not None,
         },
@@ -195,6 +225,87 @@ def _sync_out(run: SyncRun) -> SyncOut:
         warnings=run.warnings,
         error=run.error,
         error_code=run.error_code,
+    )
+
+
+def begin_import(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, repo: Checked
+) -> SyncRun:
+    """Queue the one copy of a repository into a hosted catalog (FR-324).
+
+    A source linked to a hosted catalog is what tells the sync to let go
+    of the repository when it is done. The caller commits.
+    """
+    source = _link(db, catalog_id, _source(db, catalog_id), repo)
+    db.flush()
+    run = start_sync(db, catalog_id, trigger="import", requested_by=caller.user.id)
+    audit_log.record(
+        db,
+        actor_user_id=caller.user.id,
+        channel=caller.channel,
+        catalog_id=catalog_id,
+        action="CATALOG_IMPORT_STARTED",
+        target_type="catalog_source",
+        target_id=source.id,
+        details={"repo": repo.full_name, "branch": repo.data.branch},
+    )
+    return run
+
+
+def request_import(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, data: ImportFrom
+) -> SyncStarted:
+    """Fill an empty hosted catalog, or try again after a failure. Owner."""
+    catalog = require_owner(db, catalog_id, caller.user)
+    if catalog.source_type is not SourceType.HOSTED:
+        raise NotAHostedCatalogError
+    if db.scalar(
+        select(
+            exists().where(
+                SyncRun.catalog_id == catalog_id, SyncRun.status == SyncStatus.OK
+            )
+        )
+    ):
+        raise AlreadyImportedError
+    if db.scalar(
+        select(exists().where(Project.catalog_id == catalog_id, Project.active))
+    ):
+        raise CatalogNotEmptyError
+    repo = check_repo(data, _source(db, catalog_id))
+    run = begin_import(db, caller, catalog_id, repo)
+    db.commit()
+    return SyncStarted(sync_id=run.id, status=run.status)
+
+
+def get_import(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID
+) -> ImportOut | None:
+    """How a hosted catalog was filled, or None if it was not. Member."""
+    catalog, _ = require_member(db, catalog_id, caller.user)
+    if catalog.source_type is not SourceType.HOSTED:
+        return None
+    # Let go of once copied, so whether it is active says nothing here.
+    source = db.scalar(
+        select(CatalogSource)
+        .where(CatalogSource.catalog_id == catalog_id)
+        .order_by(CatalogSource.created_at.desc())
+        .limit(1)
+    )
+    run = db.scalar(
+        select(SyncRun)
+        .where(SyncRun.catalog_id == catalog_id)
+        .order_by(SyncRun.started_at.desc())
+        .limit(1)
+    )
+    if source is None or run is None:
+        return None
+    return ImportOut(
+        repo_url=source.repo_url,
+        repo_full_name=source.repo_full_name,
+        branch=source.branch,
+        subdirectory=source.subdirectory,
+        has_token=source.token_ciphertext is not None,
+        run=_sync_out(run),
     )
 
 

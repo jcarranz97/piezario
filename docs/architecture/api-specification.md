@@ -165,6 +165,11 @@ inventory and rates from an uploaded `catalog.yaml` (FR-126).
 **Errors:** `409 CATALOG_SLUG_TAKEN` (a catalog or a user has the
 name), `422 HANDLE_RESERVED`
 
+A `hosted` catalog may carry `import_from` — `repo_url`, `branch`,
+`subdirectory` and `token`, as in `PUT /catalogs/{id}/source` — to start
+from a copy of a repository (FR-324). The repository is checked first,
+with that endpoint's errors; if it fails, no catalog is created.
+
 | Method | Path | Description |
 |---|---|---|
 | `GET`    | `/catalogs` | The caller's catalogs. |
@@ -246,6 +251,19 @@ Trigger a sync. **Member.** Returns immediately; the sync runs as a job
 
 **Errors:** `409 SYNC_ALREADY_RUNNING`, `409 NOT_A_GITHUB_CATALOG`,
 `409 SOURCE_NOT_LINKED`
+
+#### POST /catalogs/{id}/import
+
+Copy a repository into a hosted catalog, once (FR-324). **Owner.** The
+body is `import_from`, above; leaving out `token` uses the one of a
+failed attempt. **Response:** `202 Accepted`, as `POST /sync`.
+
+**Errors:** those of `PUT /source`, and `409 IMPORT_NEEDS_HOSTED`,
+`409 CATALOG_NOT_EMPTY`, `409 ALREADY_IMPORTED`,
+`409 SYNC_ALREADY_RUNNING`
+
+`GET /catalogs/{id}/import` (**Member**) returns the repository and
+its latest `run`, shaped as a sync, or `null` if there was none.
 
 #### GET /catalogs/{id}/syncs/{sync_id}
 

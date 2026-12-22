@@ -6,8 +6,8 @@ import { useEffect, useState, useTransition } from "react";
 import { LuRefreshCw } from "react-icons/lu";
 
 import { syncNowAction } from "@/actions/sources.action";
+import { SyncWarnings } from "@/components/sync/sync-warnings";
 import { FormAlert } from "@/components/ui/form-alert";
-import { fill } from "@/i18n/format";
 import { useI18n } from "@/i18n/provider";
 import { formatDateTime } from "@/lib/format";
 import type { Catalog, Source, SyncRun } from "@/lib/types";
@@ -125,28 +125,7 @@ export function SyncPanel({
             ))}
           </p>
         )}
-        {lastRun && lastRun.warnings.length > 0 && (
-          <div>
-            <p className="font-medium">{t.warnings}</p>
-            <ul className="list-disc pl-5 text-muted">
-              {lastRun.warnings.slice(0, 20).map((w, i) => (
-                <li key={i}>
-                  {t.warningCodes[w.code]
-                    ? fill(
-                        t.warningCodes[w.code],
-                        Object.fromEntries(
-                          Object.entries(w.details).map(([k, v]) => [k, String(v)]),
-                        ),
-                      )
-                    : w.message}
-                </li>
-              ))}
-              {lastRun.warnings.length > 20 && (
-                <li>{fill(t.moreChanges, { count: String(lastRun.warnings.length - 20) })}</li>
-              )}
-            </ul>
-          </div>
-        )}
+        {lastRun && <SyncWarnings warnings={lastRun.warnings} />}
       </Card.Content>
     </Card>
   );

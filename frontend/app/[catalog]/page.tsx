@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LuBox, LuGithub } from "react-icons/lu";
 
 import { ActivityFeed } from "@/components/catalogs/activity-feed";
+import { ImportPanel, ImportRunning } from "@/components/catalogs/import-panel";
 import { NewProjectButton } from "@/components/projects/new-project-button";
 import { ProjectCard } from "@/components/projects/project-card";
 import { ProjectFilters } from "@/components/projects/project-filters";
@@ -12,7 +13,7 @@ import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
 import { recentActivity } from "@/lib/catalogs.api";
 import { listProjects } from "@/lib/projects.api";
-import { getSource } from "@/lib/sources.api";
+import { getImport, getSource } from "@/lib/sources.api";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +53,9 @@ export default async function CatalogPage({
 
   // An empty catalog: say what to do next, and show what has happened.
   if (result.facets.categories.length === 0 && result.total === 0 && catalog.project_count === 0) {
-    const [source, activity] = await Promise.all([
+    const [source, copy, activity] = await Promise.all([
       catalog.source_type === "github" ? getSource(token, catalog.id) : null,
+      catalog.source_type === "hosted" ? getImport(token, catalog.id) : null,
       recentActivity(token, catalog.id),
     ]);
     let title = t.emptyHostedTitle;
@@ -67,6 +69,36 @@ export default async function CatalogPage({
       title = t.emptyNotSyncedTitle;
       body = t.emptyNotSyncedBody;
       toSync = true;
+    }
+    const activityCard = (
+      <Card>
+        <Card.Header>
+          <Card.Title>{dict.catalog.activity}</Card.Title>
+        </Card.Header>
+        <Card.Content>
+          <ActivityFeed entries={activity} />
+        </Card.Content>
+      </Card>
+    );
+    const copying = copy?.run.status === "running";
+    const failed = copy?.run.status === "failed";
+    if (copy && failed) {
+      title = fill(dict.imports.failed, { repo: copy.repo_full_name });
+      const reason = (copy.run.error_code && dict.errors.codes[copy.run.error_code]) || copy.run.error;
+      body = [reason, dict.imports.failedBody].filter(Boolean).join(" ");
+    }
+    const canCopy = catalog.source_type === "hosted" && catalog.my_role === "owner" && copy?.run.status !== "ok";
+    if (copy && copying) {
+      return (
+        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <Card variant="transparent" className="py-16 text-center">
+            <Card.Content>
+              <ImportRunning repo={copy.repo_full_name} />
+            </Card.Content>
+          </Card>
+          {activityCard}
+        </div>
+      );
     }
     return (
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -94,17 +126,12 @@ export default async function CatalogPage({
                 github={catalog.source_type === "github"}
                 categories={[]}
               />
+              {/* A new attempt starts it over closed, or open with its reason. */}
+              {canCopy && <ImportPanel key={copy?.run.id ?? "new"} catalog={catalog} last={copy} />}
             </div>
           </Card.Content>
         </Card>
-        <Card>
-          <Card.Header>
-            <Card.Title>{dict.catalog.activity}</Card.Title>
-          </Card.Header>
-          <Card.Content>
-            <ActivityFeed entries={activity} />
-          </Card.Content>
-        </Card>
+        {activityCard}
       </div>
     );
   }

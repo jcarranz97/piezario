@@ -95,6 +95,39 @@ class NotAGithubCatalogError(AppExceptionError):
         )
 
 
+class NotAHostedCatalogError(AppExceptionError):
+    """Only a catalog the server owns is filled from a repository once."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "IMPORT_NEEDS_HOSTED",
+            "This catalog is synced from GitHub; there is nothing to copy.",
+            status_code=409,
+        )
+
+
+class AlreadyImportedError(AppExceptionError):
+    """The copy is made once (FR-324)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "ALREADY_IMPORTED",
+            "This catalog was already filled from a repository.",
+            status_code=409,
+        )
+
+
+class CatalogNotEmptyError(AppExceptionError):
+    """The copy never touches projects that are already there."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "CATALOG_NOT_EMPTY",
+            "A repository can only be copied into a catalog with no projects.",
+            status_code=409,
+        )
+
+
 class SyncAlreadyRunningError(AppExceptionError):
     """One sync at a time per catalog."""
 

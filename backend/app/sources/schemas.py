@@ -10,16 +10,14 @@ from pydantic import BaseModel, Field, field_validator
 from app.sources.models import SyncChangeKind, SyncStatus
 
 
-class SourceSave(BaseModel):
-    """Link or update the repository. Owner (FR-039, FR-204)."""
+class ImportFrom(BaseModel):
+    """A repository to read: once (FR-324), or as a catalog's source."""
 
     repo_url: str = Field(max_length=500)
     branch: str = Field(default="main", min_length=1, max_length=200)
     subdirectory: str | None = Field(default=None, max_length=500)
     # Write-only. Omitted or null keeps the stored token; "" removes it.
     token: str | None = Field(default=None, max_length=400)
-    token_expires_at: dt.date | None = None
-    sync_interval_minutes: int | None = Field(default=None, ge=15, le=10080)
 
     @field_validator("branch")
     @classmethod
@@ -42,6 +40,13 @@ class SourceSave(BaseModel):
             msg = "A folder inside the repository, like 'catalog'."
             raise ValueError(msg)
         return value
+
+
+class SourceSave(ImportFrom):
+    """Link or update the repository. Owner (FR-039, FR-204)."""
+
+    token_expires_at: dt.date | None = None
+    sync_interval_minutes: int | None = Field(default=None, ge=15, le=10080)
 
 
 class SourceOut(BaseModel):
@@ -81,6 +86,17 @@ class SyncOut(BaseModel):
     warnings: list[dict[str, Any]]
     error: str | None
     error_code: str | None
+
+
+class ImportOut(BaseModel):
+    """The one copy a hosted catalog was filled with (FR-324)."""
+
+    repo_url: str
+    repo_full_name: str
+    branch: str
+    subdirectory: str | None
+    has_token: bool
+    run: SyncOut
 
 
 class SyncChangeOut(BaseModel):

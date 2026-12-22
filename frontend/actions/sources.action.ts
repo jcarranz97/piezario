@@ -6,6 +6,7 @@ import { getServerI18n } from "@/i18n/server";
 import type { ActionState } from "@/lib/action-state";
 import { api } from "@/lib/api";
 import { failure } from "@/lib/errors";
+import { importFrom } from "@/lib/import-form";
 import { getSessionToken } from "@/lib/session";
 import type { Source } from "@/lib/types";
 
@@ -41,6 +42,25 @@ export async function saveSourceAction(
     return failure(error, dict);
   }
   revalidatePath(`/${slug}`, "layout");
+  return done();
+}
+
+/** Copy a repository into an empty hosted catalog, or try again. */
+export async function importRepoAction(
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const { dict } = await getServerI18n();
+  try {
+    await api(`/catalogs/${form.get("catalog_id")}/import`, {
+      method: "POST",
+      token: await getSessionToken(),
+      json: importFrom(form),
+    });
+  } catch (error) {
+    return failure(error, dict);
+  }
+  revalidatePath(`/${form.get("slug")}`, "layout");
   return done();
 }
 

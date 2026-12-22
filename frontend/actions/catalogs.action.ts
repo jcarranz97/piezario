@@ -7,6 +7,7 @@ import { getServerI18n } from "@/i18n/server";
 import type { ActionState } from "@/lib/action-state";
 import { api } from "@/lib/api";
 import { failure } from "@/lib/errors";
+import { importFrom } from "@/lib/import-form";
 import { getSessionToken } from "@/lib/session";
 import type { Catalog, Member, MemberCandidate, MemberRole } from "@/lib/types";
 
@@ -22,6 +23,7 @@ export async function createCatalogAction(
   form: FormData,
 ): Promise<ActionState> {
   const { dict } = await getServerI18n();
+  const source = String(form.get("source_type") ?? "github");
   let catalog: Catalog;
   try {
     catalog = await api<Catalog>("/catalogs", {
@@ -31,7 +33,9 @@ export async function createCatalogAction(
         name: String(form.get("name") ?? ""),
         slug: String(form.get("slug") ?? ""),
         description: String(form.get("description") ?? "") || null,
-        source_type: String(form.get("source_type") ?? "github"),
+        // "copy" is a hosted catalog that starts from a repository.
+        source_type: source === "copy" ? "hosted" : source,
+        import_from: source === "copy" ? importFrom(form) : null,
       },
     });
   } catch (error) {

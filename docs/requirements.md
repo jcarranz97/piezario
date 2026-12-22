@@ -282,6 +282,12 @@ neither.
   the imported tree for `models_dir`, `fonts_dir`, `icons_dir`,
   `supply_images_dir`, `exclude` and `output_dirs`. A malformed
   `catalog.yaml` must fall back to defaults rather than failing the sync.
+- **FR-324**: An owner must be able to fill a hosted catalog **once**
+  from a GitHub repository, when creating it or while it has no
+  projects. It must bring all a sync brings, and from then on belong to
+  the server: every file editable there, nothing compared with or read
+  from the repository again, and its token erased. A copy that fails
+  must leave the catalog empty and say why, and allow another try.
 - **FR-050**: A member must be able to **attach uploaded files** to a
   project in a GitHub-backed catalog, so the repository carries the text
   and the platform carries the printable files. This is the normal way a

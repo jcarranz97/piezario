@@ -107,7 +107,7 @@ export type SyncWarning = {
 export type SyncRun = {
   id: string;
   status: SyncStatus;
-  trigger: "manual" | "schedule";
+  trigger: "manual" | "schedule" | "import";
   commit_sha: string | null;
   started_at: string;
   finished_at: string | null;
@@ -115,6 +115,16 @@ export type SyncRun = {
   warnings: SyncWarning[];
   error: string | null;
   error_code: string | null;
+};
+
+/** The one copy a hosted catalog was filled with (FR-324). */
+export type CatalogImport = {
+  repo_url: string;
+  repo_full_name: string;
+  branch: string;
+  subdirectory: string | null;
+  has_token: boolean;
+  run: SyncRun;
 };
 
 export type SyncChange = {
