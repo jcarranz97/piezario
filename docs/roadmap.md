@@ -307,6 +307,8 @@ Lab:
       per-filament totals (FR-305)
 - [x] Playback, colour by speed, travel, retractions and filament
       changes, time and grams by line type (FR-305)
+- [x] Change process settings in the Lab, from the file, per project or
+      per slice (FR-321)
 
 Printers:
 

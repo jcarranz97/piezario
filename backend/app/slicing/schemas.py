@@ -99,6 +99,15 @@ class PresetsOut(BaseModel):
     project_filaments: dict[int, str] = {}
 
 
+Changes = Annotated[
+    dict[
+        Annotated[str, Field(max_length=80)],
+        Annotated[str, Field(max_length=80)],
+    ],
+    Field(max_length=400),
+]
+
+
 class ProjectDefaultsIn(BaseModel):
     """A project's presets to start with, by name; null clears one.
 
@@ -109,6 +118,37 @@ class ProjectDefaultsIn(BaseModel):
     filaments: dict[Annotated[int, Field(ge=1, le=64)], PresetName | None] = Field(
         default_factory=dict, max_length=64
     )
+    # Process settings over the preset's: all of them, or none to clear.
+    changes: Changes | None = None
+
+
+class ProcessSettingOut(BaseModel):
+    """One process setting and what the preset makes it."""
+
+    key: str
+    label: str
+    kind: str
+    tab: str
+    group: str
+    unit: str | None
+    low: float
+    high: float
+    choices: list[tuple[str, str]]
+    advanced: bool
+    # Another setting's key, values, and whether it must be anything but those.
+    when: list[tuple[str, list[str], bool]]
+    value: str
+
+
+class ProcessSettingsOut(BaseModel):
+    """A process, setting by setting, with what a file and a project change."""
+
+    settings: list[ProcessSettingOut]
+    # From the file: these come over the project's.
+    own: dict[str, str]
+    # What the file changes and cannot be used, by name.
+    left_out: list[str]
+    project: dict[str, str]
 
 
 class PresetDefaultsIn(BaseModel):
@@ -213,6 +253,8 @@ class SliceIn(BaseModel):
     process: str = Field(max_length=400)
     filaments: list[str] = Field(min_length=1, max_length=16)
     spools: list[SpoolIn | None] = Field(default_factory=list, max_length=16)
+    # Process settings to use instead of the preset's.
+    changes: Changes = Field(default_factory=dict)
 
 
 class SliceFileOut(BaseModel):
@@ -276,6 +318,15 @@ class SliceCommentOut(BaseModel):
     created_at: dt.datetime
 
 
+class SliceChangeOut(BaseModel):
+    """A process setting a slice was made with instead of its preset's."""
+
+    label: str
+    value: str
+    # What the slicer used, when it was something else.
+    used: str | None = None
+
+
 class SliceOut(BaseModel):
     """A slice: queued, running, done or failed."""
 
@@ -287,6 +338,7 @@ class SliceOut(BaseModel):
     family: str
     version: str
     presets: dict[str, Any]
+    changes: list[SliceChangeOut] = []
     input_name: str
     name: str | None = None
     project_id: uuid.UUID | None

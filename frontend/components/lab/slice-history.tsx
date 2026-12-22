@@ -130,6 +130,23 @@ export function SliceNotes({ job, onChange }: { job: SliceJob; onChange: (job: S
   );
 }
 
+/** The process settings a slice was made with instead of its preset's. */
+export function SliceChanges({ job }: { job: SliceJob }) {
+  const { dict } = useI18n();
+  const t = dict.lab.settings;
+  if (job.changes.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-0.5 text-xs">
+      {job.changes.map((c) => (
+        <li key={c.label}>
+          {c.label}: <span className="font-medium">{c.value}</span>
+          {c.used !== null && <span className="text-warning"> · {t.notUsed.replace("{used}", c.used)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Deletes a slice for good, once confirmed. */
 function DeleteSlice({ job, onDeleted }: { job: SliceJob; onDeleted: () => void }) {
   const { dict } = useI18n();
@@ -258,6 +275,9 @@ export function SliceHistory({
                 <span className="text-xs text-muted">
                   {[...new Set(h.presets.filaments.map((f) => f.spool?.name ?? f.name))].join(", ")}
                 </span>
+                {h.changes.length > 0 && (
+                  <span className="line-clamp-2 text-xs">{h.changes.map((c) => `${c.label}: ${c.value}`).join(" · ")}</span>
+                )}
                 <span className="text-xs text-muted">
                   {[
                     formatDate(h.created_at, { locale, timeZone }),

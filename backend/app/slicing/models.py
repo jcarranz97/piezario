@@ -231,6 +231,10 @@ class ProjectPresetDefaults(Base):
     filaments: Mapped[dict[str, str]] = mapped_column(
         JSONB, nullable=False, default=dict
     )
+    # Process settings its files are sliced with, over the preset's.
+    changes: Mapped[dict[str, str]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

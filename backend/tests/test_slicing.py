@@ -50,6 +50,14 @@ if process.get("tower_fits") not in (None, process.get("wipe_tower_x")):
     said = "Found G-code outside of the printable area."
     json.dump({"return_code": -100, "error_string": said}, open("result.json", "w"))
     sys.exit(156)
+if process.get("brim_width") == "99":
+    print("run found error, return -18, exit...")
+    print("Param values in 3mf/config error: ")
+    print("brim_width: too wide 99")
+    json.dump({"return_code": -18}, open("result.json", "w"))
+    sys.exit(238)
+own = {"brim_type": "auto_brim", "brim_width": "5", "seam_position": "aligned"}
+own |= {"outer_wall_speed": ["200", "500"], "support_type": "normal(auto)"}
 info = (
     '<config><plate><metadata key="index" value="1"/>'
     '<metadata key="prediction" value="469"/><metadata key="weight" value="2.08"/>'
@@ -65,6 +73,10 @@ with zipfile.ZipFile(out, "w") as z:
         if src and "Metadata/project_settings.config" in src.namelist()
         else None
     )
+    used = own | process
+    if used["seam_position"] == "random":
+        used["seam_position"] = "aligned"  # as they do with what they do not know
+    z.writestr("Metadata/project_settings.config", json.dumps(used))
     z.writestr(
         "Metadata/piezario-seen.json",
         json.dumps({"args": args, "seen": seen, "project": project}),
@@ -1364,7 +1376,7 @@ def test_the_tower_is_moved_until_it_fits(client, db, gh_catalog, ready):
 
 
 def test_a_newer_project_is_relabelled(tmp_path):
-    def label(version: str, reads: str | None) -> bytes:
+    def label(version: str, reads: str | None, *, renew: bool = False) -> bytes:
         path = tmp_path / "part.3mf"
         with zipfile.ZipFile(path, "w") as z:
             model = GENERATED_MODEL.replace("1.0.0.0", version)
@@ -1373,13 +1385,15 @@ def test_a_newer_project_is_relabelled(tmp_path):
                 "Metadata/project_settings.config",
                 json.dumps({"wipe_tower_x": ["15"], "wipe_tower_y": ["116"]}),
             )
-        prepare.prepare(path, [{"name": n} for n in "mpf"], reads)
+        prepare.prepare(path, [{"name": n} for n in "mpf"], reads, renew=renew)
         assert prepare.tower_spots(path, (270, 270))[0] == ("15", "116")
         with zipfile.ZipFile(path) as z:
             return z.read("3D/3dmodel.model")
 
     assert b"BambuStudio-01.10.01.50<" in label("02.07.01.62", "01.10.01.50")
     assert b"BambuStudio-01.04.02.13<" in label("01.04.02.13", "01.10.01.50")
+    # An old number would have the slicer put settings back as they were.
+    assert b"BambuStudio-02.09.02.65<" in label("2.3.5", "02.09.02.65", renew=True)
     assert label("02.07.01.62", None).count(b"<mesh/>") == 2000  # all of it copied
 
 

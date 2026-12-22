@@ -19,7 +19,8 @@ import { GcodeViewer } from "./gcode-viewer";
 import { AllPlates, duration, PlateStats } from "./plate-stats";
 import { ModelViewer } from "./model-viewer";
 import { ALL_PLATES, PlateStrip } from "./plate-strip";
-import { PrintedBadge, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
+import { filamentUses, ProcessSettingsButton, useProcessSettings } from "./process-settings";
+import { PrintedBadge, SliceChanges, SliceHistory, SaveSlice, SliceNotes } from "./slice-history";
 
 const API = "/api/slicing";
 
@@ -578,9 +579,21 @@ function Workbench({
 
   // The file's filaments, and any more the process prints with: a support
   // interface in another material, say, whatever the file itself uses.
+  const settings = useProcessSettings(
+    { catalogId, family, machine, process },
+    { kind, id: fileId },
+    useMemo(
+      () => reopened && { family: reopened.family, changes: reopened.presets.process.changes ?? {} },
+      [reopened],
+    ),
+  );
   const uses = useMemo(
-    () => (presets?.processes.find((p) => p.ref === process)?.facts.uses ?? {}) as Record<string, string[]>,
-    [presets, process],
+    () =>
+      filamentUses(
+        settings.values,
+        (presets?.processes.find((p) => p.ref === process)?.facts.uses ?? {}) as Record<string, string[]>,
+      ),
+    [presets, process, settings.values],
   );
   const slots = useMemo(() => {
     const own = source?.slots ?? [];
@@ -603,7 +616,7 @@ function Workbench({
   }, [presets, slots]);
   const chosen = filaments.slice(0, slots.length);
   const ready =
-    family && machine && process && slots.length > 0 && chosen.length === slots.length && chosen.every(Boolean);
+    family && machine && process && settings.ready && slots.length > 0 && chosen.length === slots.length && chosen.every(Boolean);
 
   /**
    * The spool a slot prints with: the one picked, else the one whose very
@@ -635,6 +648,7 @@ function Workbench({
           machine,
           process,
           filaments: chosen,
+          changes: settings.changes,
           spools: slots.map((_, i) => {
             const s = spoolOf(i);
             return s && { filament_id: s.filament_id, color: s.color };
@@ -649,6 +663,22 @@ function Workbench({
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Keep the changed settings as what the project's files start with. */
+  async function keepChanges(changes: Record<string, string>): Promise<string | null> {
+    if (!source) return null;
+    try {
+      const r = await fetch(`${API}/projects/${source.file.project_id}/slicing/default?family=${family}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ changes }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
+      return null;
+    } catch (e) {
+      return (e as Error).message;
     }
   }
 
@@ -822,6 +852,7 @@ function Workbench({
                     onChange={(level, on) => saveDefault(level, on ? process : null)}
                   />
                 )}
+                {process && <ProcessSettingsButton state={settings} onKeep={keepChanges} />}
                 {slots.map((s, i) => (
                   <div key={s.slot} className="flex flex-col gap-3">
                     <PresetPicker
@@ -1003,6 +1034,7 @@ function Result({
         </Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-3 text-sm">
+        <SliceChanges job={job} />
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
           {s?.seconds != null && (
             <>

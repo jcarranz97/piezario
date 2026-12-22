@@ -45,6 +45,8 @@ BED_TYPES = {
     "Supertack Plate",
     "Textured Cool Plate",
 }
+# Where a project lists what differs from its presets.
+CHANGED = "different_settings_to_system"
 DEFAULT_COLOUR = "#F2754E"  # the slicers' own
 
 # Keys that describe a preset rather than set anything.
@@ -117,6 +119,9 @@ def project_settings(
         out["filament_self_index"] = [
             str(i) for i, v in enumerate(variants, 1) for _ in v or [None]
         ]
+    if CHANGED in process:
+        # The process's, then each filament's, then the printer's.
+        out[CHANGED] = [*process[CHANGED], *[""] * (len(filaments) + 1)]
     out["printer_settings_id"] = machine["name"]
     out["print_settings_id"] = process["name"]
     out["filament_settings_id"] = [f["name"] for f in filaments]
@@ -162,16 +167,19 @@ def tower_spots(path: Path, bed: tuple[float, float]) -> list[tuple[str, str] | 
     return [tower, *corners]
 
 
-def _relabelled(head: bytes, reads: str | None) -> bytes:
+def _relabelled(head: bytes, reads: str | None, oldest: str | None = None) -> bytes:
     """A model whose version the command line would refuse, as one it reads.
 
     It turns away a project saved by a newer Bambu Studio for its number
-    alone, though it reads what is in it.
+    alone, though it reads what is in it. From ``oldest`` on, an older one
+    is relabelled too: by its number Bambu Studio decides which settings
+    to put back as they used to be, and those given here are current.
     """
     m = _BAMBU_VERSION.search(head)
     if reads is None or m is None:
         return head
-    if _version(m[2].decode()) <= _version(reads):
+    saved = _version(m[2].decode())
+    if saved <= _version(reads) and (oldest is None or saved < _version(oldest)):
         return head
     return head[: m.start(2)] + reads.encode() + head[m.end(2) :]
 
@@ -180,11 +188,23 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(int(n) for n in text.split(".") if n.isdigit())
 
 
-def prepare(path: Path, files: list[dict[str, Any]], reads: str | None = None) -> bool:
+# Before this, the number also says how several plates are laid out.
+OLD_PLATES = "1.5.9"
+
+
+def prepare(
+    path: Path,
+    files: list[dict[str, Any]],
+    reads: str | None = None,
+    *,
+    renew: bool = False,
+) -> bool:
     """Give a 3MF in place the settings it is to be sliced with.
 
     ``reads`` is the newest Bambu Studio version the command line accepts.
-    True when it was changed. Raises ``AlreadySlicedError`` for a
+    With ``renew`` an older project is labelled with it too, so the slicer
+    leaves the settings as they are. True when it was changed. Raises
+    ``AlreadySlicedError`` for a
     ``.gcode.3mf``.
     """
     try:
@@ -201,6 +221,9 @@ def prepare(path: Path, files: list[dict[str, Any]], reads: str | None = None) -
     if seen.tower:  # where it stood among the parts is the file's to say
         settings["wipe_tower_x"] = [seen.tower[0]]
         settings["wipe_tower_y"] = [seen.tower[1]]
+    oldest = None
+    if renew:
+        oldest = "0" if seen.plates == 1 else OLD_PLATES
     with zipfile.ZipFile(path) as z:
         raised = onbed.raised(z)
     tmp = path.with_suffix(".tmp")
@@ -213,12 +236,12 @@ def prepare(path: Path, files: list[dict[str, Any]], reads: str | None = None) -
                 continue
             if info.filename == MODEL and raised:
                 body = raised[0]
-                head = _relabelled(body[:HEAD_BYTES], reads)
+                head = _relabelled(body[:HEAD_BYTES], reads, oldest)
                 dst.writestr(MODEL, head + body[HEAD_BYTES:])
                 continue
             with src.open(info) as r, dst.open(info.filename, "w") as w:
                 if info.filename == MODEL:
-                    w.write(_relabelled(r.read(HEAD_BYTES), reads))
+                    w.write(_relabelled(r.read(HEAD_BYTES), reads, oldest))
                 shutil.copyfileobj(r, w, 1024 * 1024)
         dst.writestr(SETTINGS, json.dumps(settings, indent=1))
     tmp.replace(path)

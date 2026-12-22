@@ -770,6 +770,33 @@ export type SlicePlate = {
   cost: SliceCost | null;
 };
 
+/** One process setting, named as the slicers name it. */
+export type ProcessSetting = {
+  key: string;
+  label: string;
+  kind: "bool" | "int" | "float" | "percent" | "float_or_percent" | "choice";
+  tab: string;
+  group: string;
+  unit: string | null;
+  low: number;
+  high: number;
+  choices: [string, string][];
+  advanced: boolean;
+  /** Another setting, values, and whether it must be anything but those. */
+  when: [string, string[], boolean][];
+  /** What the preset makes it. */
+  value: string;
+};
+
+export type ProcessSettings = {
+  settings: ProcessSetting[];
+  /** What the file changes, which comes over what the project does. */
+  own: Record<string, string>;
+  /** What the file changes and cannot be used. */
+  left_out: string[];
+  project: Record<string, string>;
+};
+
 export type SliceJob = {
   id: string;
   /** What a member calls it. */
@@ -782,9 +809,11 @@ export type SliceJob = {
   version: string;
   presets: {
     machine: { ref: string; name: string };
-    process: { ref: string; name: string };
+    process: { ref: string; name: string; changes?: Record<string, string> };
     filaments: { ref: string; name: string; spool?: { name: string; color: string | null; hex: string | null } }[];
   };
+  /** Process settings it was made with instead of the preset's. */
+  changes: { label: string; value: string; used: string | null }[];
   input_name: string;
   project_id: string | null;
   project_title: string | null;

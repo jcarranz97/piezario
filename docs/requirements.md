@@ -798,6 +798,12 @@ the browser; see
   preset and optionally an inventory spool. Presets must come from one
   family. Defaults come from the file's own recorded settings, then the
   project's saved slicing defaults, then the README's `profiles:`.
+- **FR-321**: A member must be able to change the process's settings for a
+  slice, and keep the changes for a project. The changes a `.3mf` was
+  saved with must be used and shown as such: a setting is what the member
+  changed, else what the file says, else what the project keeps, else the
+  preset's. Settings that hold G-code or run programs must not be
+  changeable, and a value the slicer did not take must be told.
 - **FR-301**: Slicing must run in the sandbox (NFR-011) with the
   unmodified upstream slicer of the preset's family — Snapmaker Orca or
   Bambu Studio — at the version an admin activated
