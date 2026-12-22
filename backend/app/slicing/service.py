@@ -59,6 +59,7 @@ from app.slicing.schemas import (
     LabSourceOut,
     PresetChoiceIn,
     PresetChoiceOut,
+    PresetDefaultsIn,
     PresetOut,
     PresetsOut,
     ReleaseOut,
@@ -549,28 +550,33 @@ def list_presets(
         ]
         return out
 
-    processes = kind_list("process")
+    processes, filaments = kind_list("process"), kind_list("filament")
+    choice = db.get(CatalogPresetChoice, (catalog_id, family))
+    vendor = m.resolved.vendor
     return PresetsOut(
         family=family,
         version=v.version,
         machine=picked,
         machines=machines,
         processes=processes,
-        filaments=kind_list("filament"),
-        default_process=_default_process(db, catalog_id, v, processes),
+        filaments=filaments,
+        default_process=_default_ref(
+            v, choice.default_process if choice else None, vendor, processes
+        ),
+        default_filament=_default_ref(
+            v, choice.default_filament if choice else None, vendor, filaments
+        ),
     )
 
 
-def _default_process(
-    db: Session, catalog_id: uuid.UUID, v: SlicerVersion, processes: list[PresetOut]
+def _default_ref(
+    v: SlicerVersion, name: str | None, vendor: str | None, offered: list[PresetOut]
 ) -> str | None:
-    """The catalog's default among those offered, following renames."""
-    choice = db.get(CatalogPresetChoice, (catalog_id, v.family))
-    if choice is None or not choice.default_process:
+    """A default among the presets offered, following renames."""
+    if not name or not offered:
         return None
-    name = choice.default_process
-    names = {name, presets.canonical(v.folder, "process", name)}
-    return next((p.ref for p in processes if p.name in names), None)
+    names = {name, presets.canonical(v.folder, offered[0].kind, name, vendor)}
+    return next((p.ref for p in offered if p.name in names), None)
 
 
 def _own_choice(
@@ -593,16 +599,19 @@ def _own_choice(
     return choice
 
 
-def save_default_process(
+def save_preset_defaults(
     db: Session,
     caller: CallerInfo,
     catalog_id: uuid.UUID,
     family: str,
-    name: str | None,
+    data: PresetDefaultsIn,
 ) -> None:
-    """Any member may set the process the catalog's Lab starts with."""
+    """Any member may set the presets the catalog's Lab starts with."""
     choice = _own_choice(db, caller, catalog_id, family)
-    choice.default_process = (name or "").strip() or None
+    if "process" in data.model_fields_set:
+        choice.default_process = (data.process or "").strip() or None
+    if "filament" in data.model_fields_set:
+        choice.default_filament = (data.filament or "").strip() or None
     db.commit()
 
 

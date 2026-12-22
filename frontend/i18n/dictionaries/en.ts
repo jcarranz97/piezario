@@ -839,7 +839,7 @@ const en = {
     costTotal: "Cost to print",
     costNote: "Some rates are not set under Rates, so part of the cost is missing.",
     history: "Earlier slices of this file",
-    isDefault: "The catalog's default process",
+    isDefault: "Default",
     makeDefault: "Use as default",
     clearDefault: "Clear",
     emptyViewer: "Slice the file to see how it prints.",

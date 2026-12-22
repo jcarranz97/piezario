@@ -198,9 +198,10 @@ class CatalogPresetChoice(Base):
     machines: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     processes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     filaments: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
-    # The process a file starts with when it names none: the slicer's or
-    # the catalog's own, by name.
+    # What a file starts with when it names none: the slicer's or the
+    # catalog's own, by name.
     default_process: Mapped[str | None] = mapped_column(String(400))
+    default_filament: Mapped[str | None] = mapped_column(String(400))
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

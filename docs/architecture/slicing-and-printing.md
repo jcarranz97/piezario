@@ -131,8 +131,10 @@ are. The choice is stored by name, per slicer family, in
 `catalog_preset_choices`, and matched through `renamed_from`, so it
 survives a slicer upgrade.
 
-The same row holds the catalog's default process, set from the Lab: the
-one a file that names none of the offered processes starts with.
+The same row holds the catalog's default process and filament, set from
+the Lab: what a file that names none of the offered ones starts with. A
+slot whose file asks for another material than the default filament's
+takes the first preset of that material instead.
 
 With those, a slice on the server matched the desktop slicer's settings
 key for key (Snapmaker Orca 2.3.5, a keycap: 469 s, 2.08 g on both).

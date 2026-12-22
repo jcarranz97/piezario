@@ -236,6 +236,33 @@ function PresetPicker({
   );
 }
 
+/** Whether a preset is the catalog's default, and the way to change that. */
+function DefaultStar({ isDefault, onChange }: { isDefault: boolean; onChange: (on: boolean) => void }) {
+  const { dict } = useI18n();
+  const t = dict.lab;
+  if (!isDefault) {
+    return (
+      <button
+        type="button"
+        className="-mt-1 flex items-center gap-1.5 self-start text-xs text-muted hover:text-foreground hover:underline"
+        onClick={() => onChange(true)}
+      >
+        <LuStar className="size-3.5" aria-hidden />
+        {t.makeDefault}
+      </button>
+    );
+  }
+  return (
+    <div className="-mt-1 flex items-center gap-1.5 text-xs">
+      <LuStar className="size-3.5 fill-current text-accent" aria-hidden />
+      <span className="text-muted">{t.isDefault}</span>
+      <button type="button" className="hover:underline" onClick={() => onChange(false)}>
+        {t.clearDefault}
+      </button>
+    </div>
+  );
+}
+
 function Workbench({
   catalogId,
   slug,
@@ -322,7 +349,10 @@ function Workbench({
           cur.map((f, i) => {
             if (f && p.filaments.some((x) => x.ref === f)) return f;
             const type = source?.slots[i]?.type;
-            const match = p.filaments.find((x) => type && x.facts.type === type) ?? p.filaments[0];
+            // The catalog's default, unless the file asks for another material.
+            const preferred = p.filaments.find((x) => x.ref === p.default_filament);
+            if (preferred && (!type || preferred.facts.type === type)) return preferred.ref;
+            const match = p.filaments.find((x) => type && x.facts.type === type) ?? preferred ?? p.filaments[0];
             return match?.ref ?? null;
           }),
         );
@@ -385,18 +415,19 @@ function Workbench({
     }
   }
 
-  /** The process a file that names none starts with, for the whole catalog. */
-  async function saveDefault(ref: string | null) {
-    const name = presets?.processes.find((p) => p.ref === ref)?.name ?? null;
+  /** What a file that names none starts with, for the whole catalog. */
+  async function saveDefault(kind: "process" | "filament", ref: string | null) {
+    const offered = kind === "process" ? presets?.processes : presets?.filaments;
+    const name = offered?.find((p) => p.ref === ref)?.name ?? null;
     setError(null);
     try {
       const r = await fetch(`${API}/catalogs/${catalogId}/slicing/default?family=${family}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ process: name }),
+        body: JSON.stringify({ [kind]: name }),
       });
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
-      setPresets((p) => p && { ...p, default_process: ref });
+      setPresets((p) => p && { ...p, [`default_${kind}`]: ref });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -494,37 +525,28 @@ function Workbench({
                   disabled={!presets}
                 />
                 {presets && process && (
-                  <div className="-mt-1 flex items-center gap-2 text-xs">
-                    {process === presets.default_process ? (
-                      <>
-                        <LuStar className="size-3.5 fill-current text-accent" aria-hidden />
-                        <span className="text-muted">{t.isDefault}</span>
-                        <button type="button" className="hover:underline" onClick={() => saveDefault(null)}>
-                          {t.clearDefault}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="flex items-center gap-1.5 text-muted hover:text-foreground hover:underline"
-                        onClick={() => saveDefault(process)}
-                      >
-                        <LuStar className="size-3.5" aria-hidden />
-                        {t.makeDefault}
-                      </button>
-                    )}
-                  </div>
+                  <DefaultStar
+                    isDefault={process === presets.default_process}
+                    onChange={(on) => saveDefault("process", on ? process : null)}
+                  />
                 )}
                 {source.slots.map((s, i) => (
-                  <PresetPicker
-                    key={s.slot}
-                    label={t.filament.replace("{n}", String(s.slot))}
-                    color={slotColors[i]}
-                    items={presets?.filaments ?? []}
-                    value={filaments[i] ?? null}
-                    onChange={(ref) => setFilaments((cur) => cur.map((f, j) => (j === i ? ref : f)))}
-                    disabled={!presets}
-                  />
+                  <div key={s.slot} className="flex flex-col gap-3">
+                    <PresetPicker
+                      label={t.filament.replace("{n}", String(s.slot))}
+                      color={slotColors[i]}
+                      items={presets?.filaments ?? []}
+                      value={filaments[i] ?? null}
+                      onChange={(ref) => setFilaments((cur) => cur.map((f, j) => (j === i ? ref : f)))}
+                      disabled={!presets}
+                    />
+                    {presets && filaments[i] && (
+                      <DefaultStar
+                        isDefault={filaments[i] === presets.default_filament}
+                        onChange={(on) => saveDefault("filament", on ? filaments[i] : null)}
+                      />
+                    )}
+                  </div>
                 ))}
                 <Button variant="primary" onPress={slice} isDisabled={!ready || busy || Boolean(running)}>
                   {running ? <Spinner size="sm" /> : <LuSlice aria-hidden />}

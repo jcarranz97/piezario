@@ -904,7 +904,7 @@ G1 X2 Y1 E1.5
     assert [f["slot"] for f in body["filaments"]] == [3, 4]
 
 
-def test_the_default_process_is_offered_first(client, db, make_user, gh_catalog, ready):
+def test_the_default_presets_come_first(client, db, make_user, gh_catalog, ready):
     del ready
     headers = auth(_owner(db, gh_catalog))
     base = f"/api/v1/catalogs/{gh_catalog.id}/slicing"
@@ -929,6 +929,16 @@ def test_the_default_process_is_offered_first(client, db, make_user, gh_catalog,
     body = {"process": keycaps["name"]}
     client.put(f"{base}/default", headers=headers, params=family, json=body)
     assert offered()["default_process"] == keycaps["ref"]
+
+    pink = {"filament": "PLA Pure - Milky Pink"}
+    client.put(f"{base}/default", headers=headers, params=family, json=pink)
+    both = offered()
+    assert both["default_process"] == keycaps["ref"]  # not named, not touched
+    refs = {f["name"]: f["ref"] for f in both["filaments"]}
+    assert both["default_filament"] == refs["PLA Pure - Milky Pink"]
+    none = {"filament": None}
+    client.put(f"{base}/default", headers=headers, params=family, json=none)
+    assert offered()["default_filament"] is None
 
     stranger = auth(make_user("eve"))
     denied = client.put(f"{base}/default", headers=stranger, params=family, json=body)
