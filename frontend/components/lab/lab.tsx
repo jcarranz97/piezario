@@ -302,8 +302,10 @@ function Workbench({
     getJson<SlicerPresets>(`catalogs/${catalogId}/slicing/presets?family=${family}`)
       .then((p) => {
         setMachines(p.machines);
-        // The only printer there is needs no choosing.
-        if (p.machines.length === 1) setMachine((cur) => cur ?? p.machines[0].ref);
+        // A file may ask for a printer the catalog does not offer; and the
+        // only printer there is needs no choosing.
+        const only = p.machines.length === 1 ? p.machines[0].ref : null;
+        setMachine((cur) => (cur && p.machines.some((m) => m.ref === cur) ? cur : only));
       })
       .catch((e: Error) => setError(e.message));
   }, [catalogId, family]);
