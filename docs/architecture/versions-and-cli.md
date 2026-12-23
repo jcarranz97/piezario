@@ -8,8 +8,9 @@ This page is written for **catalog members and the people implementing
 it**.
 
 !!! note "Status"
-    Design, for [Phase 9](../roadmap.md#phase-9-versions-and-pz). Each
-    part is marked as built here when it lands.
+    Built, as [Phase 9](../roadmap.md#phase-9-versions-and-pz), and tried
+    from a clean clone of the development catalog. Production has not
+    been cloned yet.
 
 ---
 
@@ -41,7 +42,10 @@ has a copy of the catalog at known versions, changes it, and submits.
 - **Every change makes a version**, wherever it comes from (FR-326): a
   push, a README saved on the web, an upload, a deleted file, a slice
   saved into the project, a rename. What the web makes is described
-  automatically ("README edited").
+  automatically ("README edited"): the version keeps what made it, its
+  `event`, and each reader puts it into its own words.
+- When versions began, each project got a v1 out of what it held that
+  day. What had been replaced before was never written down.
 
 A project in a catalog **synced from GitHub** has no versions here: git
 is its history, and a second one would disagree with it. Projects the
@@ -114,8 +118,9 @@ known: `pz mv old new` says so.
 
 ### Files the push does not mention
 
-Two kinds of file are on the server and not in the folder without having
-been deleted: those **not downloaded** (`clone --no-binaries`) and those
+A project whose whole folder is gone is not pushed: that is somebody
+tidying up, and `pz get` brings it back. Two more kinds of file are on
+the server and not in the folder without having been deleted: those **not downloaded** (`clone --no-binaries`) and those
 **ignored**. `pz` knows both, and a push carries them over from the
 version it started from.
 
@@ -130,6 +135,10 @@ names the files, and stops. The member chooses:
   the server's, which stays in the history.
 
 There is no line-by-line merge in this phase.
+
+A project moved on the server moves here too, with what was changed in
+it. One deleted there keeps its folder here, in no project: `pz` never
+deletes a folder for somebody else.
 
 ## Going back
 
@@ -178,15 +187,17 @@ stays while any of these refers to it:
 
 ## The tool
 
-`pz` is one static program, written in Rust, in [`cli/`](repository-layout.md).
-It holds no rules of its own about what a project is: the API refuses
+`pz` is one program with nothing to install under it, written in Rust, in
+[`cli/`](repository-layout.md). `scripts/install-cli.sh` builds it and puts
+it in `~/.local/bin`. It holds no rules of its own about what a project is: the API refuses
 what the web would refuse, with the same codes.
 
 ### Setting up
 
-1. On the web: **Settings → API tokens → New**, for the terminal. It is
-   shown once.
-2. `pz login http://api.<host>`, and paste it.
+1. On the web: **Account → Access tokens**, for the terminal. It is shown
+   once, with the line to sign in with.
+2. `pz login http://api.<host>`, and paste it. A program can give it on
+   the standard input, or in `PIEZARIO_TOKEN`.
 3. `pz clone <catalog>`: a new folder named after the catalog.
 
 The folders of a clone are the catalog's own paths:
@@ -211,16 +222,17 @@ my-catalog/
 | `pz list` | The catalog's projects, their versions, and which are here |
 | `pz get <project…>` | Bring projects, or the heavy files, that were left out |
 | `pz new <folder>` | Treat a folder of the clone as a new project; the first push creates it |
-| `pz status [path…]` | What changed here, and which projects moved on the server |
+| `pz status [path…]` | What changed here, which projects moved on the server, and folders that are in no project. `--offline` does not ask the server |
 | `pz diff [path…]` | The changes in text files. `--server` compares with the current version |
 | `pz push -m "…" [path…]` | Send every changed project, or those named |
 | `pz pull [path…]` | Bring newer versions. `--mine`, `--theirs` |
-| `pz mv <from> <to>` · `pz rm <file…>` | Rename or delete, on disk and in the next version. Given a project, `mv` moves it on the server at once |
+| `pz mv <from> <to>` · `pz rm <file…>` | Rename or delete files, on disk and in the next version. Given a project, `mv` moves it on the server at once |
 | `pz log [project]` | Its versions. `pz log <project> v3` lists that version's files |
 | `pz restore <project> v3 [file…]` | Go back; refused while the project has local changes |
 | `pz purge` | Free space: `--before <date>`, `--keep-last <n>`, `--project`, `--all-files` |
+| `pz guide` | How an agent should use it, to put in its instructions |
 
-Every command takes `--json`; those that change anything take
+Every command takes `--json`; `push`, `pull`, `restore` and `purge` take
 `--dry-run`. A question is never asked when the input is not a terminal:
 the command stops with code 5, and `--yes` answers it.
 
@@ -276,9 +288,9 @@ An agent in a clone edits files as in any folder, and then:
 
 Its token acts as the member who made it, with less reach (FR-339): it
 cannot manage accounts or tokens, and it cannot start, pause, resume or
-cancel a print, nor say that a bed is clear. A guide with these rules
-ships with the tool, for the clone's `CLAUDE.md` or `AGENTS.md`. It also
-says never to purge unless asked to.
+cancel a print, nor say that a bed is clear. `pz guide` prints these
+rules, for the clone's `CLAUDE.md` or `AGENTS.md`. It also says never to
+purge unless asked to.
 
 ---
 

@@ -599,7 +599,7 @@ const en = {
     allFiles: "Delete scripts and texts too",
     look: "See what would go",
     nothing: "There is nothing to delete with that.",
-    found: "{versions} versions of {projects} projects: {size} freed.",
+    found: "{size} would be freed. Versions: {versions}. Projects: {projects}.",
     purge: "Delete those files",
     confirmTitle: "Delete the files of those versions?",
     confirmBody: "This cannot be undone. Each version's record stays, but you will not be able to go back to it.",

@@ -71,7 +71,7 @@ graph LR
 - **Lab and printers** — slice any file on the server with the
   catalog's own presets, watch the G-code layer by layer in the browser,
   and queue it on a printer in the house.
-- **Versions and `pz`** (Phase 9) — clone a catalog into a folder, push
+- **Versions and `pz`** — clone a catalog into a folder, push
   changes from a terminal as numbered versions, and go back to any of
   them.
 - **MCP server** — search, prices, inventory updates, customizer runs

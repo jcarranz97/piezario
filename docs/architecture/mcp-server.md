@@ -127,8 +127,8 @@ mcp-server/
 
 ## Wiring the bot
 
-1. In the web UI, **Settings → API tokens → New**, name it after the bot,
-   and copy the `pz_…` token.
+1. In the web UI, **Account → Access tokens**, make one for the bot, named
+   after it, and copy the `pz_…` token.
 2. Put it in the bot's Kubernetes Secret.
 3. Point the bot at the in-cluster Service:
 
@@ -145,8 +145,8 @@ mcp-server/
    selector, not the ingress IP: the ingress address is DNATed to the
    Traefik pod, so an `ipBlock` on it never matches.
 
-Tokens are shared with the `pz` command line and arrive with it, in
-Phase 9. One made for the bot is audited as `mcp`, one for a terminal as
+Tokens are shared with the `pz` command line and are made
+in the same place. One made for the bot is audited as `mcp`, one for a terminal as
 `cli`. Neither can manage accounts or tokens, or move a printer (FR-339),
 so the limits of FR-289 and FR-317 hold even if a tool here were wrong.
 

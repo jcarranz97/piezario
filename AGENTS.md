@@ -161,7 +161,7 @@ renaming the schema.
 | [`docs/architecture/database-schema.md`](docs/architecture/database-schema.md) | PostgreSQL schema and its invariants |
 | [`docs/architecture/api-specification.md`](docs/architecture/api-specification.md) | REST surface, error codes, examples |
 | [`docs/architecture/catalog-sources.md`](docs/architecture/catalog-sources.md) | GitHub sync, uploads, the import invariant |
-| [`docs/architecture/versions-and-cli.md`](docs/architecture/versions-and-cli.md) | Project versions, pushing, and `pz`, the command line (Phase 9) |
+| [`docs/architecture/versions-and-cli.md`](docs/architecture/versions-and-cli.md) | Project versions, pushing, and `pz`, the command line |
 | [`docs/architecture/cost-model.md`](docs/architecture/cost-model.md) | The pricing engine, with catalog-owned rates |
 | [`docs/architecture/customizer.md`](docs/architecture/customizer.md) | Server-side generators, the sandbox, the run directory |
 | [`docs/architecture/slicing-and-printing.md`](docs/architecture/slicing-and-printing.md) | Server-side slicing, the Lab's G-code preview, printers and the print queue |
@@ -198,3 +198,13 @@ npm run build
 Then load the app and check a **model detail page** — the grid can look fine
 while a detail page throws. For the desktop path, `cd desktop && npm run
 build:linux` and open the resulting AppImage.
+
+`pz`, the hosted platform's command line, is in `cli/`. To check it:
+
+```bash
+cd cli && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo build --release
+cd ../backend && PZ_BIN=$PWD/../cli/target/release/pz uv run pytest -q tests/test_pz.py
+```
+
+The last one runs every command against a server of its own.

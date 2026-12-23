@@ -28,8 +28,7 @@ see [`mcp-server.md`](mcp-server.md).
 - **Soft deletes only** — the shared `BaseModel` supplies `id`,
   `created_at`, `updated_at` and `active`. Nothing user-created is ever
   passed to `db.delete()`; NFR-018 lists the two exceptions.
-- **Every change to a project's files records a version** (Phase 9,
-  FR-326) — whatever writes `project_files` or moves a project the server
+- **Every change to a project's files records a version** (FR-326) — whatever writes `project_files` or moves a project the server
   owns calls `versions.record()` in the same transaction. A new way of
   changing a project that forgets it leaves a hole in the history, so the
   test suite goes through all of them.
@@ -62,7 +61,7 @@ backend/
 │   ├── bootstrap.py            # default admin, dev seed — run in lifespan
 │   ├── auth/                   # JWT issuance, login, password change
 │   ├── users/                  # admin: create, reset, deactivate, roles
-│   ├── tokens/                 # personal API tokens for pz and MCP (Phase 9)
+│   ├── tokens/                 # personal API tokens for pz and MCP
 │   ├── catalogs/               # catalog CRUD, members
 │   ├── sources/                # GitHub link, token, sync orchestration
 │   │   ├── git.py              # ls-remote + capped clone; the token stays out of argv
@@ -79,7 +78,7 @@ backend/
 │   │   └── threemf.py          # slice-summary extraction
 │   ├── projects/               # Project, ProjectFile, components, path history
 │   ├── uploads/                # multipart + zip ingest
-│   ├── versions/               # history, push, restore, purge (Phase 9)
+│   ├── versions/               # history, push, restore, purge
 │   ├── downloads/              # signed URLs, archives
 │   ├── inventory/              # filaments, supplies, purchases (per catalog)
 │   ├── costing/                # the pricing engine — pure functions, no I/O
@@ -430,7 +429,7 @@ that one key → redirect (FR-167 – FR-169).
 
 Because many rows share one object, nothing deletes bytes without asking
 `referenced(key)`, the one function that knows every table pointing at
-the store. From Phase 9 the versions of a project count too, so an expiry
+the store. The versions of a project count too, so an expiry
 or a deleted slice cannot take a file that an old version needs. The
 whole rule is in
 [`versions-and-cli.md`](versions-and-cli.md#what-keeps-a-stored-file-alive).
@@ -453,7 +452,7 @@ by a worker that died, so a catalog never sticks at "Syncing…".
 | `introspect_customizer` | sync or upload touching a generator | Read the click parameters in the sandbox (FR-272) |
 | `run_customizer` | a member presses Generate | Assemble the run directory, launch the sandbox, collect `out/` (FR-274 – FR-277) |
 | `expire_generated` | daily | Delete generated files past 30 days (FR-279) |
-| `drop_unclaimed` | daily | Delete bytes sent for a push that never came, after seven days (Phase 9) |
+| `drop_unclaimed` | daily | Delete bytes sent for a push that never came, after seven days |
 | `reconcile_counters` | nightly | Recompute `catalogs.*_count` and `total_bytes` (FR-035) |
 
 Jobs are idempotent and record their outcome. A failed job leaves the

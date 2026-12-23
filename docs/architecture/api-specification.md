@@ -3,7 +3,7 @@
 !!! note "Status"
     This document describes the **target** REST surface of the hosted
     platform. What is built follows the phases ticked in
-    [`roadmap.md`](../roadmap.md); API tokens and §7a are Phase 9.
+    [`roadmap.md`](../roadmap.md).
 
 ## API Overview
 
@@ -34,8 +34,10 @@ Both resolve to a user, and every request is then authorized by that
 user's catalog memberships. Endpoints are marked **Member** (any owner
 or editor of the catalog), **Owner** (catalog owner) or **Admin**.
 Admin endpoints accept only the session JWT, and so do the token routes
-and everything that moves a printer: sending, pausing, resuming and
-cancelling a print, and confirming a clear bed. A token there gets
+and everything that moves a printer: sending, reordering, pausing,
+resuming and cancelling a print, confirming a clear bed, and adding or
+removing a printer. So do deleting a catalog, changing its members and
+linking a repository. A token there gets
 `403 TOKEN_NOT_ALLOWED` (FR-339). Login and `/health` are the only
 unauthenticated routes.
 
@@ -130,7 +132,8 @@ LOCKOUT_PROTECTION` when the change would leave no active admin
 }
 ```
 
-`token` appears in this response and never again; only its hash is
+The answer also has `api_url`, where `pz` signs in, when the server knows
+its public address. `token` appears in this response and never again; only its hash is
 stored (FR-286). Tokens cannot create tokens.
 
 ### 4. Catalogs & Members
@@ -428,7 +431,7 @@ importer's own parser after every write.
 |---|---|---|
 | `POST`   | `/catalogs/{id}/projects` | `{ "path": "keychains/clip", "title": "Clip" }` → `201` with the project detail. Writes a README with the title. **Member.** |
 | `GET`    | `/projects/{id}/readme` | The README in three parts: `fields` (title, description, status, source, license, date, tags, materials, printers, profiles), `other_yaml` (every other frontmatter key, verbatim) and `body`. **Member; editable projects.** |
-| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** From Phase 9 it takes the `version` it was read at, and answers `409 OUT_OF_DATE` when the project has moved on. |
+| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** It takes the `version` it was read at, and answers `409 OUT_OF_DATE` when the project has moved on. |
 | `PATCH`  | `/projects/{id}` | `{ "path": "tools/big-clip" }`: rename or move, leaving a redirect (FR-062). **Member; editable projects.** |
 | `DELETE` | `/projects/{id}` | Soft delete; its files stay stored. **Member; editable projects.** |
 
@@ -552,17 +555,18 @@ after the click: `413 ARCHIVE_TOO_LARGE` (FR-175).
 
 ### 7a. Versions and Pushing
 
-Phase 9; the model is in [`versions-and-cli.md`](versions-and-cli.md).
+The model is in [`versions-and-cli.md`](versions-and-cli.md).
 Only projects the server owns have versions; on any other these answer
 `409 PROJECT_IS_READ_ONLY`.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`   | `/projects/{id}/versions` | The history, latest first: number, description, author, channel, time, counts of files added, changed, renamed and removed, `kept`, `purged_at`. **Member.** |
+| `GET`   | `/projects/{id}/versions` | The history, latest first, a page at a time (`limit`, `offset`): number, description, what made it (`event`), author, channel, time, the files added, changed, renamed and removed, `kept`, `purged_at`. **Member.** |
 | `GET`   | `/projects/{id}/versions/{n}` | One version: its files, and what changed from the one before. **Member.** |
 | `GET`   | `/projects/{id}/versions/{n}/compare?to={m}` | The files that differ, with a unified diff for text. **Member.** |
 | `GET`   | `/projects/{id}/versions/{n}/content?path=…` | One file's bytes, served as `/files/{id}/content` serves them. **Member.** |
-| `POST`  | `/projects/{id}/versions/{n}/archive/link` | A signed link to the version as a `.zip`. **Member.** |
+| `POST`  | `/projects/{id}/versions/{n}/link?path=…` | A signed link to one file of it, followed at `/versions/signed/{token}`. **Member.** |
+| `POST`  | `/projects/{id}/versions/{n}/archive/link` | A signed link to the version as a `.zip`, followed at `/versions/archive/{token}`. **Member.** |
 | `PATCH` | `/projects/{id}/versions/{n}` | `{ "message", "kept" }` (FR-330). **Member.** |
 | `POST`  | `/projects/{id}/versions/{n}/restore` | `{ "paths": […] }`, or nothing for all of it: makes a new version (FR-329). **Member.** |
 | `GET`   | `/catalogs/{id}/tree` | Every project the server owns with its version and files (path, hash, size, kind): what a clone or a pull compares with. **Member.** |
@@ -575,7 +579,7 @@ Only projects the server owns have versions; on any other these answer
 
 ```json
 {
-  "path": "ducks/robot",
+  "project_id": "prj1-…",
   "base": 3,
   "message": "Wider beak",
   "files": [
@@ -586,12 +590,13 @@ Only projects the server owns have versions; on any other these answer
 ```
 
 `files` is the project's whole list: a file left out is deleted. `base`
-is the version it started from, or `0` for a project that does not exist
-yet, which is then created. **Response:** `201 Created` with the version,
+is the version it started from. A project that does not exist yet has no
+`project_id`, but a `path` and base `0`, and is created. **Response:** `201 Created` with the version,
 or `200 OK` with the current one when nothing changed.
 
 **Errors:** `409 OUT_OF_DATE` with `details.version`, the current number;
 `409 CONTENT_MISSING` with the hashes that were never uploaded;
+`422 INVALID_PUSH` for a list that contradicts itself;
 `409 PROJECT_PATH_TAKEN`, `415 EXTENSION_NOT_ALLOWED` and
 `422 INVALID_UPLOAD_PATH` as anywhere else. Any error leaves the project
 as it was.
@@ -977,7 +982,9 @@ for anything else), `502 ICON_SOURCE_FAILED`.
 | `TOKEN_NOT_ALLOWED` | 403 | An API token on a route that takes a session only (FR-339) |
 | `OUT_OF_DATE` | 409 | The project moved on since the push's base; `details.version` |
 | `CONTENT_MISSING` | 409 | A push names bytes the catalog does not have; `details.hashes` |
+| `INVALID_PUSH` | 422 | A file listed twice, or neither a project nor a new path |
 | `VERSION_NOT_FOUND` | 404 | |
+| `TOKEN_NOT_FOUND` | 404 | Not one of the caller's, or revoked already |
 | `VERSION_PURGED` | 410 | The version, or that file of it, was purged |
 | `PURGE_CHANGED` | 409 | What the purge would touch is not what was reported |
 | `RATE_LIMITED` | 429 | |

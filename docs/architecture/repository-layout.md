@@ -74,8 +74,8 @@ one CI job prove it.
 ## Why the command line is in Rust
 
 It is the one part that runs on a member's computer, beside whatever
-Python or Node they have, so it ships as **one static file with nothing
-to install under it**. It also hashes gigabytes and walks large folders,
+Python or Node they have, so it ships as **one file with nothing to
+install under it**. It also hashes gigabytes and walks large folders,
 where a compiled program is felt. The cost is a third language in the
 repository, kept small by giving it no rules of its own: what a project
 is, what may be uploaded and who may do it stay in the backend.

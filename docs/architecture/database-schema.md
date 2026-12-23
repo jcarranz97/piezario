@@ -160,14 +160,14 @@ and no password-reset token table: an admin resets a password directly
 ### API Tokens
 
 Personal tokens that `pz` and the MCP server authenticate with (FR-285,
-FR-286). Phase 9.
+FR-286).
 
 ```sql
 CREATE TABLE api_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id),
     name VARCHAR(120) NOT NULL,          -- "chat bot"
-    prefix CHAR(8) NOT NULL,             -- shown in the list, e.g. "pz_4f2a"
+    prefix VARCHAR(12) NOT NULL,            -- shown in the list, e.g. "pz_4f2a"
     token_hash CHAR(64) NOT NULL,        -- sha256 of the full token
     channel action_channel NOT NULL,     -- 'cli' or 'mcp': how it is audited
     last_used_at TIMESTAMP WITH TIME ZONE,
@@ -480,8 +480,8 @@ ALTER TABLE projects ADD CONSTRAINT models_cover_file_fk
 
 ### Project Versions
 
-The history of a project the server owns (FR-326, FR-327); Phase 9, and
-the reasons are in [`versions-and-cli.md`](versions-and-cli.md).
+The history of a project the server owns (FR-326, FR-327). The reasons
+are in [`versions-and-cli.md`](versions-and-cli.md).
 
 ```sql
 ALTER TABLE projects ADD COLUMN version INTEGER;  -- NULL: git is its history
@@ -491,7 +491,8 @@ CREATE TABLE project_versions (
     project_id UUID NOT NULL REFERENCES projects(id),
     number INTEGER NOT NULL CHECK (number >= 1),
     path VARCHAR(500) NOT NULL,          -- the project's path then
-    message TEXT NOT NULL,
+    event VARCHAR(20) NOT NULL,          -- what made it: 'push', 'readme', 'restore'…
+    message TEXT NOT NULL,               -- '' when only the event says it
     author_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     channel action_channel NOT NULL,
     restored_from INTEGER,               -- a number of the same project
@@ -842,7 +843,7 @@ CREATE INDEX idx_uploads_receiving ON uploads(project_id, created_by_user_id)
     WHERE status = 'receiving';
 ```
 
-An upload with no project carries bytes for a push (Phase 9, FR-333):
+An upload with no project carries bytes for a push (FR-333):
 its last chunk checks them against `sha256` and stores them by content,
 with no job, and the push that follows refers to them by hash. Stored
 bytes that no push has claimed after seven days are deleted.

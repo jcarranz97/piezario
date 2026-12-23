@@ -269,7 +269,7 @@ On the remote:
 └── last-success                        # the stamp of the last good run
 ```
 
-**Versions make the store grow** (Phase 9): a project's old files stay
+**Versions make the store grow**: a project's old files stay
 until an owner purges them ([`versions-and-cli.md`](versions-and-cli.md#freeing-space)).
 Watch the volume; a regenerated model adds tens of megabytes. Since the
 copy only ever adds, a purge frees the cluster's disk and not the
@@ -418,7 +418,7 @@ images are built and pushed from a machine on the network.
 
 ### The command line
 
-`pz` (Phase 9) is not deployed: each member installs it on their own
+`pz` is not deployed: each member installs it on their own
 computer with `scripts/install-cli.sh`, which builds `cli/` and puts the
 program in `~/.local/bin`. It talks to `api.<host>`, so the computer must
 be on the local network. A change to the API that an older `pz` cannot

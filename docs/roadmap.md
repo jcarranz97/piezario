@@ -342,7 +342,8 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 "make one that says Sofia" from outside the house. Design:
 [`architecture/mcp-server.md`](architecture/mcp-server.md).
 
-- Personal API tokens come with [Phase 9](#phase-9-versions-and-pz)
+- [x] Personal API tokens (FR-285, FR-286): came with
+      [Phase 9](#phase-9-versions-and-pz)
 - [ ] `mcp-server/` over streamable HTTP, a thin client of the backend
       API (FR-284)
 - [ ] Read tools: catalogs, search, project, cost card, inventory,
@@ -411,32 +412,32 @@ Design:
 
 History:
 
-- [ ] Every change to a project's files makes a version, wherever it
+- [x] Every change to a project's files makes a version, wherever it
       comes from (FR-326, FR-327)
-- [ ] The first version of every existing project, from what it holds
-- [ ] What a version needs is never deleted by an expiry
-- [ ] **Versions** on the project page: who, when, from where, what
+- [x] The first version of every existing project, from what it holds
+- [x] What a version needs is never deleted by an expiry
+- [x] **Versions** on the project page: who, when, from where, what
       changed; read, compare and download (FR-328)
-- [ ] Go back to a version, whole or one file (FR-329)
-- [ ] Edit a description; mark a version to keep (FR-330)
+- [x] Go back to a version, whole or one file (FR-329)
+- [x] Edit a description; mark a version to keep (FR-330)
 
 Tokens and pushing:
 
-- [ ] Personal API tokens: create, list, revoke, hashed; what they may
+- [x] Personal API tokens: create, list, revoke, hashed; what they may
       not do (FR-285, FR-286, FR-339)
-- [ ] Send only the bytes the catalog lacks, resumable (FR-333)
-- [ ] Push a version in one step, refused when out of date (FR-332)
-- [ ] Deletions and renames recorded as such (FR-334)
+- [x] Send only the bytes the catalog lacks, resumable (FR-333)
+- [x] Push a version in one step, refused when out of date (FR-332)
+- [x] Deletions and renames recorded as such (FR-334)
 
 The tool:
 
-- [ ] `cli/`: `login`, `clone`, `list`, `get`, `new` (FR-335)
-- [ ] `status`, `diff`, `push`, `pull`, `mv`, `rm`, `log`, `restore`
+- [x] `cli/`: `login`, `clone`, `list`, `get`, `new` (FR-335)
+- [x] `status`, `diff`, `push`, `pull`, `mv`, `rm`, `log`, `restore`
       (FR-335, FR-336)
-- [ ] `.pzignore` (FR-337)
-- [ ] `--json`, `--dry-run`, exit codes, and a guide for agents (FR-338)
-- [ ] Checked in CI, and installed by a script
-- [ ] Every command tried on the development catalog, from a clean clone
+- [x] `.pzignore` (FR-337)
+- [x] `--json`, `--dry-run`, exit codes, and a guide for agents (FR-338)
+- [x] Checked in CI, and installed by a script
+- [x] Every command tried on the development catalog, from a clean clone
 
 In use:
 
@@ -444,9 +445,9 @@ In use:
 
 Freeing space:
 
-- [ ] Purge old versions, by date or by number, from the web and from
-      `pz`, with a report first (FR-331). Not before production has
-      backups (Phase 8)
+- [x] Purge old versions, by date or by number, from the web and from
+      `pz`, with a report first (FR-331)
+- [ ] Used on production only once it has backups (Phase 8)
 
 ---
 

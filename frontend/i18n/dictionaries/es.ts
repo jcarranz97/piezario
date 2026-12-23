@@ -603,7 +603,7 @@ const es: Dictionary = {
     allFiles: "Borrar también los scripts y los textos",
     look: "Ver qué se borraría",
     nothing: "No hay nada que borrar con eso.",
-    found: "{versions} versiones de {projects} proyectos: se liberan {size}.",
+    found: "Se liberan {size}. Versiones: {versions}. Proyectos: {projects}.",
     purge: "Borrar esos archivos",
     confirmTitle: "¿Borrar los archivos de esas versiones?",
     confirmBody: "No se puede deshacer. Queda el registro de cada versión, pero ya no se podrá volver a ellas.",
