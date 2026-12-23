@@ -3,7 +3,7 @@ import { LuDownload, LuFlaskConical, LuUpload } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
 import type { ProjectFile, SliceSummary } from "@/lib/types";
-import { fileUrl, formatBytes } from "@/lib/urls";
+import { changesUrl, fileUrl, formatBytes } from "@/lib/urls";
 
 import { RemoveFileButton } from "./remove-file-button";
 
@@ -46,7 +46,21 @@ const ORDER = ["print", "mesh", "cad", "script", "electronics", "firmware", "ima
 /** Files grouped by kind, output files trailing (FR-083). */
 const SLICEABLE = /^(?!.*\.gcode\.3mf$).*\.(3mf|stl)$/i;
 
-export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Dictionary; slug?: string }) {
+export function FileList({
+  files,
+  dict,
+  slug,
+  originId,
+  readOnly = false,
+}: {
+  files: ProjectFile[];
+  dict: Dictionary;
+  slug?: string;
+  /** The project itself, to link each file's last change. */
+  originId?: string;
+  /** An earlier change: nothing is removed from it. */
+  readOnly?: boolean;
+}) {
   const t = dict.project;
   const groups: { label: string; files: ProjectFile[] }[] = [];
   for (const kind of ORDER) {
@@ -55,6 +69,17 @@ export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Di
   }
   const output = files.filter((f) => f.is_output);
   if (output.length) groups.push({ label: t.output, files: output });
+
+  // Columns line up over every group: each as wide as its widest value, and
+  // a button that some rows have leaves its place in the others.
+  const widest = (texts: string[]) => ({ minWidth: `${Math.max(0, ...texts.map((x) => x.length)) + 0.25}ch` });
+  const sizeWidth = widest(files.map((f) => formatBytes(f.size_bytes)));
+  const changeWidth = widest(files.map((f) => (f.change === null ? "" : `#${f.change}`)));
+  const inLab = (f: ProjectFile) => !!slug && SLICEABLE.test(f.rel_path);
+  const removable = (f: ProjectFile) => !readOnly && f.origin === "upload";
+  const anyInLab = files.some(inLab);
+  const anyRemovable = files.some(removable);
+  const place = <span className="w-7 shrink-0" aria-hidden />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -74,14 +99,30 @@ export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Di
                 >
                   <LuDownload className="size-4 shrink-0 text-muted" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{f.rel_path}</span>
-                  {f.origin === "upload" && (
+                  {f.origin === "upload" && f.change === null && (
                     <LuUpload className="size-3.5 shrink-0 text-muted" aria-label={t.uploaded}>
                       <title>{t.uploaded}</title>
                     </LuUpload>
                   )}
-                  <span className="shrink-0 text-xs text-muted">{formatBytes(f.size_bytes)}</span>
                 </a>
-                {slug && SLICEABLE.test(f.rel_path) && (
+                {slug && originId && f.change !== null && (
+                  <Link
+                    href={changesUrl(slug, originId, f.change)}
+                    className="box-content shrink-0 rounded-md px-1 py-1.5 text-right text-xs tabular-nums text-muted hover:bg-default hover:text-foreground"
+                    style={changeWidth}
+                    title={dict.changes.lastTouched.replace("{n}", String(f.change))}
+                    aria-label={`${f.rel_path}: ${dict.changes.lastTouched.replace("{n}", String(f.change))}`}
+                  >
+                    #{f.change}
+                  </Link>
+                )}
+                <span
+                  className="box-content shrink-0 whitespace-nowrap px-1 text-right text-xs tabular-nums text-muted"
+                  style={sizeWidth}
+                >
+                  {formatBytes(f.size_bytes)}
+                </span>
+                {inLab(f) ? (
                   <Link
                     href={`/${slug}/lab?kind=project&file=${f.id}`}
                     className="rounded-md p-1.5 text-muted hover:bg-default hover:text-foreground"
@@ -90,8 +131,10 @@ export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Di
                   >
                     <LuFlaskConical className="size-4" aria-hidden />
                   </Link>
+                ) : (
+                  anyInLab && place
                 )}
-                {f.origin === "upload" && <RemoveFileButton fileId={f.id} name={f.rel_path} />}
+                {removable(f) ? <RemoveFileButton fileId={f.id} name={f.rel_path} /> : anyRemovable && place}
                 </div>
                 {f.slice && <SliceLine slice={f.slice} dict={dict} />}
               </li>

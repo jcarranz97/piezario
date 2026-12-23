@@ -33,6 +33,10 @@ same catalog. It does four jobs:
   catalog's own slicer presets, preview the G-code in the browser, and
   queue it on a printer in the house (§3.15, §3.16).
 
+A member works on it in the browser, or from a terminal with **`pz`**,
+which clones a catalog into a folder and pushes changes back as numbered
+versions (§3.17).
+
 Customers never use Piezario. They order and pay on a separate
 storefront; Piezario is where the order is then fulfilled. There are
 therefore no buyers, no paid access, no public pages and no social
@@ -182,9 +186,11 @@ the same piece.
 | See a catalog, its projects, files and prices | — | ✓ | ✓ | — |
 | Download files, run the customizer | — | ✓ | ✓ | — |
 | Edit projects, upload files | — | ✓ | ✓ | — |
+| Read a project's versions, go back to one, push | — | ✓ | ✓ | — |
 | Edit inventory and cost settings | — | ✓ | ✓ | — |
 | Link a GitHub source, trigger a sync | — | ✓ | ✓ | — |
 | Add or remove members | — | — | ✓ | — |
+| Purge old versions | — | — | ✓ | — |
 | Delete the catalog | — | — | ✓ | — |
 | Create accounts, reset passwords | — | — | — | ✓ |
 
@@ -764,13 +770,14 @@ backend's own API, not a second implementation; see
 
 - **FR-284**: The platform must ship an MCP server, deployed beside the
   backend, speaking the MCP streamable HTTP transport.
-- **FR-285**: Every MCP request must authenticate with a **personal API
-  token** belonging to a user, and must act as that user, with exactly
-  that user's catalog memberships. There must be no token that bypasses
+- **FR-285**: Every request from the MCP server or from `pz` must
+  authenticate with a **personal API token** belonging to a user, and
+  must act as that user, with exactly that user's catalog memberships. There must be no token that bypasses
   membership.
 - **FR-286**: A user must be able to create, name, list and revoke their
-  own API tokens in the web UI. A token must be shown in full exactly
-  once, at creation, and stored hashed.
+  own API tokens in the web UI, saying whether each is for the terminal
+  or for the bot. A token must be shown in full exactly once, at
+  creation, and stored hashed.
 - **FR-287**: The MCP server must offer read tools for: listing the
   user's catalogs; searching projects; reading a project's facts, files
   and cost card; listing filaments and supplies with their unit prices;
@@ -910,6 +917,78 @@ can take, and never onto a bed nobody has cleared.
   from the Printers tab, where the printer has one. Pictures are fetched
   only while somebody watches and none is kept afterwards.
 
+### 3.17 Changes, Releases & Command Line
+
+A project the server owns keeps its history, is tried before everybody
+gets it, and can be worked on from a folder on a member's computer; see
+[`architecture/changes-releases-and-cli.md`](architecture/changes-releases-and-cli.md).
+
+- **FR-326**: Whatever alters the files of a project the server owns must
+  make a new **change**, wherever it comes from: a push, a README or a
+  price saved, an upload, a deletion, a slice saved into the project. A
+  project whose text a repository owns must have none: git is its history.
+- **FR-327**: A change must hold the project's complete list of files,
+  its number within the project, its author, its time, where it came
+  from and a description. What the web makes must be described
+  automatically. A file that did not change must not take more space.
+- **FR-328**: The project page must lead to its changes and releases, with
+  what each change added, changed, renamed and removed, and must let a
+  member read a text file of any change, compare it with another's, and
+  download a file or the whole change.
+- **FR-329**: A member must be able to go back to a change, or bring
+  back one of its files. It must make a new change and discard none.
+- **FR-330**: A member must be able to edit a change's description, and
+  mark a change to be **kept**.
+- **FR-331**: An owner must be able to **purge** old changes, chosen by
+  date, by how many to leave, and by project. It must report what would
+  go and the space freed before doing it. It must delete the heavy files
+  and, only when asked, scripts and documents; the change's record and
+  file list must stay. It must never touch the latest change, one that is
+  or was released, a kept one, or content anything else still uses.
+- **FR-332**: A push must name the change it started from, and must be
+  refused, changing nothing, when there is a newer one. It must take
+  effect whole or not at all.
+- **FR-333**: A push must send only the content the catalog lacks, and
+  an interrupted transfer must resume. A member must be able to push only
+  some of the files they changed.
+- **FR-334**: A file deleted or renamed must be recorded as such. It must
+  stay in the changes that had it.
+- **FR-335**: The platform must ship a command-line tool that clones a
+  catalog the server owns, whole or in part, into a folder; creates
+  projects; pushes and pulls; undoes what was not pushed; and reads,
+  compares, restores and releases changes.
+- **FR-336**: The tool must never overwrite work silently: a file changed
+  on both sides must stop a pull until the member chooses a side. A file
+  that was not downloaded must not be taken for a deleted one.
+- **FR-337**: The tool must leave out files matching the clone's
+  `.pzignore`. An ignored file must be neither sent nor deleted on the
+  server.
+- **FR-338**: The tool must be usable by an AI agent: machine-readable
+  output, a dry run, documented exit codes, no question when nobody is
+  there to answer, and a confirmation before a push that deletes most of
+  a project.
+- **FR-339**: An API token must not manage accounts, passwords or tokens,
+  and must not start, pause, resume or cancel a print, nor confirm that a
+  bed is clear.
+- **FR-340**: A change must reach nobody but those who ask for it until a
+  member makes a **release** of it, with its own number and notes. The
+  grid, the project page, prices, kits, generators, the Lab and the
+  command line must use the latest release by default. A project never
+  released must stay out of the grid unless asked for. Moving, archiving
+  and deleting a project, its shop links and its saved defaults must take
+  effect at once.
+- **FR-341**: A member must be able to pick any change or release of a
+  project and use it in full: its page, price, generator, slicing and
+  printing. Its page must say that it is not what the others have. It
+  must appear in no listing. What was generated, sliced and printed with
+  it must be the project's once it is released.
+- **FR-342**: Releasing must show every change that goes in, and the
+  projects it reads files from that have something unreleased. It must
+  accept any change, an older one included, and several projects at once,
+  all or none.
+- **FR-343**: Each file on a project's page must show the change that last
+  altered it, up to the change shown, and lead to it.
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance
@@ -988,7 +1067,9 @@ away, a leaked token — not against hostile tenants.
 
 - **NFR-017**: A failed sync, a failed upload or a failed job must never
   leave a catalog in a partially imported state.
-- **NFR-018**: Deletes must be soft throughout.
+- **NFR-018**: Deletes must be soft throughout, with two exceptions:
+  generated output that expires or that a member deletes (FR-279,
+  FR-307), and an owner's purge of old changes (FR-331).
 - **NFR-019**: The database must be the single source of truth for what
   a catalog contains. File storage holds bytes; it is never scanned to
   answer a question.
@@ -1176,6 +1257,46 @@ Invariants:
 - `(project_id, rel_path)` unique among active rows.
 - Rows with the same `content_hash` share one stored object (FR-084).
 
+### 6.6a Project Change and Release Schema
+
+```text
+change:
+- id: UUID
+- project_id: UUID (FK Project, required)
+- number: Integer (from 1, unique per project)
+- path: String (the project's path then)
+- event: String (what made it)
+- message: Text
+- author_user_id: UUID (FK User, nullable)
+- channel: Enum (web, cli, mcp, sync, system)
+- restored_from: Integer (nullable)
+- kept: Boolean
+- purged_at: DateTime (nullable)
+- created_at: DateTime
+
+files, one per file of the project:
+- rel_path: String (unique per change)
+- kind, is_output, size_bytes, content_hash, storage_key: as Project File
+- renamed_from: String (nullable)
+- purged: Boolean
+
+release:
+- id: UUID
+- project_id: UUID (FK Project, required)
+- number: Integer (from 1, unique per project)
+- change: Integer (a number of the same project)
+- notes: Text
+- author_user_id, channel, created_at: as a change
+```
+
+Invariants:
+
+- A project's `head` is the highest change it has. Its active files are
+  exactly those of its `released_change`, and it has none while that is
+  null.
+- Only a change's `message`, `kept` and the purge marks ever change. A
+  release never does.
+
 ### 6.7 Slice Summary Schema
 
 ```text
@@ -1306,7 +1427,7 @@ Invariants:
 - id: UUID
 - actor_user_id: UUID (FK User, nullable)
 - catalog_id: UUID (FK Catalog, nullable)
-- channel: Enum (web, mcp, sync, system)
+- channel: Enum (web, cli, mcp, sync, system)
 - action: String
 - target_type: String
 - target_id: UUID
@@ -1324,6 +1445,7 @@ Append-only. No `active`, no `updated_at`, never edited or deleted.
 - name: String
 - token_hash: String (sha256; the token itself is shown once)
 - prefix: String (first characters, for recognizing it in a list)
+- channel: Enum (cli, mcp): what it is for, and how its writes are audited
 - last_used_at: DateTime (nullable)
 - revoked_at: DateTime (nullable)
 - created_at: DateTime
@@ -1457,6 +1579,8 @@ Invariants:
 - **IR-006**: The platform must expose its MCP server (§3.14) at an
   in-cluster service address and a `.dev.lan` hostname, so a bot running
   on the same cluster or network can reach it with a bearer token.
+- **IR-009**: The command-line tool must need nothing but the backend's
+  API over HTTP: no database, no share, no cluster access.
 
 ### 7.3 Printers
 

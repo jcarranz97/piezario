@@ -57,7 +57,8 @@ class UploadOut(BaseModel):
     """Where an upload stands. Send the next chunk from ``received_bytes``."""
 
     id: uuid.UUID
-    project_id: uuid.UUID
+    # None for bytes sent for a push.
+    project_id: uuid.UUID | None
     filename: str
     target_dir: str
     size_bytes: int
@@ -69,3 +70,10 @@ class UploadOut(BaseModel):
     result: dict[str, Any]
     # The chunk size the client should use.
     chunk_bytes: int
+
+
+class FileDeleted(BaseModel):
+    """A file taken out of its project."""
+
+    # The change that leaves it out; null when a repository owns the project.
+    change: int | None

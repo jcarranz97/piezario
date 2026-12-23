@@ -22,7 +22,8 @@ router = APIRouter(tags=["downloads"])
 SANDBOX = "default-src 'none'; sandbox"
 
 
-def _attachment(filename: str) -> dict[str, str]:
+def attachment(filename: str) -> dict[str, str]:
+    """Headers that download a file and let it do nothing."""
     return {
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
         "Content-Security-Policy": SANDBOX,
@@ -45,7 +46,7 @@ def signed_file(db: DbSession, token: str) -> StreamingResponse:
     return StreamingResponse(
         storage.iter_blob(f.storage_key),
         media_type="application/octet-stream",
-        headers={"Content-Length": str(f.size_bytes), **_attachment(f.name)},
+        headers={"Content-Length": str(f.size_bytes), **attachment(f.name)},
     )
 
 
@@ -62,5 +63,5 @@ def signed_archive(db: DbSession, token: str) -> StreamingResponse:
     return StreamingResponse(
         stream_zip(archive.entries),
         media_type="application/zip",
-        headers=_attachment(archive.filename),
+        headers=attachment(archive.filename),
     )

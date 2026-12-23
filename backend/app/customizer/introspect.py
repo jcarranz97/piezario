@@ -8,6 +8,7 @@ page never waits on it. A script that fails leaves the project
 downloadable and the reason on ``customize_error`` (FR-280).
 """
 
+import datetime as dt
 import hashlib
 import json
 import logging
@@ -66,8 +67,9 @@ def revision(db: Session, project: Project) -> str:
     inputs, missing = rundir.resolve_inputs(db, project)
     runtime = runtime_of(db, project)
     data = {
-        "files": [(f.rel_path, f.content_hash) for f in files],
-        "inputs": [(i.rel, i.content_hash) for i in inputs],
+        # Sorted: the order rows come in is not a change.
+        "files": sorted((f.rel_path, f.content_hash) for f in files),
+        "inputs": sorted((i.rel, i.content_hash) for i in inputs),
         "missing": missing,
         "customize": project.customize,
         "runtime": runtime,
@@ -84,8 +86,15 @@ def _candidates(db: Session) -> list[Project]:
         db.scalars(
             select(Project)
             # JSONB keeps a missing block as JSON null, not SQL NULL.
-            .where(Project.active, func.jsonb_typeof(Project.customize) == "object")
-            .order_by(Project.path)
+            .where(
+                Project.active,
+                func.jsonb_typeof(Project.customize) == "object",
+                # Of the working copies, those somebody is using.
+                Project.copy_of.is_(None)
+                | (Project.copy_used_at > utcnow() - dt.timedelta(days=1)),
+            )
+            # Somebody has a copy open and waits; the rest can.
+            .order_by(Project.copy_used_at.desc().nulls_last(), Project.path)
         )
     )
 

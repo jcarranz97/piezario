@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from app.dependencies import Caller, DbSession
+from app.dependencies import Caller, DbSession, SessionCaller
 from app.sources import service
 from app.sources.schemas import (
     ImportFrom,
@@ -31,7 +31,7 @@ def get_source(
 
 @router.put("/catalogs/{catalog_id}/source", response_model=SourceOut)
 def save_source(
-    db: DbSession, caller: Caller, catalog_id: uuid.UUID, body: SourceSave
+    db: DbSession, caller: SessionCaller, catalog_id: uuid.UUID, body: SourceSave
 ) -> SourceOut:
     """Link or update the repository and its token. Owner."""
     return service.save_source(db, caller, catalog_id, body)
@@ -61,7 +61,7 @@ def get_import(
     status_code=status.HTTP_202_ACCEPTED,
 )
 def start_import(
-    db: DbSession, caller: Caller, catalog_id: uuid.UUID, body: ImportFrom
+    db: DbSession, caller: SessionCaller, catalog_id: uuid.UUID, body: ImportFrom
 ) -> SyncStarted:
     """Copy a repository into an empty hosted catalog, once. Owner (FR-324)."""
     return service.request_import(db, caller, catalog_id, body)

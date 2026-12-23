@@ -14,7 +14,7 @@ everything without giving up uniqueness on live rows.
 ```mermaid
 erDiagram
     users ||--o{ catalog_members : "belongs via"
-    users ||--o{ api_tokens : "authenticates MCP with"
+    users ||--o{ api_tokens : "authenticates pz and MCP with"
     catalogs ||--o{ catalog_members : "has"
     catalogs ||--o| catalog_sources : "synced from"
     catalogs ||--o{ sync_runs : "synced by"
@@ -25,6 +25,10 @@ erDiagram
     catalogs ||--o{ supplies : "stocks"
 
     projects ||--o{ project_files : "holds"
+    projects ||--o{ project_changes : "was"
+    project_changes ||--o{ project_change_files : "listed"
+    projects ||--o{ project_releases : "gave everybody"
+    projects ||--o{ projects : "is opened as a copy"
     projects ||--o{ slice_summaries : "priced from"
     projects ||--o{ project_path_history : "was at"
     projects ||--o{ project_components : "assembles"
@@ -103,7 +107,8 @@ CREATE TYPE sync_change_kind AS ENUM (
     'created', 'updated', 'moved', 'suspected_move', 'removed',
     'adopted');                                    -- FR-220, FR-295
 CREATE TYPE run_status AS ENUM ('queued', 'running', 'done', 'failed');  -- FR-276
-CREATE TYPE action_channel AS ENUM ('web', 'mcp', 'sync', 'system');     -- FR-186
+CREATE TYPE action_channel AS ENUM (
+    'web', 'mcp', 'sync', 'system', 'cli');                              -- FR-186
 ```
 
 ### ENUM Reference
@@ -120,7 +125,7 @@ CREATE TYPE action_channel AS ENUM ('web', 'mcp', 'sync', 'system');     -- FR-1
 | `sync_status` | `never_run`, `running`, `ok`, `failed` | FR-041 |
 | `sync_change_kind` | `created`, `updated`, `moved`, `suspected_move`, `removed`, `adopted` | FR-220, FR-295 |
 | `run_status` | `queued`, `running`, `done`, `failed` | FR-276 |
-| `action_channel` | `web`, `mcp`, `sync`, `system` | FR-186 |
+| `action_channel` | `web`, `mcp`, `sync`, `system`, `cli` | FR-186 |
 
 Two things are deliberately **not** enums. A project's `status` (`idea`,
 `wip`, `printed`) is free text, because it is the catalog's own workflow
@@ -156,15 +161,17 @@ and no password-reset token table: an admin resets a password directly
 
 ### API Tokens
 
-Personal tokens the MCP server authenticates with (FR-285, FR-286).
+Personal tokens that `pz` and the MCP server authenticate with (FR-285,
+FR-286).
 
 ```sql
 CREATE TABLE api_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id),
     name VARCHAR(120) NOT NULL,          -- "chat bot"
-    prefix CHAR(8) NOT NULL,             -- shown in the list, e.g. "pz_4f2a"
+    prefix VARCHAR(12) NOT NULL,            -- shown in the list, e.g. "pz_4f2a"
     token_hash CHAR(64) NOT NULL,        -- sha256 of the full token
+    channel action_channel NOT NULL,     -- 'cli' or 'mcp': how it is audited
     last_used_at TIMESTAMP WITH TIME ZONE,
     revoked_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
@@ -174,9 +181,11 @@ CREATE UNIQUE INDEX api_token_hash ON api_tokens(token_hash);
 CREATE INDEX idx_api_tokens_user ON api_tokens(user_id) WHERE revoked_at IS NULL;
 ```
 
-> A token carries no scope of its own. It authenticates *as its user*,
-> and every request is then authorized by that user's memberships like a
-> web request would be. Deactivating the user disables every token.
+> A token authenticates *as its user*, and every request is then
+> authorized by that user's memberships like a web request would be. What
+> no token may do, whoever owns it, is manage accounts or tokens, and
+> move a printer (FR-339): the routes that do those take a session only.
+> Deactivating the user disables every token.
 
 ### Catalogs
 
@@ -400,7 +409,7 @@ CREATE TABLE projects (
 );
 
 CREATE UNIQUE INDEX model_catalog_path_active
-    ON projects(catalog_id, path) WHERE active;
+    ON projects(catalog_id, path) WHERE active AND copy_of IS NULL;
 CREATE INDEX idx_models_catalog ON projects(catalog_id) WHERE active;
 CREATE INDEX idx_models_tags ON projects USING GIN (tags);
 CREATE INDEX idx_projects_capabilities ON projects USING GIN (capabilities);
@@ -470,6 +479,80 @@ CREATE INDEX idx_project_files_hash ON project_files(content_hash);
 ALTER TABLE projects ADD CONSTRAINT models_cover_file_fk
     FOREIGN KEY (cover_file_id) REFERENCES project_files(id);
 ```
+
+### Changes and Releases
+
+The history of a project the server owns, and which part of it everybody
+uses (FR-326, FR-340). The reasons are in
+[`changes-releases-and-cli.md`](changes-releases-and-cli.md).
+
+```sql
+ALTER TABLE projects
+    ADD COLUMN head INTEGER,             -- its latest change; NULL: git is its history
+    ADD COLUMN released_change INTEGER,  -- the one everybody uses; NULL: never released
+    ADD COLUMN release INTEGER,          -- the number of that release
+    -- A working copy of one change of another project (FR-341).
+    ADD COLUMN copy_of UUID REFERENCES projects(id),
+    ADD COLUMN copy_change INTEGER,
+    ADD COLUMN copy_used_at TIMESTAMP WITH TIME ZONE;
+
+-- The same change always gives the same copy.
+CREATE UNIQUE INDEX project_copy_of_change ON projects(copy_of, copy_change);
+
+CREATE TABLE project_changes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id),
+    number INTEGER NOT NULL CHECK (number >= 1),
+    path VARCHAR(500) NOT NULL,          -- the project's path then
+    event VARCHAR(20) NOT NULL,          -- what made it: 'push', 'readme', 'restore'…
+    message TEXT NOT NULL,               -- '' when only the event says it
+    author_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    channel action_channel NOT NULL,
+    restored_from INTEGER,               -- a number of the same project
+    kept BOOLEAN NOT NULL DEFAULT FALSE, -- a purge passes it by (FR-330)
+    purged_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (project_id, number)
+);
+
+CREATE TABLE project_change_files (
+    change_id UUID NOT NULL REFERENCES project_changes(id),
+    rel_path VARCHAR(700) NOT NULL,
+    kind file_kind NOT NULL,
+    is_output BOOLEAN NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    storage_key VARCHAR(500) NOT NULL,
+    renamed_from VARCHAR(700),
+    purged BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (change_id, rel_path)
+);
+
+-- "Does any change still need these bytes?"
+CREATE INDEX idx_change_files_key
+    ON project_change_files(storage_key) WHERE NOT purged;
+
+CREATE TABLE project_releases (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id),
+    number INTEGER NOT NULL,
+    change INTEGER NOT NULL,             -- a number of project_changes
+    notes TEXT NOT NULL,
+    author_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    channel action_channel NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    UNIQUE (project_id, number)
+);
+```
+
+> A project's active `project_files` are exactly those of its
+> `released_change`. A change alters nothing of that; it is written with
+> the project's row locked, so two writers cannot make the same number,
+> and a push compares its base with `head` (FR-332).
+
+> **A working copy is a row of `projects`** with `copy_of` set, and shares
+> its project's path. Every query that looks for projects has to leave
+> them out: use `Project.listed()`, never `active` alone.
 
 ### Slice Summaries
 
@@ -768,7 +851,7 @@ CREATE TYPE upload_status AS ENUM
 CREATE TABLE uploads (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     catalog_id UUID NOT NULL REFERENCES catalogs(id),
-    project_id UUID NOT NULL REFERENCES projects(id),
+    project_id UUID REFERENCES projects(id),  -- NULL: bytes for a push
     created_by_user_id UUID NOT NULL REFERENCES users(id),
     filename VARCHAR(255) NOT NULL,
     target_dir VARCHAR(500) NOT NULL,     -- inside the project; '' = root
@@ -787,6 +870,11 @@ CREATE TABLE uploads (
 CREATE INDEX idx_uploads_receiving ON uploads(project_id, created_by_user_id)
     WHERE status = 'receiving';
 ```
+
+An upload with no project carries bytes for a push (FR-333):
+its last chunk checks them against `sha256` and stores them by content,
+with no job, and the push that follows refers to them by hash. Stored
+bytes that no push has claimed after seven days are deleted.
 
 ### Customizer Runs
 
@@ -867,7 +955,9 @@ Append-only: no `active`, no `updated_at`, never edited or deleted
 `FILE_UPLOADED`, `FILE_DELETED`, `PROJECT_EDITED`, `PRICE_SET`,
 `COST_SETTINGS_CHANGED`, `FILAMENT_CHANGED`, `SUPPLY_CHANGED`,
 `PURCHASE_RECORDED`, `CUSTOMIZER_RUN`, `CUSTOMIZER_TOGGLED`,
-`API_TOKEN_CREATED`, `API_TOKEN_REVOKED`.
+`API_TOKEN_CREATED`, `API_TOKEN_REVOKED`, `PROJECT_PUSHED`,
+`PROJECT_RELEASED`, `PROJECT_RESTORED`, `CHANGE_EDITED`,
+`CHANGES_PURGED`.
 
 ## Key Design Decisions
 
@@ -915,6 +1005,14 @@ Phase 5.
 `project_count`, `file_count` and `total_bytes` are maintained
 incrementally (FR-035) and reconciled nightly. Computing them per
 request would put three aggregates on the most-visited page.
+
+### 7. A version is a full list, not a difference
+
+Each version stores every file of the project, not what changed. A
+project has tens of files, so the rows are cheap, and reading, restoring
+or purging any version never depends on the ones before it. What changed
+is computed by comparing two lists; only a rename is stored, because the
+lists cannot tell it from a deletion and an addition.
 
 ## Sample Queries
 

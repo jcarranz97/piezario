@@ -73,6 +73,8 @@ class ProjectCard(BaseModel):
     server_only: bool
     # Hidden from the grid unless asked for (FR-325).
     archived: bool = False
+    # Never released: only who looks for it sees it (FR-340).
+    unreleased: bool = False
     # The shops it is sold in.
     places: list[str] = []
 
@@ -103,6 +105,8 @@ class ProjectPage(BaseModel):
     facets: ProjectFacets
     # How many the catalog has put away, shown here or not.
     archived_count: int = 0
+    # How many nobody released yet.
+    unreleased_count: int = 0
 
 
 class SliceFilament(BaseModel):
@@ -140,6 +144,8 @@ class FileOut(BaseModel):
     size_bytes: int
     origin: FileOrigin
     slice: SliceOut | None = None
+    # The change that last altered it; null when a repository keeps its history.
+    change: int | None = None
 
 
 class ProjectDetail(ProjectCard):
@@ -148,6 +154,14 @@ class ProjectDetail(ProjectCard):
     # Members may edit its README, path and files here: a server-only
     # project, or any project of a hosted catalog.
     editable: bool
+    # The project itself, when this is one of its changes.
+    origin_id: uuid.UUID
+    # Which of its changes this is, its latest one, and the one everybody
+    # uses, with its release. All null when a repository keeps its history.
+    change: int | None = None
+    head: int | None = None
+    released_change: int | None = None
+    release: int | None = None
     listings: list[ListingOut] = []
 
     body: str
@@ -224,3 +238,6 @@ class Readme(BaseModel):
     # Every other frontmatter key, as YAML (FR-074: nothing is lost).
     other_yaml: str = Field(default="", max_length=100_000)
     body: str = Field(default="", max_length=1_000_000)
+    # The change it was read at. Given back when saving, a project that
+    # moved on meanwhile is not overwritten.
+    change: int | None = None

@@ -22,6 +22,7 @@ flowchart LR
     P6["Phase 6<br/>MCP Server"]
     P7["Phase 7<br/>Polish"]
     P8["Phase 8<br/>Production"]
+    P9["Phase 9<br/>Versions and pz"]
 
     P0 --> P1 --> P2
     P2 --> P3 --> P5
@@ -29,6 +30,8 @@ flowchart LR
     P5 --> P6
     P6 --> P7
     P6 --> P8
+    P5 --> P9
+    P9 -. "tokens" .-> P6
 
     classDef done fill:#475569,stroke:#334155,color:#fff
     classDef now fill:#c2410c,stroke:#9a3412,color:#fff
@@ -42,7 +45,8 @@ Phases 3 and 4 depend only on Phase 2 and can run in either order.
 Slicing comes after both: it prices with Phase 3's rates and slices what
 Phase 4 generates. The MCP server comes after slicing, because its
 useful tools are prices, customizer runs and printer status. Production needs the MCP server, because remote use
-goes through the bot, but not the polish.
+goes through the bot, but not the polish. Versions and `pz` need neither;
+they come before the MCP server, and leave it the API tokens it needs.
 
 ## Guiding Constraints
 
@@ -338,7 +342,8 @@ Goal: the bot can answer "what does the pencil with a name cost" and
 "make one that says Sofia" from outside the house. Design:
 [`architecture/mcp-server.md`](architecture/mcp-server.md).
 
-- [ ] Personal API tokens: create, list, revoke, hashed (FR-285, FR-286)
+- [x] Personal API tokens (FR-285, FR-286): came with
+      [Phase 9](#phase-9-changes-releases-and-pz)
 - [ ] `mcp-server/` over streamable HTTP, a thin client of the backend
       API (FR-284)
 - [ ] Read tools: catalogs, search, project, cost card, inventory,
@@ -389,6 +394,72 @@ and its data is disposable.
 - [ ] The bot pointed at the production MCP server
 - [ ] The desktop app kept as a read-only fallback until the hosted
       prices and files have been trusted for a while
+
+## Phase 9: Changes, releases and pz 🚧
+
+Goal: work on the catalog in a normal folder, run `pz push -m "wider
+beak"`, try that change in Piezario without anybody else getting it, and
+release it when it is right, with the way back to every one before it.
+Design:
+[`architecture/changes-releases-and-cli.md`](architecture/changes-releases-and-cli.md).
+
+The order is part of the design: history first, because it is useful by
+itself and everything else writes to it; deleting last, because it is the
+only part that cannot be undone.
+
+Design:
+
+- [x] The model, the protocol and the tool, in these documents
+
+History:
+
+- [x] Whatever alters a project's files makes a change, wherever it
+      comes from (FR-326, FR-327)
+- [x] The first change of every existing project, from what it holds
+- [x] What a change needs is never deleted by an expiry
+- [x] **Changes and releases** from the project page: who, when, from where, what
+      changed; read, compare and download (FR-328)
+- [x] Go back to a change, whole or one file (FR-329)
+- [x] Edit a description; mark a change to keep (FR-330)
+
+Releases:
+
+- [x] A change reaches the others only when somebody releases it; a new
+      project stays out of the grid until then (FR-340)
+- [x] Pick any change and use it in full: form, price, Lab, printing
+      (FR-341)
+- [x] Release with notes, seeing what goes in; several projects at once;
+      an older change, to take a release back (FR-342)
+- [x] What was generated, sliced and printed while trying comes along
+- [x] Each file shows the change that last altered it (FR-343)
+
+Tokens and pushing:
+
+- [x] Personal API tokens: create, list, revoke, hashed; what they may
+      not do (FR-285, FR-286, FR-339)
+- [x] Send only the bytes the catalog lacks, resumable (FR-333)
+- [x] Push a change in one step, refused when out of date (FR-332)
+- [x] Deletions and renames recorded as such (FR-334)
+
+The tool:
+
+- [x] `cli/`: `login`, `clone`, `list`, `get`, `new` (FR-335)
+- [x] `status`, `diff`, `push`, `pull`, `mv`, `rm`, `revert`, `log`,
+      `restore`, `release` (FR-335, FR-336, FR-342)
+- [x] `.pzignore` (FR-337)
+- [x] `--json`, `--dry-run`, exit codes, and a guide for agents (FR-338)
+- [x] Checked in CI, and installed by a script
+- [x] Every command tried on the development catalog, from a clean clone
+
+In use:
+
+- [ ] The production catalog cloned, and a first real push
+
+Freeing space:
+
+- [x] Purge old changes, by date or by number, from the web and from
+      `pz`, with a report first (FR-331)
+- [ ] Used on production only once it has backups (Phase 8)
 
 ---
 

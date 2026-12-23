@@ -10,6 +10,7 @@ import { type PricingBody, type PricingConfirm, setPricingAction } from "@/actio
 import { money, quantity } from "@/components/inventory/format";
 import { FormAlert } from "@/components/ui/form-alert";
 import { useI18n } from "@/i18n/provider";
+import { useShowChange } from "@/lib/use-change";
 import type { CostCard as Card_, CostGroup, CostLine } from "@/lib/types";
 import { fileUrl, labUrl, projectUrl } from "@/lib/urls";
 
@@ -17,6 +18,7 @@ const BY_TABLE = "__table__";
 
 /** Run a pricing action, keep its error, and hand the repriced card on. */
 function usePricing(onCard: (card: Card_ | null) => void) {
+  const show = useShowChange();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<PricingConfirm | null>(null);
@@ -27,7 +29,11 @@ function usePricing(onCard: (card: Card_ | null) => void) {
       const state = await setPricingAction(projectId, body);
       if (state.confirm) setConfirm(state.confirm);
       else if (!state.ok) setError(state.error);
-      else if (state.card !== undefined) onCard(state.card);
+      else if (state.card !== undefined) {
+        onCard(state.card);
+        // A price is a change like any other: go and see it.
+        if (state.card?.change) show(state.card.change);
+      }
     });
   return { pending, error, confirm, setConfirm, run };
 }
@@ -595,7 +601,8 @@ function UnsavedNote({
 }: {
   slice: NonNullable<Card_["unsaved"]>;
   slug: string;
-  onSaved: () => void;
+  /** With the change that saving made. */
+  onSaved: (change: number | null | undefined) => void;
 }) {
   const { dict } = useI18n();
   const t = dict.costing.unsaved;
@@ -615,7 +622,7 @@ function UnsavedNote({
       const reply = await r.json().catch(() => null);
       if (reply?.error?.code === "SLICE_SAVE_EXISTS") setExists(true);
       else if (!r.ok) setError(reply?.error?.message ?? `HTTP ${r.status}`);
-      else onSaved();
+      else onSaved(reply?.saved_change);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -660,6 +667,7 @@ export function CostCard({ card: fromPage, projectId, slug }: { card: Card_; pro
   const { dict } = useI18n();
   const t = dict.costing;
   const router = useRouter();
+  const show = useShowChange();
   const pathname = usePathname();
   const params = useSearchParams();
   const [, start] = useTransition();
@@ -727,10 +735,10 @@ export function CostCard({ card: fromPage, projectId, slug }: { card: Card_; pro
           <UnsavedNote
             slice={card.unsaved}
             slug={slug}
-            onSaved={() => {
+            onSaved={(change) => {
               // The same slice, so the same price; no longer a guess.
               setCard({ ...card, unsaved: null });
-              router.refresh();
+              show(change);
             }}
           />
         )}

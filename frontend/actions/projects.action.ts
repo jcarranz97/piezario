@@ -38,7 +38,7 @@ export async function createProjectAction(_prev: ActionState, form: FormData): P
   redirect(projectUrl(slug, project.path));
 }
 
-/** Write the README from the editor. Goes back to the project. */
+/** Write the README from the editor, and release it if asked. Goes to it. */
 export async function saveReadmeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const { dict } = await getServerI18n();
   const slug = text(form, "slug");
@@ -62,13 +62,26 @@ export async function saveReadmeAction(_prev: ActionState, form: FormData): Prom
         },
         other_yaml: String(form.get("other_yaml") ?? ""),
         body: String(form.get("body") ?? ""),
+        change: Number(text(form, "change")) || null,
       },
     });
   } catch (error) {
     return failure(error, dict);
   }
+  if (text(form, "publish") && project.change && project.change !== project.released_change) {
+    try {
+      await api(`/catalogs/${text(form, "catalog_id")}/release`, {
+        method: "POST",
+        token: await getSessionToken(),
+        json: { projects: [{ project_id: project.origin_id, change: project.change }] },
+      });
+      project = { ...project, released_change: project.change };
+    } catch {
+      // It is saved: its page says it is unreleased, and releases it.
+    }
+  }
   revalidatePath(`/${slug}`, "layout");
-  redirect(projectUrl(slug, project.path));
+  redirect(projectUrl(slug, project.path, project.change === project.released_change ? null : project.change));
 }
 
 /** Rename or move. The old address keeps working (FR-062). */

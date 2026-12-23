@@ -354,6 +354,18 @@ README's values.
 
 ---
 
+## Which change it prices
+
+The card is of the **latest release**, or of the change that is open
+(FR-341). Setting a markup, a discount or a target price edits the project,
+so it makes a change and is released like any other (FR-340). Kits use the
+releases of their parts. The rates belong to the catalog and are not part
+of a change: editing them reprices everything at once.
+
+The estimate shown while nothing is saved comes from the slices of the
+change shown and those before it, so a trial never moves the released
+price.
+
 ## Rendering the card
 
 Row order, each shown only when it has a value:

@@ -2,8 +2,10 @@ import { Alert, Card, Chip } from "@heroui/react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { buttonVariants } from "@heroui/styles";
-import { LuArrowLeft, LuPencil } from "react-icons/lu";
+import { LuArrowLeft, LuFlaskConical, LuPencil } from "react-icons/lu";
 
+import { ChangePicker } from "@/components/changes/change-picker";
+import { TryingBand } from "@/components/changes/trying-band";
 import { CostCard } from "@/components/costing/cost-card";
 import { Customizer } from "@/components/customizer/customizer";
 import { PastPrints } from "@/components/printers/print-queue";
@@ -18,6 +20,7 @@ import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
 import { formatDate } from "@/lib/format";
 import { getCostCard } from "@/lib/costing.api";
+import { getChanges, getReleases } from "@/lib/changes.api";
 import { getCustomizer, getCustomizerRuns } from "@/lib/customizer.api";
 import { getProjectPrints } from "@/lib/printers.api";
 import { lookupProject } from "@/lib/projects.api";
@@ -38,27 +41,33 @@ export default async function ProjectPage({
   searchParams,
 }: {
   params: Promise<{ catalog: string; path: string[] }>;
-  searchParams: Promise<{ filament?: string }>;
+  searchParams: Promise<{ filament?: string; change?: string; release?: string }>;
 }) {
   const { catalog: slug, path: segments } = await params;
-  const { filament } = await searchParams;
+  const { filament, change, release } = await searchParams;
+  const number = (text?: string) => (text && /^[1-9]\d{0,8}$/.test(text) ? Number(text) : undefined);
   const path = segments.map(decodeSegment).join("/");
   const { token, catalog } = await loadCatalog(slug);
   const [{ dict, locale }, lookup] = await Promise.all([
     getServerI18n(),
-    lookupProject(token, catalog.id, path),
+    lookupProject(token, catalog.id, path, { change: number(change), release: number(release) }),
   ]);
   if (!lookup) notFound();
   // FR-062: an old path forwards to where the project lives now.
   if (lookup.redirect_to) redirect(projectUrl(catalog.slug, lookup.redirect_to));
   const project = lookup.project;
   if (!project) notFound();
-  const [cost, customizer, runs, prints] = await Promise.all([
+  const [cost, customizer, runs, prints, history, releases] = await Promise.all([
     getCostCard(token, project.id, filament),
     project.customize ? getCustomizer(token, project.id) : null,
     project.customize ? getCustomizerRuns(token, project.id) : [],
     getProjectPrints(token, project.id),
+    project.head ? getChanges(token, project.origin_id, 8, 0) : null,
+    project.head ? getReleases(token, project.origin_id) : [],
   ]);
+  const shown = project.change;
+  const isReleased = shown !== null && shown === project.released_change;
+  const readOnly = project.head !== null && !project.editable;
 
   const t = dict.project;
   const tp = dict.projects;
@@ -97,15 +106,31 @@ export default async function ProjectPage({
           ))}
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">{project.title}</h2>
-          {project.editable && (
-            <Link href={`/${catalog.slug}/edit/${project.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-              <LuPencil className="size-4" aria-hidden />
-              {t.edit}
-            </Link>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="text-xl font-semibold">{project.title}</h2>
+            {history && shown !== null && (
+              <ChangePicker slug={catalog.slug} project={project} changes={history.items} releases={releases} />
+            )}
+          </div>
+          {project.head !== null && (
+            <div className="flex flex-wrap gap-2">
+              {isReleased && project.head !== shown && (
+                <Link
+                  href={projectUrl(catalog.slug, project.path, project.head)}
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <LuFlaskConical className="size-4" aria-hidden />
+                  {dict.changes.tryLatest.replace("{n}", String(project.head))}
+                </Link>
+              )}
+              <Link href={`/${catalog.slug}/edit/${project.origin_id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <LuPencil className="size-4" aria-hidden />
+                {t.edit}
+              </Link>
+            </div>
           )}
           {/* A repository's project has no edit page to archive it from. */}
-          {!project.editable && !project.archived && (
+          {project.head === null && !project.archived && (
             <ArchiveButton projectId={project.id} slug={catalog.slug} archived={false} size="sm" />
           )}
         </div>
@@ -126,6 +151,9 @@ export default async function ProjectPage({
         </div>
       </div>
 
+      {shown !== null && !isReleased && (
+        <TryingBand slug={catalog.slug} catalogId={catalog.id} project={project} />
+      )}
       {project.archived && (
         <Alert>
           <Alert.Indicator />
@@ -227,7 +255,13 @@ export default async function ProjectPage({
                     totalBytes={project.files.reduce((sum, f) => sum + f.size_bytes, 0)}
                   />
                 )}
-                <FileList files={project.files} dict={dict} slug={catalog.slug} />
+                <FileList
+                  files={project.files}
+                  dict={dict}
+                  slug={catalog.slug}
+                  originId={project.origin_id}
+                  readOnly={readOnly}
+                />
               </div>
             </Card.Content>
           </Card>
@@ -236,7 +270,11 @@ export default async function ProjectPage({
               <Card.Title>{t.upload.title}</Card.Title>
             </Card.Header>
             <Card.Content>
-              <UploadPanel projectId={project.id} github={catalog.source_type === "github" && !project.server_only} />
+              {readOnly ? (
+                <p className="text-sm text-muted">{dict.changes.olderReadOnly}</p>
+              ) : (
+                <UploadPanel projectId={project.id} github={catalog.source_type === "github" && !project.server_only} />
+              )}
             </Card.Content>
           </Card>
           {prints.length > 0 && (

@@ -196,6 +196,8 @@ export type ProjectCard = {
   server_only: boolean;
   /** Put away: hidden from the grid unless asked for (FR-325). */
   archived: boolean;
+  /** Never released: only who looks for it sees it. */
+  unreleased: boolean;
   /** The shops it is sold in. */
   places: string[];
 };
@@ -213,6 +215,7 @@ export type ProjectPage = {
   facets: { categories: Facet[]; tags: Facet[]; capabilities: Facet[]; places: Facet[] };
   /** How many are put away, shown here or not. */
   archived_count: number;
+  unreleased_count: number;
 };
 
 export type ProjectFile = {
@@ -225,6 +228,8 @@ export type ProjectFile = {
   origin: "upload" | "github" | "generated";
   /** What a `.3mf`'s slicer recorded; null until the worker reads it. */
   slice: SliceSummary | null;
+  /** The change that last altered it; null when git keeps the history. */
+  change: number | null;
 };
 
 export type SliceSummary = {
@@ -255,6 +260,14 @@ export type DownloadLink = {
 export type ProjectDetail = ProjectCard & {
   /** Members may edit its README, path and files here. */
   editable: boolean;
+  /** The project itself, when this is one of its changes. */
+  origin_id: string;
+  /** Which change this is, the latest, and the one everybody uses, with its
+   *  release. All null when a repository keeps the history. */
+  change: number | null;
+  head: number | null;
+  released_change: number | null;
+  release: number | null;
   listings: Listing[];
   body: string;
   status: string | null;
@@ -297,7 +310,14 @@ export type Upload = {
   status: UploadStatus;
   error_code: string | null;
   error: string | null;
-  result: { files?: string[]; replaced?: string[]; skipped?: string[]; unchanged?: string[] };
+  result: {
+    files?: string[];
+    replaced?: string[];
+    skipped?: string[];
+    unchanged?: string[];
+    /** The change it made. */
+    change?: number | null;
+  };
   chunk_bytes: number;
 };
 
@@ -324,7 +344,106 @@ export type ReadmeFields = {
   profiles: string[];
 };
 
-export type Readme = { fields: ReadmeFields; other_yaml: string; body: string };
+export type Readme = {
+  fields: ReadmeFields;
+  other_yaml: string;
+  body: string;
+  /** The change it was read at, given back when saving. */
+  change: number | null;
+};
+
+// --- Changes and releases (FR-326 to FR-342) -----------------------------------------
+
+export type Differences = {
+  added: string[];
+  changed: string[];
+  renamed: { from_path: string; to_path: string }[];
+  removed: string[];
+};
+
+export type Change = {
+  number: number;
+  path: string;
+  /** What made it, to put into words when it has no description. */
+  event: string;
+  message: string;
+  author: string | null;
+  channel: "web" | "cli" | "mcp" | "sync" | "system";
+  restored_from: number | null;
+  /** The releases it is, the latest first. */
+  releases: number[];
+  kept: boolean;
+  purged_at: string | null;
+  created_at: string;
+  files: number;
+  size_bytes: number;
+  differences: Differences;
+};
+
+export type ChangePage = {
+  items: Change[];
+  total: number;
+  head: number;
+  released_change: number | null;
+  release: number | null;
+};
+
+export type Release = {
+  number: number;
+  change: number;
+  notes: string;
+  author: string | null;
+  channel: string;
+  created_at: string;
+};
+
+/** What releasing would bring to everybody. */
+export type ReleasePreview = {
+  release: number;
+  change: number;
+  changes: Change[];
+  unreleased_neighbours: { project_id: string; path: string; head: number; released_change: number | null }[];
+};
+
+export type ChangeFile = {
+  path: string;
+  kind: string;
+  is_output: boolean;
+  size_bytes: number;
+  sha256: string;
+  renamed_from: string | null;
+  purged: boolean;
+};
+
+export type ChangeDetail = Change & { listing: ChangeFile[] };
+
+export type FileDifference = {
+  path: string;
+  status: "added" | "changed" | "renamed" | "removed";
+  from_path: string | null;
+  diff: string | null;
+  reason: "binary" | "large" | "purged" | null;
+};
+
+export type Comparison = { from_change: number; to_change: number; files: FileDifference[] };
+
+export type PurgeReport = {
+  plan: string;
+  done: boolean;
+  changes: number;
+  files: number;
+  freed_bytes: number;
+  projects: { project_id: string; path: string; title: string; changes: number[] }[];
+};
+
+export type ApiToken = {
+  id: string;
+  name: string;
+  prefix: string;
+  channel: "cli" | "mcp";
+  last_used_at: string | null;
+  created_at: string;
+};
 
 // --- Fonts & icons -------------------------------------------------------------
 
@@ -525,6 +644,8 @@ export type CostComponent = {
 };
 
 export type CostCard = {
+  /** The change it prices: a new one, after setting a price. */
+  change: number | null;
   currency: string;
   filament_key: string | null;
   filament_options: { key: string; name: string; material: string | null; price_per_kg: string | null }[];
@@ -863,6 +984,8 @@ export type SliceJob = {
   cache_hit: boolean;
   /** Where in its project it was saved, if it is. */
   saved_as: string | null;
+  /** The change a save made. */
+  saved_change?: number | null;
   /** Times a member noted it was printed. */
   prints: number;
   last_printed_at: string | null;

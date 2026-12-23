@@ -18,7 +18,9 @@ export function useFormAction(
   const [state, dispatch, pending] = useActionState(action, IDLE);
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    // With the button pressed: a form may have two that save.
+    const button = (event.nativeEvent as SubmitEvent).submitter;
+    const form = new FormData(event.currentTarget, button);
     startTransition(() => dispatch(form));
   };
   return [state, onSubmit, pending];

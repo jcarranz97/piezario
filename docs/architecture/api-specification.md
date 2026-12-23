@@ -1,9 +1,9 @@
 # Piezario API Specification
 
-!!! warning "**DOCUMENTATION STATUS**"
-    This document describes the **target** REST surface for the hosted
-    platform. No endpoint below is implemented yet — the project is at
-    Phase 0 (see [`roadmap.md`](../roadmap.md)).
+!!! note "Status"
+    This document describes the **target** REST surface of the hosted
+    platform. What is built follows the phases ticked in
+    [`roadmap.md`](../roadmap.md).
 
 ## API Overview
 
@@ -21,8 +21,9 @@ Two credentials, one identity model:
 - **Session JWT** — issued by `POST /auth/login`, HS256, carrying `sub`
   and `exp`, valid 7 days. The frontend holds it in an httpOnly cookie
   and forwards it as a bearer token from the server side.
-- **Personal API token** — `pz_…`, created in the web UI, used by the MCP
-  server (FR-285). Sent as `Authorization: Bearer pz_…`.
+- **Personal API token** — `pz_…`, created in the web UI, used by the
+  `pz` command line and the MCP server (FR-285). Sent as
+  `Authorization: Bearer pz_…`.
 
 ```http
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
@@ -32,8 +33,13 @@ Authorization: Bearer pz_4f2a9c…
 Both resolve to a user, and every request is then authorized by that
 user's catalog memberships. Endpoints are marked **Member** (any owner
 or editor of the catalog), **Owner** (catalog owner) or **Admin**.
-Admin endpoints accept only the session JWT. Login and `/health` are the
-only unauthenticated routes.
+Admin endpoints accept only the session JWT, and so do the token routes
+and everything that moves a printer: sending, reordering, pausing,
+resuming and cancelling a print, confirming a clear bed, and adding or
+removing a printer. So do deleting a catalog, changing its members and
+linking a repository. A token there gets
+`403 TOKEN_NOT_ALLOWED` (FR-339). Login and `/health` are the only
+unauthenticated routes.
 
 ## Response Format
 
@@ -108,7 +114,7 @@ LOCKOUT_PROTECTION` when the change would leave no active admin
 | Method | Path | Description |
 |---|---|---|
 | `GET`    | `/tokens` | The caller's tokens: name, prefix, last used. Session only. |
-| `POST`   | `/tokens` | `{ "name": "chat bot" }`. Session only. |
+| `POST`   | `/tokens` | `{ "name": "laptop", "channel": "cli" }`; `mcp` for the bot. Session only. |
 | `DELETE` | `/tokens/{id}` | Revoke. Session only. |
 
 #### POST /tokens
@@ -118,14 +124,16 @@ LOCKOUT_PROTECTION` when the change would leave no active admin
 ```json
 {
   "id": "tok1-…",
-  "name": "chat bot",
+  "name": "laptop",
+  "channel": "cli",
   "prefix": "pz_4f2a",
   "token": "pz_4f2a9c…",
   "created_at": "2026-12-20T18:00:00Z"
 }
 ```
 
-`token` appears in this response and never again; only its hash is
+The answer also has `api_url`, where `pz` signs in, when the server knows
+its public address. `token` appears in this response and never again; only its hash is
 stored (FR-286). Tokens cannot create tokens.
 
 ### 4. Catalogs & Members
@@ -395,7 +403,9 @@ the projects it may show — for the filter controls, and
 `?path=keychains/ysisi` → `{ "project": {…}, "redirect_to": null }`, or
 `{ "project": null, "redirect_to": "keychains/ysisi-v2" }` for a path a
 project has since left (FR-062). **Member.** `404 PROJECT_NOT_FOUND` for
-a path no project ever had.
+a path no project ever had. With `change=16` or `release=2`, the project as
+it was then; without either, its release, or its latest change if it was
+never released.
 
 #### GET /projects/{id}
 
@@ -404,7 +414,14 @@ components, supply lines, files grouped by kind (each with `origin`:
 `github`, `upload` or `generated`), and, for a parametric project, the
 `customize_schema` and `customize_enabled` flag. `editable` says whether
 the server owns its text: true for a server-only project and for every
-project of a hosted catalog.
+project of a hosted catalog; and false for one of its older changes, which
+are only read. `change` is the one shown, `head` the latest, and
+`released_change` and `release` what everybody uses; `origin_id` is the
+project itself when `id` is that of a change. Each file has a `change` too:
+the one that last altered it, up to the one shown (FR-343).
+
+The grid, `GET /catalogs/{id}/projects`, leaves unreleased projects out and
+counts them in `unreleased_count`; `unreleased=true` includes them.
 
 #### PUT /projects/{id}/archived
 
@@ -423,8 +440,8 @@ importer's own parser after every write.
 |---|---|---|
 | `POST`   | `/catalogs/{id}/projects` | `{ "path": "keychains/clip", "title": "Clip" }` → `201` with the project detail. Writes a README with the title. **Member.** |
 | `GET`    | `/projects/{id}/readme` | The README in three parts: `fields` (title, description, status, source, license, date, tags, materials, printers, profiles), `other_yaml` (every other frontmatter key, verbatim) and `body`. **Member; editable projects.** |
-| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** |
-| `PATCH`  | `/projects/{id}` | `{ "path": "tools/big-clip" }`: rename or move, leaving a redirect (FR-062). **Member; editable projects.** |
+| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** It takes the `change` it was read at, and answers `409 OUT_OF_DATE` when the project has moved on. |
+| `PATCH`  | `/projects/{id}` | `{ "path": "tools/big-clip" }`: rename or move, at once and for every change of it, leaving a redirect (FR-062). **Member; editable projects.** |
 | `DELETE` | `/projects/{id}` | Soft delete; its files stay stored. **Member; editable projects.** |
 
 `POST /projects/{id}/archive/link` on a server-only project produces the
@@ -544,6 +561,95 @@ answers `410 DOWNLOAD_LINK_INVALID`.
 
 An archive over the ceiling is refused when its link is asked for, not
 after the click: `413 ARCHIVE_TOO_LARGE` (FR-175).
+
+### 7a. Changes, Releases and Pushing
+
+The model is in [`changes-releases-and-cli.md`](changes-releases-and-cli.md).
+Only projects the server owns have changes; on any other these answer
+`409 PROJECT_IS_READ_ONLY`. All of them are for a **member**, but the
+purge.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`   | `/projects/{id}/changes` | The history, latest first, a page at a time (`limit`, `offset`), with `head`, `released_change` and `release`. Of each change: number, description, what made it (`event`), author, channel, time, its `releases`, its `differences` (files added, changed, renamed and removed), `kept`, `purged_at`. |
+| `GET`   | `/projects/{id}/changes/{n}` | One change: its files, and what changed from the one before. |
+| `POST`  | `/projects/{id}/changes/{n}/open` | `{ "project_id", "change" }`: the project as that change had it. Its id works wherever a project's does (FR-341). |
+| `GET`   | `/projects/{id}/changes/{n}/compare?to={m}` | The files that differ, with a unified diff for text. |
+| `GET`   | `/projects/{id}/changes/{n}/content?path=…` | One file's bytes, served as `/files/{id}/content` serves them. |
+| `POST`  | `/projects/{id}/changes/{n}/link?path=…` | A signed link to one file of it, followed at `/changes/signed/{token}`. |
+| `POST`  | `/projects/{id}/changes/{n}/archive/link` | A signed link to the change as a `.zip`, followed at `/changes/archive/{token}`. |
+| `PATCH` | `/projects/{id}/changes/{n}` | `{ "message", "kept" }` (FR-330). |
+| `POST`  | `/projects/{id}/changes/{n}/restore` | `{ "paths": […] }`, or nothing for all of it: makes a new change (FR-329). |
+| `GET`   | `/projects/{id}/releases` | Its releases, latest first: number, change, notes, author, time. |
+| `GET`   | `/projects/{id}/release-preview?change={n}` | What a release would bring: its number, every change that goes in, and `unreleased_neighbours`. |
+| `POST`  | `/catalogs/{id}/release` | Release one project or several (FR-342). |
+| `GET`   | `/catalogs/{id}/tree?latest=false` | Every project the server owns with its latest change, its release and its files (path, hash, size, kind): those released, or with `latest=true` those of the latest change. What a clone or a pull compares with. |
+| `POST`  | `/catalogs/{id}/blobs/missing` | `{ "hashes": […] }` → those the catalog lacks. |
+| `POST`  | `/catalogs/{id}/blobs` | `{ "sha256", "size_bytes" }`: open an upload that belongs to no project; its bytes go to `PUT /uploads/{id}/content`. |
+| `POST`  | `/catalogs/{id}/push` | Make a change (FR-332). |
+| `POST`  | `/catalogs/{id}/purge` | Report or purge old changes (FR-331). **Owner.** |
+
+**Every write to a project the server owns makes a change and leaves the
+release as it was.** Its answer says which: `change` in the project detail
+of a README, in the cost card of a price, in the `result` of an upload and
+in the answer of a deleted file; `saved_change` in a slice saved into its
+project. A write through the id of an older change answers
+`409 OUT_OF_DATE`.
+
+#### POST /catalogs/{id}/release
+
+```json
+{
+  "notes": "Wider beak",
+  "projects": [
+    { "project_id": "prj1-…", "change": 17 },
+    { "project_id": "prj2-…" }
+  ]
+}
+```
+
+Without a `change`, the latest one. **Response:** `201 Created` with each
+project's `release` and `change`. All of them or none:
+`409 ALREADY_RELEASED` when one is what everybody uses already, and
+`410 CHANGE_PURGED` when its files are gone.
+
+#### POST /catalogs/{id}/push
+
+```json
+{
+  "project_id": "prj1-…",
+  "base": 3,
+  "message": "Wider beak",
+  "files": [
+    { "path": "duck_robot.py", "sha256": "9f2c…" },
+    { "path": "front.png", "sha256": "41aa…", "renamed_from": "view_front.png" }
+  ]
+}
+```
+
+`files` is the project's whole list: a file left out is deleted. `base`
+is the change it started from, and `"release": true` releases it in the same
+step. A project that does not exist yet has no
+`project_id`, but a `path` and base `0`, and is created. **Response:** `201 Created` with the change,
+or `200 OK` with the latest one when nothing was different.
+
+**Errors:** `409 OUT_OF_DATE` with `details.change`, the latest number;
+`409 CONTENT_MISSING` with the hashes that were never uploaded;
+`422 INVALID_PUSH` for a list that contradicts itself;
+`409 PROJECT_PATH_TAKEN`, `415 EXTENSION_NOT_ALLOWED` and
+`422 INVALID_UPLOAD_PATH` as anywhere else. Any error leaves the project
+as it was.
+
+#### POST /catalogs/{id}/purge
+
+```json
+{ "before": "2026-01-01", "keep_last": null, "project_id": null, "all_files": false }
+```
+
+At least one of `before` and `keep_last` is required. Without `plan` it
+only reports: the changes it would purge, the bytes it would free, and a
+`plan`. The same body with that `plan` does it; if the changes it covers
+are not the same any more, `409 PURGE_CHANGED` and nothing is deleted.
 
 ### 8. Inventory & Cost
 
@@ -912,6 +1018,15 @@ for anything else), `502 ICON_SOURCE_FAILED`.
 | `CUSTOMIZER_DISABLED` | 409 | (FR-280) |
 | `CUSTOMIZER_UNAVAILABLE` | 409 | Introspection failed; `details.error` says why |
 | `CUSTOMIZER_INPUT_MISSING` | 422 | (FR-274) |
+| `TOKEN_NOT_ALLOWED` | 403 | An API token on a route that takes a session only (FR-339) |
+| `OUT_OF_DATE` | 409 | The project moved on since what was read or pushed from; `details.change` |
+| `CONTENT_MISSING` | 409 | A push names bytes the catalog does not have; `details.hashes` |
+| `INVALID_PUSH` | 422 | A file listed twice, or neither a project nor a new path |
+| `CHANGE_NOT_FOUND` | 404 | |
+| `ALREADY_RELEASED` | 409 | That change is the latest release already |
+| `TOKEN_NOT_FOUND` | 404 | Not one of the caller's, or revoked already |
+| `CHANGE_PURGED` | 410 | The change, or that file of it, was purged |
+| `PURGE_CHANGED` | 409 | What the purge would touch is not what was reported |
 | `RATE_LIMITED` | 429 | |
 | `INTERNAL_SERVER_ERROR` | 500 | |
 

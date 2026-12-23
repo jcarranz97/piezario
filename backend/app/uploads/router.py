@@ -10,7 +10,13 @@ from app.config import settings
 from app.dependencies import Caller, DbSession
 from app.uploads import service
 from app.uploads.exceptions import FileTooLargeError
-from app.uploads.schemas import CheckRequest, CheckResult, UploadCreate, UploadOut
+from app.uploads.schemas import (
+    CheckRequest,
+    CheckResult,
+    FileDeleted,
+    UploadCreate,
+    UploadOut,
+)
 
 router = APIRouter(tags=["uploads"])
 
@@ -70,8 +76,7 @@ def cancel_upload(db: DbSession, caller: Caller, upload_id: uuid.UUID) -> Respon
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.delete("/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_file(db: DbSession, caller: Caller, file_id: uuid.UUID) -> Response:
+@router.delete("/files/{file_id}", response_model=FileDeleted)
+def delete_file(db: DbSession, caller: Caller, file_id: uuid.UUID) -> FileDeleted:
     """Remove an uploaded file from its project."""
-    service.delete_file(db, caller, file_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return FileDeleted(change=service.delete_file(db, caller, file_id))

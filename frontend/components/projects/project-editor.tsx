@@ -12,6 +12,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { useState, useTransition } from "react";
+import { LuRocket } from "react-icons/lu";
 
 import { deleteProjectAction, moveProjectAction, saveReadmeAction } from "@/actions/projects.action";
 import { ArchiveButton } from "@/components/projects/archive-button";
@@ -43,10 +44,22 @@ function Field({
 }
 
 /** Edit a project the server owns: its README, its path, or remove it. */
-export function ProjectEditor({ slug, project, readme }: { slug: string; project: ProjectDetail; readme: Readme }) {
+export function ProjectEditor({
+  slug,
+  catalogId,
+  project,
+  readme,
+}: {
+  slug: string;
+  catalogId: string;
+  project: ProjectDetail;
+  readme: Readme;
+}) {
   const { dict } = useI18n();
   const t = dict.project.editor;
   const f = readme.fields;
+  // Changes of others that a release would bring along.
+  const pending = (project.head ?? 0) - (project.released_change ?? 0);
   const [saveState, save, saving] = useFormAction(saveReadmeAction);
   const [moveState, move, moving] = useFormAction(moveProjectAction);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -63,6 +76,8 @@ export function ProjectEditor({ slug, project, readme }: { slug: string; project
           <form onSubmit={save} className="flex flex-col gap-4">
             <input type="hidden" name="project_id" value={project.id} />
             <input type="hidden" name="slug" value={slug} />
+            <input type="hidden" name="change" value={readme.change ?? ""} />
+            <input type="hidden" name="catalog_id" value={catalogId} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field name="title" label={t.title} value={f.title} />
               <Field name="status" label={t.status} value={f.status} help={t.statusHelp} />
@@ -102,9 +117,19 @@ export function ProjectEditor({ slug, project, readme }: { slug: string; project
               </Disclosure.Content>
             </Disclosure>
             <FormAlert error={saveState.error} />
-            <Button type="submit" className="self-start" isDisabled={saving}>
-              {dict.common.save}
-            </Button>
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" isDisabled={saving}>
+                  {dict.common.save}
+                </Button>
+                <Button type="submit" name="publish" value="1" variant="secondary" isDisabled={saving}>
+                  <LuRocket className="size-4" aria-hidden /> {t.saveAndRelease}
+                </Button>
+              </div>
+              <p className="text-xs text-muted">
+                {pending > 0 ? t.releaseBrings.replace("{n}", String(pending)) : t.saveHelp}
+              </p>
+            </div>
           </form>
         </Card.Content>
       </Card>

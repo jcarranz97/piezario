@@ -269,6 +269,14 @@ On the remote:
 └── last-success                        # the stamp of the last good run
 ```
 
+**The history makes the store grow**: a project's old files stay
+until an owner purges them ([`changes-releases-and-cli.md`](changes-releases-and-cli.md#freeing-space)).
+Watch the volume; a regenerated model adds tens of megabytes. Since the
+copy only ever adds, a purge frees the cluster's disk and not the
+remote's: what was purged can still be fetched from there by its hash,
+until someone prunes the remote by hand. For the same reason, purging
+without a backup is final.
+
 ### Choosing a remote
 
 Anything rclone speaks works — Google Drive, Backblaze B2, S3, a NAS
@@ -407,6 +415,14 @@ images are built and pushed from a machine on the network.
    does not exist yet on the first install.
 3. Open a project page and a cost card, then generate one customizer run.
    A green deploy with a broken detail page is the failure this catches.
+
+### The command line
+
+`pz` is not deployed: each member installs it on their own
+computer with `scripts/install-cli.sh`, which builds `cli/` and puts the
+program in `~/.local/bin`. It talks to `api.<host>`, so the computer must
+be on the local network. A change to the API that an older `pz` cannot
+follow must be refused with a message that says to update it.
 
 ## Related requirements
 

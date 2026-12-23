@@ -29,12 +29,14 @@ export function ProjectFilters({
   capabilities,
   places,
   archivedCount,
+  unreleasedCount,
 }: {
   categories: Facet[];
   tags: Facet[];
   capabilities: Facet[];
   places: Facet[];
   archivedCount: number;
+  unreleasedCount: number;
 }) {
   const { dict } = useI18n();
   const t = dict.projects;
@@ -218,6 +220,21 @@ export function ProjectFilters({
             </span>
           </Checkbox.Content>
         </Checkbox>
+        {(unreleasedCount > 0 || params.get("unreleased") === "1") && (
+          <Checkbox
+            isSelected={params.get("unreleased") === "1"}
+            onChange={(on) => update({ unreleased: on ? "1" : null })}
+          >
+            <Checkbox.Content>
+              <Checkbox.Control>
+                <Checkbox.Indicator />
+              </Checkbox.Control>
+              <span className="text-sm">
+                {t.includeUnreleased} <span className="text-muted">{unreleasedCount}</span>
+              </span>
+            </Checkbox.Content>
+          </Checkbox>
+        )}
       </div>
     </div>
   );

@@ -12,6 +12,8 @@ export type ProjectFilters = {
   capabilities?: string[];
   /** Also those put away. */
   archived?: boolean;
+  /** Also those nobody released. */
+  unreleased?: boolean;
   limit?: number;
   offset?: number;
 };
@@ -27,23 +29,28 @@ export function listProjects(
   if (filters.tag) query.set("tag", filters.tag);
   if (filters.place) query.set("place", filters.place);
   if (filters.archived) query.set("archived", "true");
+  if (filters.unreleased) query.set("unreleased", "true");
   for (const c of filters.capabilities ?? []) query.append("capability", c);
   query.set("limit", String(filters.limit ?? 48));
   query.set("offset", String(filters.offset ?? 0));
   return apiGet<ProjectPage>(`/catalogs/${catalogId}/projects?${query}`, token);
 }
 
-/** A project by path; null when there is none (or never was). */
+/**
+ * A project by path; null when there is none (or never was). What
+ * everybody uses, or the change or release asked for.
+ */
 export async function lookupProject(
   token: string,
   catalogId: string,
   path: string,
+  at: { change?: number; release?: number } = {},
 ): Promise<ProjectLookup | null> {
+  const query = new URLSearchParams({ path });
+  if (at.change) query.set("change", String(at.change));
+  if (at.release) query.set("release", String(at.release));
   try {
-    return await apiGet<ProjectLookup>(
-      `/catalogs/${catalogId}/projects/by-path?path=${encodeURIComponent(path)}`,
-      token,
-    );
+    return await apiGet<ProjectLookup>(`/catalogs/${catalogId}/projects/by-path?${query}`, token);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;

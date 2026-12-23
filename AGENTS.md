@@ -154,13 +154,14 @@ renaming the schema.
 |---|---|
 | [`docs/index.md`](docs/index.md) | Project intro |
 | [`docs/roadmap.md`](docs/roadmap.md) | Phased plan (Phase 0 = design) |
-| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 193 FRs · 27 NFRs · 4 IRs, plus the withdrawn list |
+| [`docs/requirements.md`](docs/requirements.md) | Full SRS — 211 FRs · 27 NFRs · 5 IRs, plus the withdrawn list |
 | [`docs/architecture/repository-layout.md`](docs/architecture/repository-layout.md) | Where the new code goes and why `web/` stays |
 | [`docs/architecture/backend.md`](docs/architecture/backend.md) | FastAPI domains, the membership gate, jobs, the sandbox runner |
 | [`docs/architecture/frontend.md`](docs/architecture/frontend.md) | Next.js layers, httpOnly session, downloads |
 | [`docs/architecture/database-schema.md`](docs/architecture/database-schema.md) | PostgreSQL schema and its invariants |
 | [`docs/architecture/api-specification.md`](docs/architecture/api-specification.md) | REST surface, error codes, examples |
 | [`docs/architecture/catalog-sources.md`](docs/architecture/catalog-sources.md) | GitHub sync, uploads, the import invariant |
+| [`docs/architecture/changes-releases-and-cli.md`](docs/architecture/changes-releases-and-cli.md) | Changes and releases of a project, pushing, and `pz`, the command line |
 | [`docs/architecture/cost-model.md`](docs/architecture/cost-model.md) | The pricing engine, with catalog-owned rates |
 | [`docs/architecture/customizer.md`](docs/architecture/customizer.md) | Server-side generators, the sandbox, the run directory |
 | [`docs/architecture/slicing-and-printing.md`](docs/architecture/slicing-and-printing.md) | Server-side slicing, the Lab's G-code preview, printers and the print queue |
@@ -197,3 +198,13 @@ npm run build
 Then load the app and check a **model detail page** — the grid can look fine
 while a detail page throws. For the desktop path, `cd desktop && npm run
 build:linux` and open the resulting AppImage.
+
+`pz`, the hosted platform's command line, is in `cli/`. To check it:
+
+```bash
+cd cli && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo build --release
+cd ../backend && PZ_BIN=$PWD/../cli/target/release/pz uv run pytest -q tests/test_pz.py
+```
+
+The last one runs every command against a server of its own.

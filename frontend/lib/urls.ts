@@ -3,8 +3,14 @@
  * encoded on its own; never build these by hand.
  */
 
-export function projectUrl(slug: string, path: string): string {
-  return `/${slug}/projects/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** A project's page: what everybody uses, or one of its changes. */
+export function projectUrl(slug: string, path: string, change?: number | null): string {
+  return `/${slug}/projects/${path.split("/").map(encodeURIComponent).join("/")}${change ? `?change=${change}` : ""}`;
+}
+
+/** A project's history, or one change of it. */
+export function changesUrl(slug: string, projectId: string, number?: number): string {
+  return `/${slug}/changes/${projectId}${number ? `/${number}` : ""}`;
 }
 
 /** A file in the Lab, on one of its slices if given. */

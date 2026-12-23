@@ -6,8 +6,8 @@ be managed deliberately.
 
 ## The short answer
 
-Four **new** top-level folders: `backend/`, `frontend/`, `mcp-server/`
-and `helm/`. Nothing in `web/` or `desktop/` moves, is renamed, or is
+Five **new** top-level folders: `backend/`, `frontend/`, `mcp-server/`,
+`cli/` and `helm/`. Nothing in `web/` or `desktop/` moves, is renamed, or is
 edited to accommodate them. The hosted platform is a new product in
 the same repository, not a rewrite of the existing one.
 
@@ -23,6 +23,7 @@ flowchart TB
             B["backend/<br/>FastAPI + PostgreSQL"]
             F["frontend/<br/>Next.js web app"]
             M["mcp-server/<br/>MCP over HTTP"]
+            C["cli/<br/>pz, in Rust"]
             H["helm/piezario<br/>k3s deployment"]
         end
         DOC["docs/ · mkdocs.yml<br/>design docs for the hosted platform"]
@@ -32,11 +33,12 @@ flowchart TB
     D -- "spawns" --> W
     F -- "HTTP" --> B
     M -- "HTTP" --> B
+    C -- "HTTP" --> B
 
     classDef old fill:#57534e,stroke:#44403c,color:#fff
     classDef new fill:#c2410c,stroke:#9a3412,color:#fff
     class W,D old
-    class B,F,M,H new
+    class B,F,M,C,H new
 ```
 
 | Folder | What it is | Status |
@@ -47,6 +49,7 @@ flowchart TB
 | `frontend/` | Next.js app that talks to `backend/` over HTTP | New, Phase 0 scaffold |
 | `runtimes/` | Sandbox images: generator runtimes, and slicer runtimes from Phase 5 | New, Phase 4 |
 | `mcp-server/` | MCP server, a thin client of `backend/` | New, Phase 6 |
+| `cli/` | `pz`, the command line: a client of `backend/` like the MCP server ([`changes-releases-and-cli.md`](changes-releases-and-cli.md)) | New, Phase 9 |
 | `helm/piezario/` | Helm chart for a self-hosted k3s cluster | New, Phase 1 |
 | `docs/` | These documents | Exists |
 
@@ -67,6 +70,19 @@ tempting because the two products share no code today.
 The deciding argument is the invariant: the desktop reader and the
 hosted importer must agree on what a project is, and one repository lets
 one CI job prove it.
+
+## Why the command line is in Rust
+
+It is the one part that runs on a member's computer, beside whatever
+Python or Node they have, so it ships as **one file with nothing to
+install under it**. It also hashes gigabytes and walks large folders,
+where a compiled program is felt. The cost is a third language in the
+repository, kept small by giving it no rules of its own: what a project
+is, what may be uploaded and who may do it stay in the backend.
+
+Its libraries follow the same licence rule as everything else (NFR-029).
+CI runs `cargo fmt --check`, `cargo clippy` and `cargo test` on changes
+under `cli/`, in the workflow the rest of the hosted platform uses.
 
 ## What happens to `web/`
 

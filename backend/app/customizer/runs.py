@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.audit_log import service as audit
 from app.catalogs.exceptions import CatalogNotFoundError
+from app.changes import copies
 from app.config import settings
 from app.customizer import form as forms, introspect, rundir
 from app.customizer.exceptions import (
@@ -104,9 +105,10 @@ def set_enabled(
     db: Session, caller: CallerInfo, project_id: uuid.UUID, enabled: bool
 ) -> CustomizerOut:
     """Switch the customizer on or off for a project. Member (FR-280)."""
-    project = _member_project(db, caller, project_id)
+    project = copies.origin_of(db, _member_project(db, caller, project_id))
     if project.customize_enabled != enabled:
         project.customize_enabled = enabled
+        copies.share(db, project)
         audit.record(
             db,
             actor_user_id=caller.user.id,
@@ -128,18 +130,21 @@ def save_defaults(
     The values are checked exactly as a run would check them, and stored
     the way a run stores its params, so a saved form always generates.
     """
-    project = _member_project(db, caller, project_id)
+    seen = _member_project(db, caller, project_id)
+    # Checked by the form looked at; kept with the project, for them all.
+    project = copies.origin_of(db, seen)
     if body is None:
         project.customize_defaults = None
         project.customize_defaults_by_user_id = None
         project.customize_defaults_at = None
         action = "customizer.defaults_cleared"
     else:
-        argv = _prepare(db, project, body.params)
+        argv = _prepare(db, seen, body.params)
         project.customize_defaults = argv.params
         project.customize_defaults_by_user_id = caller.user.id
         project.customize_defaults_at = dt.datetime.now(dt.UTC)
         action = "customizer.defaults_saved"
+    copies.share(db, project)
     audit.record(
         db,
         actor_user_id=caller.user.id,
@@ -359,7 +364,7 @@ def list_runs(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> list[Ru
     project = _member_project(db, caller, project_id)
     runs = db.scalars(
         select(CustomizerRun)
-        .where(CustomizerRun.project_id == project.id)
+        .where(CustomizerRun.project_id.in_(copies.seen_from(db, project)))
         .order_by(CustomizerRun.created_at.desc())
         .limit(HISTORY)
     ).all()

@@ -67,12 +67,13 @@ frontend/
 │   ├── login/  logout/route.ts
 │   ├── page.tsx                        # home: the only catalog, or the list
 │   ├── catalogs/                       # the user's catalogs, "New catalog"
-│   ├── settings/{account,tokens}/      # password, API tokens for the bot
+│   ├── settings/account/               # profile, password, API tokens for pz and the bot
 │   ├── admin/users/                    # create, reset, deactivate (admin only)
 │   ├── api/{download,upload}/          # route handlers that inject the token
 │   └── [catalog]/                      # catalog slug — LAST segment
 │       ├── page.tsx                    # the project grid
 │       ├── projects/[...path]/         # project detail, by path with redirects
+│       ├── changes/[id]/[number]/      # a project's history, and one change
 │       ├── fonts/  icons/
 │       ├── filaments/  supplies/  costs/   # the catalog's inventory and rates
 │       ├── sync/                       # source, sync status, sync review
@@ -389,6 +390,42 @@ broke (NFR-015):
 On a project of a GitHub-backed catalog the Files tab shows the
 repository's text files read-only and an **Upload** area for printable
 files, which go under `out/` by default (FR-050).
+
+## Changes and releases
+
+The project page shows the latest release. Beside its title, a selector
+says which one it is and offers what is being tried, the earlier releases,
+and all the changes (FR-341). The choice is in the address, `?change=17`
+or `?release=1`, so it can be linked. Anything but the release carries a
+band, **You are seeing #17, unreleased**, with **Release** and the way back
+to the release.
+
+- **Release** asks for notes and lists every change that goes in, and the
+  neighbours with something unreleased (FR-342).
+- The README editor has **Save** and **Save and release**. A price, an
+  upload, a deletion or a saved slice makes a change, and the page moves to
+  it with `useShowChange()`.
+- An earlier change is read, sliced and printed, but not edited: **Go back
+  to this change** makes a new one from it.
+- Each file shows the change that last altered it, up to the one shown, as
+  a link to that change (FR-343).
+- An unreleased project is out of the grid, with a checkbox to include
+  them, like the archived ones.
+
+**Changes and releases** (FR-328 – FR-331) is a list, latest first, each
+with its description, author, time, whether it came from the terminal or
+the web, its releases with their notes, and the files it added, changed,
+renamed and removed. A change opens to its files; text is read and compared
+in the page, as escaped text like any other file, and the rest is
+downloaded through a signed link.
+
+Tokens are made in **Account → Access tokens**, which shows a token once,
+with the `pz login` line to paste it into. The catalog's settings have
+**Space**, for owners: choose what to purge, read the report, confirm.
+
+A tab left open can be behind: saving a README sends the change it was
+opened at, and `OUT_OF_DATE` is shown as "this project changed
+meanwhile", with the text kept.
 
 ## Customizer
 

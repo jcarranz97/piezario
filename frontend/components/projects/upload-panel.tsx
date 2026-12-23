@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Description, Input, Label, TextField } from "@heroui/react";
-import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { LuCircleAlert, LuCircleCheck, LuUpload, LuX } from "react-icons/lu";
 
@@ -9,6 +8,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { useI18n } from "@/i18n/provider";
+import { useShowChange } from "@/lib/use-change";
 import { formatDate } from "@/lib/format";
 import type { Upload, UploadCheck } from "@/lib/types";
 import { formatBytes } from "@/lib/urls";
@@ -85,7 +85,8 @@ async function call(url: string, init: RequestInit): Promise<Upload> {
 export function UploadPanel({ projectId, github }: { projectId: string; github: boolean }) {
   const { dict, locale, timeZone } = useI18n();
   const t = dict.project.upload;
-  const router = useRouter();
+  const show = useShowChange();
+  const made = useRef<number | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [folder, setFolder] = useState("");
   const [over, setOver] = useState(false);
@@ -189,6 +190,7 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
       if (upload.status === "done") {
         const nothingNew = !upload.result.files?.length && !!upload.result.unchanged?.length;
         patch(item.key, { phase: nothingNew ? "unchanged" : "done", result: upload.result });
+        made.current = upload.result.change ?? null;
       } else {
         patch(item.key, {
           phase: "failed",
@@ -214,8 +216,8 @@ export function UploadPanel({ projectId, github }: { projectId: string; github: 
       }
     }
     running.current = false;
-    if (changed) router.refresh();
-  }, [message, patch, router, send]);
+    if (changed) show(made.current);
+  }, [message, patch, send, show]);
 
   const add = useCallback(
     (files: FileList | null) => {

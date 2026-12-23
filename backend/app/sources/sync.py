@@ -30,6 +30,8 @@ from app.assets.sync import StagedAsset, apply_assets, stage_assets
 from app.audit_log import service as audit_log
 from app.audit_log.models import ActionChannel
 from app.catalogs.models import Catalog, SourceType
+from app.changes import history, releases
+from app.changes.models import ChangeEvent
 from app.config import settings
 from app.exceptions import AppExceptionError
 from app.imports.catalog_config import read_catalog_config
@@ -297,6 +299,7 @@ def _adopt(db: Session, row: Project, staged: Staged, outcome: Outcome) -> None:
     for the repository's — reported when the two differ, because the
     server's may hold edits nobody committed.
     """
+    releases.hand_over(db, row)
     server_readme = db.scalar(
         select(ProjectFile).where(
             ProjectFile.project_id == row.id,
@@ -396,7 +399,7 @@ def apply(  # noqa: C901, PLR0915
     live = {
         p.path: p
         for p in db.scalars(
-            select(Project).where(Project.catalog_id == catalog.id, Project.active)
+            select(Project).where(Project.catalog_id == catalog.id, Project.listed())
         )
     }
     by_path = {s.project.path: s for s in staged}
@@ -486,6 +489,7 @@ def apply(  # noqa: C901, PLR0915
                 Project.catalog_id == catalog.id,
                 Project.path == path,
                 Project.active.is_(False),
+                Project.copy_of.is_(None),
                 literal(catalog.source_type is SourceType.GITHUB),
             )
             .order_by(Project.updated_at.desc())
@@ -517,14 +521,16 @@ def refresh_counters(db: Session, catalog: Catalog) -> None:
     """Recompute the catalog's project, file and byte counters (FR-035)."""
     catalog.project_count = (
         db.scalar(
-            select(func.count()).where(Project.catalog_id == catalog.id, Project.active)
+            select(func.count()).where(
+                Project.catalog_id == catalog.id, Project.listed()
+            )
         )
         or 0
     )
     files = (
         select(func.count(), func.coalesce(func.sum(ProjectFile.size_bytes), 0))
         .join(Project, Project.id == ProjectFile.project_id)
-        .where(Project.catalog_id == catalog.id, Project.active, ProjectFile.active)
+        .where(Project.catalog_id == catalog.id, Project.listed(), ProjectFile.active)
     )
     count, total = db.execute(files).one()
     catalog.file_count = int(count)
@@ -545,7 +551,7 @@ def _count_without_printables(db: Session, catalog: Catalog) -> int:
         db.scalar(
             select(func.count()).where(
                 Project.catalog_id == catalog.id,
-                Project.active,
+                Project.listed(),
                 ~printable,
                 # A kit prints nothing itself.
                 ~Project.capabilities.contains(["kit"]),
@@ -648,6 +654,25 @@ def _let_go(
     source.token_ciphertext = None
     source.token_expires_at = None
     source.active = False
+    for project in db.scalars(
+        select(Project).where(Project.catalog_id == catalog.id, Project.active)
+    ):
+        # What was copied is what everybody uses, from the start.
+        history.record(
+            db,
+            project,
+            ChangeEvent.IMPORT,
+            [history.Entry.of(f) for f in history.current_files(db, project.id)],
+            user_id=run.requested_by_user_id,
+            channel=ActionChannel.SYNC,
+            always=True,
+        )
+        releases.adopt(
+            db,
+            project,
+            user_id=run.requested_by_user_id,
+            channel=ActionChannel.SYNC,
+        )
 
 
 def run_sync(  # noqa: PLR0915 — one path, start to finish

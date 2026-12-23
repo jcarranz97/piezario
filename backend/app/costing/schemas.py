@@ -162,6 +162,8 @@ class CostCard(BaseModel):
     pricing: PricingSource
     notes: list[str]
     unsaved: UnsavedSlice | None = None
+    # The change it prices: a new one, after setting a price.
+    change: int | None = None
 
 
 Percent = Annotated[Decimal, Field(ge=0, le=100_000, max_digits=12, decimal_places=4)]

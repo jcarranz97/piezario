@@ -16,7 +16,7 @@ from app.auth.schemas import Membership, MeOut, PasswordChange, TokenOut
 from app.auth.tokens import create_access_token
 from app.catalogs.models import Catalog, CatalogMember
 from app.config import settings
-from app.dependencies import CurrentUser, DbSession
+from app.dependencies import CurrentUser, DbSession, SessionUser
 from app.users import service as users
 from app.users.exceptions import WrongPasswordError
 from app.users.models import User
@@ -77,7 +77,7 @@ def me(db: DbSession, user: CurrentUser) -> MeOut:
 
 
 @router.put("/auth/me/password", status_code=204)
-def change_password(db: DbSession, user: CurrentUser, body: PasswordChange) -> None:
+def change_password(db: DbSession, user: SessionUser, body: PasswordChange) -> None:
     """FR-006."""
     if not verify_password(body.current_password, user.password_hash):
         raise WrongPasswordError
@@ -87,7 +87,7 @@ def change_password(db: DbSession, user: CurrentUser, body: PasswordChange) -> N
 
 
 @router.put("/users/me", response_model=MeOut)
-def update_me(db: DbSession, user: CurrentUser, body: ProfileUpdate) -> MeOut:
+def update_me(db: DbSession, user: SessionUser, body: ProfileUpdate) -> MeOut:
     """Display name and language."""
     users.update_profile(db, user, body)
     return _me(db, user)

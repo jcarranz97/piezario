@@ -9,6 +9,7 @@ from sqlalchemy import engine_from_config, pool
 from app.assets import models as _assets_models  # noqa: F401
 from app.audit_log import models as _audit_log_models  # noqa: F401
 from app.catalogs import models as _catalogs_models  # noqa: F401
+from app.changes import models as _changes_models  # noqa: F401
 from app.config import settings
 from app.customizer import models as _customizer_models  # noqa: F401
 from app.database import Base
@@ -19,6 +20,7 @@ from app.projects import models as _projects_models  # noqa: F401
 from app.slices import models as _slices_models  # noqa: F401
 from app.slicing import models as _slicing_models  # noqa: F401
 from app.sources import models as _sources_models  # noqa: F401
+from app.tokens import models as _tokens_models  # noqa: F401
 from app.uploads import models as _uploads_models  # noqa: F401
 from app.users import models as _users_models  # noqa: F401
 

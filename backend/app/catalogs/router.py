@@ -16,7 +16,7 @@ from app.catalogs.schemas import (
     MemberOut,
     MemberRoleChange,
 )
-from app.dependencies import Caller, DbSession
+from app.dependencies import Caller, DbSession, SessionCaller
 
 router = APIRouter(prefix="/catalogs", tags=["catalogs"])
 
@@ -54,7 +54,7 @@ def update_catalog(
 
 
 @router.delete("/{catalog_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_catalog(db: DbSession, caller: Caller, catalog_id: uuid.UUID) -> None:
+def delete_catalog(db: DbSession, caller: SessionCaller, catalog_id: uuid.UUID) -> None:
     """Soft delete (FR-033). Owner."""
     service.delete_catalog(db, caller, catalog_id)
 
@@ -84,7 +84,7 @@ def member_candidates(
     status_code=status.HTTP_201_CREATED,
 )
 def add_member(
-    db: DbSession, caller: Caller, catalog_id: uuid.UUID, body: MemberAdd
+    db: DbSession, caller: SessionCaller, catalog_id: uuid.UUID, body: MemberAdd
 ) -> MemberOut:
     """Add an existing user (FR-027). Owner."""
     return service.add_member(db, caller, catalog_id, body.username, body.role)
@@ -93,7 +93,7 @@ def add_member(
 @router.patch("/{catalog_id}/members/{user_id}", response_model=MemberOut)
 def change_member_role(
     db: DbSession,
-    caller: Caller,
+    caller: SessionCaller,
     catalog_id: uuid.UUID,
     user_id: uuid.UUID,
     body: MemberRoleChange,
@@ -106,7 +106,7 @@ def change_member_role(
     "/{catalog_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT
 )
 def remove_member(
-    db: DbSession, caller: Caller, catalog_id: uuid.UUID, user_id: uuid.UUID
+    db: DbSession, caller: SessionCaller, catalog_id: uuid.UUID, user_id: uuid.UUID
 ) -> None:
     """Owner. Refused for the last owner (FR-028)."""
     service.remove_member(db, caller, catalog_id, user_id)

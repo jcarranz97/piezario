@@ -21,11 +21,13 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import storage
 from app.assets.models import AssetTree, CatalogAsset
+from app.changes import history
+from app.changes.history import Entry
 from app.customizer.runner import runs_root
 from app.projects.models import FileOrigin, Project, ProjectFile
 
@@ -160,8 +162,8 @@ def sibling_scripts(db: Session, project: Project) -> list[Placed]:
         for p in db.scalars(
             select(Project).where(
                 Project.catalog_id == project.catalog_id,
-                Project.active,
-                Project.id != project.id,
+                Project.listed(),
+                Project.id != project.origin_id,
             )
         )
         if posixpath.dirname(p.path) == parent
@@ -170,26 +172,52 @@ def sibling_scripts(db: Session, project: Project) -> list[Placed]:
         return []
     names = {posixpath.basename(p.path): p.id for p in siblings.values()}
     whole = [names[n] for n in quoted_names(db, project, set(names))]
-    files = db.scalars(
-        select(ProjectFile)
-        .where(
-            ProjectFile.project_id.in_(siblings),
-            ProjectFile.active,
-            ProjectFile.origin != FileOrigin.GENERATED,
-            or_(
-                ProjectFile.project_id.in_(whole),
-                ProjectFile.is_output.is_(False) & ProjectFile.rel_path.ilike("%.py"),
-            ),
-        )
-        .order_by(ProjectFile.rel_path)
-    )
     return [
-        Placed(
-            f"{MODELS}/{siblings[f.project_id].path}/{f.rel_path}",
-            f.storage_key,
-            f.content_hash,
+        Placed(f"{MODELS}/{p.path}/{f.rel_path}", f.storage_key, f.content_hash)
+        for p in siblings.values()
+        for f in _neighbours_files(db, project, p)
+        if p.id in whole or (not f.is_output and f.rel_path.lower().endswith(".py"))
+    ]
+
+
+def _neighbours_files(db: Session, project: Project, other: Project) -> list[Entry]:
+    """Another project's files, as ``project`` should find them.
+
+    The released ones for a release. For a change being tried, the latest:
+    two projects altered together can then be tried together.
+    """
+    if (
+        project.copy_of is not None
+        and other.head is not None
+        and other.head != other.released_change
+    ):
+        change = history.find(db, other.id, other.head)
+        if change is not None:
+            return [
+                Entry.of(f) for f in history.change_files(db, change.id) if not f.purged
+            ]
+    return [Entry.of(f) for f in history.current_files(db, other.id)]
+
+
+def neighbours(db: Session, project: Project) -> list[Project]:
+    """The other projects whose files a generator reads, by name or by path."""
+    reached = {
+        posixpath.dirname(p.rel).removeprefix(f"{MODELS}/")
+        for p in resolve_inputs(db, project)[0]
+        if p.rel.startswith(f"{MODELS}/")
+    }
+    return [
+        p
+        for p in db.scalars(
+            select(Project)
+            .where(
+                Project.catalog_id == project.catalog_id,
+                Project.listed(),
+                Project.id != project.origin_id,
+            )
+            .order_by(Project.path)
         )
-        for f in files
+        if any(r == p.path or r.startswith(f"{p.path}/") for r in reached)
     ]
 
 
@@ -210,7 +238,7 @@ def resolve_inputs(db: Session, project: Project) -> tuple[list[Placed], list[st
             continue
         owners = db.scalars(
             select(Project).where(
-                Project.catalog_id == project.catalog_id, Project.active
+                Project.catalog_id == project.catalog_id, Project.listed()
             )
         ).all()
         owner = max(
@@ -218,17 +246,16 @@ def resolve_inputs(db: Session, project: Project) -> tuple[list[Placed], list[st
             key=lambda p: len(p.path),
             default=None,
         )
-        f = (
-            db.scalar(
-                select(ProjectFile).where(
-                    ProjectFile.project_id == owner.id,
-                    ProjectFile.active,
-                    ProjectFile.rel_path == target[len(owner.path) + 1 :],
-                )
-            )
-            if owner is not None
-            else None
+        inside = target[len(owner.path) + 1 :] if owner is not None else ""
+        # Its own files are those of the change it is.
+        files = (
+            []
+            if owner is None
+            else [Entry.of(x) for x in project_files(db, project)]
+            if owner.id == project.origin_id
+            else _neighbours_files(db, project, owner)
         )
+        f = next((x for x in files if x.rel_path == inside), None)
         if f is None:
             missing.append(raw)
             continue

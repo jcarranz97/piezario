@@ -10,6 +10,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    ColumnElement,
     Date,
     DateTime,
     ForeignKey,
@@ -46,8 +47,10 @@ class Project(BaseModel):
             "catalog_id",
             "path",
             unique=True,
-            postgresql_where=text("active"),
+            postgresql_where=text("active AND copy_of IS NULL"),
         ),
+        # One working copy of each change.
+        Index("project_copy_of_change", "copy_of", "copy_change", unique=True),
         Index("idx_projects_catalog", "catalog_id", postgresql_where=text("active")),
         Index("idx_projects_tags", "tags", postgresql_using="gin"),
         Index("idx_projects_capabilities", "capabilities", postgresql_using="gin"),
@@ -145,9 +148,47 @@ class Project(BaseModel):
     import_warnings: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=list
     )
+    # Its latest change; null while a repository owns its text, whose
+    # history git keeps (FR-326).
+    head: Mapped[int | None] = mapped_column(Integer)
+    # The change its files are, and that one's release. Null in a project
+    # with changes and no release yet: then it has no files of its own.
+    released_change: Mapped[int | None] = mapped_column(Integer)
+    release: Mapped[int | None] = mapped_column(Integer)
+    # A working copy: another project as one of its changes had it, made
+    # when somebody opens that change. Never listed, never edited.
+    copy_of: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id")
+    )
+    copy_change: Mapped[int | None] = mapped_column(Integer)
+    copy_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     content_updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+
+    @property
+    def origin_id(self) -> uuid.UUID:
+        """The project itself, for a working copy of it too."""
+        return self.copy_of or self.id
+
+    @property
+    def shown_change(self) -> int | None:
+        """The change whose files these are."""
+        return self.copy_change if self.copy_of else self.released_change
+
+    @classmethod
+    def listed(cls) -> ColumnElement[bool]:
+        """Live projects, working copies left out.
+
+        Whatever looks for projects starts from this: a copy has the same
+        path and catalog as the project it is of.
+        """
+        return cls.active & cls.copy_of.is_(None)
+
+    @classmethod
+    def published(cls) -> ColumnElement[bool]:
+        """With something for everybody: released, or a repository's."""
+        return cls.head.is_(None) | cls.released_change.is_not(None)
 
     @property
     def categories(self) -> list[str]:

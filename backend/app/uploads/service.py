@@ -27,6 +27,8 @@ from app.audit_log import service as audit_log
 from app.audit_log.models import ActionChannel
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.catalogs.models import Catalog, SourceType
+from app.changes import copies
+from app.changes.models import ChangeEvent
 from app.config import settings
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
@@ -204,11 +206,66 @@ def create_upload(
     return _out(upload)
 
 
+def open_for_push(
+    db: Session, caller: CallerInfo, catalog: Catalog, sha: str, size: int
+) -> UploadOut:
+    """Open an upload that belongs to no project yet (FR-333)."""
+    existing = db.scalar(
+        select(Upload).where(
+            Upload.catalog_id == catalog.id,
+            Upload.project_id.is_(None),
+            Upload.created_by_user_id == caller.user.id,
+            Upload.status == UploadStatus.RECEIVING,
+            Upload.sha256 == sha,
+            Upload.size_bytes == size,
+        )
+    )
+    if existing is not None:
+        return _out(existing)
+    upload = Upload(
+        catalog_id=catalog.id,
+        project_id=None,
+        created_by_user_id=caller.user.id,
+        filename=sha,
+        target_dir="",
+        size_bytes=size,
+        sha256=sha,
+        received_bytes=0,
+        status=UploadStatus.RECEIVING,
+        result={},
+    )
+    db.add(upload)
+    db.flush()
+    storage.staging_path(str(upload.id)).touch()
+    if size == 0:
+        _complete(db, upload)
+    db.commit()
+    return _out(upload)
+
+
+def _store_for_push(upload: Upload) -> None:
+    """Check the bytes and store them by content, at once: nothing to derive."""
+    staging = storage.staging_path(str(upload.id))
+    sha = storage.sha256_file(staging)
+    if sha == upload.sha256:
+        storage.save_file(staging, storage.blob_key(upload.catalog_id, sha))
+        upload.status = UploadStatus.DONE
+    else:
+        upload.status = UploadStatus.FAILED
+        upload.error_code = "UPLOAD_CORRUPTED"
+        upload.error = "The bytes that arrived are not those announced."
+    staging.unlink(missing_ok=True)
+
+
 def check_files(
     db: Session, caller: CallerInfo, project_id: uuid.UUID, body: CheckRequest
 ) -> list[CheckResult]:
     """What sending each file would do, before any byte is sent."""
     project, _catalog = _project_for(db, caller, project_id)
+    origin = copies.origin_of(db, project)
+    if is_editable(db, origin) and origin.head:
+        # It will go on top of the latest change, whichever is looked at.
+        project = copies.open_change(db, origin, origin.head)
     current = {
         f.rel_path: f
         for f in db.scalars(
@@ -275,6 +332,9 @@ def get_upload(db: Session, caller: CallerInfo, upload_id: uuid.UUID) -> UploadO
 
 
 def _complete(db: Session, upload: Upload) -> None:
+    if upload.project_id is None:
+        _store_for_push(upload)
+        return
     upload.status = UploadStatus.PROCESSING
     jobs.enqueue(db, jobs.INGEST_UPLOAD, {"upload_id": str(upload.id)})
 
@@ -334,7 +394,8 @@ def expire_abandoned(db: Session) -> int:
 # --------------------------------------------------------------------------
 
 
-def _is_output(project: Project, rel_path: str, output_dirs: list[str]) -> bool:
+def is_output(project: Project, rel_path: str, output_dirs: list[str]) -> bool:
+    """Whether a file sits in one of the catalog's output folders (FR-082)."""
     folders = rel_path.split("/")[:-1]
     return any(
         matches_pattern(name, "/".join([project.path, *folders[: i + 1]]), output_dirs)
@@ -367,13 +428,13 @@ def _attach(
         storage.save_file(path, key)
         size = path.stat().st_size
         kind = classify(rel_path)
-        is_output = _is_output(project, rel_path, catalog.output_dirs)
+        output = is_output(project, rel_path, catalog.output_dirs)
         existing = current.get(rel_path)
         if existing is not None and existing.content_hash == sha:
             result["unchanged"].append(rel_path)  # the same bytes: leave it be
             continue
         if existing is not None and existing.origin is FileOrigin.UPLOAD:
-            existing.kind, existing.is_output = kind, is_output
+            existing.kind, existing.is_output = kind, output
             existing.size_bytes, existing.content_hash, existing.storage_key = (
                 size,
                 sha,
@@ -391,7 +452,7 @@ def _attach(
                     project_id=project.id,
                     rel_path=rel_path,
                     kind=kind,
-                    is_output=is_output,
+                    is_output=output,
                     size_bytes=size,
                     content_hash=sha,
                     storage_key=key,
@@ -408,7 +469,7 @@ def output_path(project: Project, catalog: Catalog, name: str) -> str:
     """Where a print result goes in a project: its output folder."""
     for folder in [*catalog.output_dirs, "out"]:
         rel = f"{folder}/{clean_filename(name)}"
-        if re.fullmatch(r"[\w-]+", folder) and _is_output(
+        if re.fullmatch(r"[\w-]+", folder) and is_output(
             project, rel, catalog.output_dirs
         ):
             return rel
@@ -425,15 +486,17 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     sha: str,
     size: int,
     spools: dict[int, str],
-) -> None:
+) -> Project:
     """Point a project at bytes already in its catalog's store. Commits.
 
     As an upload would: a file at the same path is replaced. ``spools``
-    are the inventory filaments its slots were sliced for, by slot.
+    are the inventory filaments its slots were sliced for, by slot. The
+    working copy of the change it makes.
     """
     catalog = db.get(Catalog, project.catalog_id)
     if catalog is None:
         raise ProjectNotFoundError
+    project = copies.begin(db, copies.origin_of(db, project))
     existing = db.scalar(
         select(ProjectFile).where(
             ProjectFile.project_id == project.id,
@@ -449,7 +512,7 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
         project_id=project.id,
         rel_path=rel_path,
         kind=classify(rel_path),
-        is_output=_is_output(project, rel_path, catalog.output_dirs),
+        is_output=is_output(project, rel_path, catalog.output_dirs),
         size_bytes=size,
         content_hash=sha,
         storage_key=key,
@@ -469,6 +532,13 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     refresh_from_files(db, project)
     project.content_updated_at = utcnow()
     refresh_counters(db, catalog)
+    made = copies.finish(
+        db,
+        project,
+        ChangeEvent.SLICE,
+        user_id=caller.user.id,
+        channel=caller.channel,
+    )
     audit_log.record(
         db,
         actor_user_id=caller.user.id,
@@ -476,10 +546,11 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
         catalog_id=catalog.id,
         action="FILES_UPLOADED",
         target_type="project",
-        target_id=project.id,
-        details={"path": project.path, "count": 1, "names": [rel_path]},
+        target_id=made.origin_id,
+        details={"path": made.path, "count": 1, "names": [rel_path]},
     )
     db.commit()
+    return made
 
 
 def _gather(
@@ -510,7 +581,7 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
     staging = storage.staging_path(str(upload.id))
     work = Path(tempfile.mkdtemp(prefix="piezario-upload-", dir=settings.WORK_DIR))
     try:
-        project = db.get(Project, upload.project_id)
+        project = db.get(Project, upload.project_id) if upload.project_id else None
         catalog = db.get(Catalog, upload.catalog_id)
         if (
             project is None
@@ -521,6 +592,7 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
             raise ProjectNotFoundError
         if upload.sha256 and storage.sha256_file(staging) != upload.sha256:
             raise UploadCorruptedError
+        project = copies.begin(db, copies.origin_of(db, project))
         files, skipped = _gather(upload, project, catalog, staging, work)
         result: dict[str, Any] = {
             **_attach(db, upload, project, catalog, files),
@@ -531,6 +603,15 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
         refresh_from_files(db, project)
         project.content_updated_at = utcnow()
         refresh_counters(db, catalog)
+        made = copies.finish(
+            db,
+            project,
+            ChangeEvent.UPLOAD,
+            user_id=upload.created_by_user_id,
+            channel=ActionChannel.WEB,
+        )
+        # Which change it is in, to go and look at it.
+        result["change"] = made.shown_change
         audit_log.record(
             db,
             actor_user_id=upload.created_by_user_id,
@@ -538,9 +619,9 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
             catalog_id=catalog.id,
             action="FILES_UPLOADED",
             target_type="project",
-            target_id=project.id,
+            target_id=made.origin_id,
             details={
-                "path": project.path,
+                "path": made.path,
                 "count": len(files),
                 "names": [f for f, _ in files][:10],
             },
@@ -590,8 +671,12 @@ class FileNotDeletableError(AppExceptionError):
         )
 
 
-def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
-    """Remove an uploaded file from its project. Member."""
+def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> int | None:
+    """Remove an uploaded file from its project. Member.
+
+    The change that leaves it out; None where a repository owns the project,
+    which loses it at once.
+    """
     row = db.execute(
         select(ProjectFile, Project)
         .join(Project, Project.id == ProjectFile.project_id)
@@ -606,6 +691,18 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
         raise ProjectFileNotFoundError(file_id) from exc
     if f.origin is not FileOrigin.UPLOAD:
         raise FileNotDeletableError
+    rel_path = f.rel_path
+    project = copies.begin(db, copies.origin_of(db, project))
+    if project.id != f.project_id:
+        f = db.scalar(
+            select(ProjectFile).where(
+                ProjectFile.project_id == project.id,
+                ProjectFile.rel_path == rel_path,
+                ProjectFile.active,
+            )
+        )
+        if f is None:  # a later change left it out already
+            raise ProjectFileNotFoundError(file_id)
     f.active = False
     project.content_updated_at = utcnow()
     if project.cover_file_id == f.id:
@@ -615,6 +712,13 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
         rederive(db, project)
     refresh_from_files(db, project)
     refresh_counters(db, catalog)
+    made = copies.finish(
+        db,
+        project,
+        ChangeEvent.DELETE,
+        user_id=caller.user.id,
+        channel=caller.channel,
+    )
     audit_log.record(
         db,
         actor_user_id=caller.user.id,
@@ -622,7 +726,8 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
         catalog_id=catalog.id,
         action="FILE_DELETED",
         target_type="project",
-        target_id=project.id,
-        details={"path": project.path, "file": f.rel_path},
+        target_id=made.origin_id,
+        details={"path": made.path, "file": rel_path},
     )
     db.commit()
+    return made.shown_change

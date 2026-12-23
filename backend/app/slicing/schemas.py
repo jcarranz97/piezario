@@ -352,6 +352,8 @@ class SliceOut(BaseModel):
     plates: list[SlicePlateOut] = []
     files: list[SliceFileOut]
     cache_hit: bool = False
+    # The change a save made, to go and look at it.
+    saved_change: int | None = None
     saved_as: str | None = None
     prints: int = 0
     last_printed_at: dt.datetime | None = None

@@ -1,6 +1,7 @@
 import { CatalogSettingsForm } from "@/components/catalogs/catalog-settings-form";
 import { CopiedFrom } from "@/components/catalogs/copied-from";
 import { PresetChoiceSettings } from "@/components/lab/preset-choice";
+import { SpaceCard } from "@/components/changes/space-card";
 import { loadCatalog } from "@/lib/catalog-context";
 import { getImport } from "@/lib/sources.api";
 
@@ -18,6 +19,7 @@ export default async function CatalogSettingsPage({
     <div className="flex flex-col gap-6">
       <CatalogSettingsForm catalog={catalog} />
       {copied?.run.status === "ok" && <CopiedFrom from={copied} />}
+      {catalog.my_role === "owner" && <SpaceCard catalogId={catalog.id} totalBytes={catalog.total_bytes} />}
       <div id="lab-presets" className="scroll-mt-20">
         <PresetChoiceSettings catalogId={catalog.id} />
       </div>

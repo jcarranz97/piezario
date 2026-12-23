@@ -10,6 +10,7 @@ from app.assets.router import router as assets_router
 from app.auth.router import router as auth_router
 from app.bootstrap import check_secrets, ensure_admin
 from app.catalogs.router import router as catalogs_router
+from app.changes.router import router as changes_router
 from app.config import settings
 from app.costing.router import router as costing_router
 from app.customizer.router import router as customizer_router
@@ -22,6 +23,7 @@ from app.projects.router import router as projects_router
 from app.slicing.router import router as slicing_router
 from app.sources.router import router as sources_router
 from app.system.router import router as system_router
+from app.tokens.router import router as tokens_router
 from app.uploads.router import router as uploads_router
 from app.users.router import router as users_router
 
@@ -51,10 +53,12 @@ def create_app(*, run_lifespan: bool = True) -> FastAPI:
     app.include_router(system_router, prefix=API_PREFIX)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(users_router, prefix=API_PREFIX)
+    app.include_router(tokens_router, prefix=API_PREFIX)
     app.include_router(catalogs_router, prefix=API_PREFIX)
     app.include_router(sources_router, prefix=API_PREFIX)
     app.include_router(projects_router, prefix=API_PREFIX)
     app.include_router(uploads_router, prefix=API_PREFIX)
+    app.include_router(changes_router, prefix=API_PREFIX)
     app.include_router(downloads_router, prefix=API_PREFIX)
     app.include_router(assets_router, prefix=API_PREFIX)
     app.include_router(inventory_router, prefix=API_PREFIX)

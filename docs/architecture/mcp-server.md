@@ -127,8 +127,8 @@ mcp-server/
 
 ## Wiring the bot
 
-1. In the web UI, **Settings → API tokens → New**, name it after the bot,
-   and copy the `pz_…` token.
+1. In the web UI, **Account → Access tokens**, make one for the bot, named
+   after it, and copy the `pz_…` token.
 2. Put it in the bot's Kubernetes Secret.
 3. Point the bot at the in-cluster Service:
 
@@ -144,6 +144,15 @@ mcp-server/
    on port 8002, and nothing else in the `piezario` namespace. Use a pod
    selector, not the ingress IP: the ingress address is DNATed to the
    Traefik pod, so an `ipBlock` on it never matches.
+
+Tokens are shared with the `pz` command line and are made
+in the same place. One made for the bot is audited as `mcp`, one for a terminal as
+`cli`. Neither can manage accounts or tokens, or move a printer (FR-339),
+so the limits of FR-289 and FR-317 hold even if a tool here were wrong.
+
+The tools read the latest **release** of each project (FR-340). A change
+being tried has an id of its own, and is reached only by asking for it.
+Releasing is not a tool: it is a member's decision, on the web or with `pz`.
 
 The token acts as the user who created it. A bot shared by several members
 can hold one token per person, or one shared token from an account made for

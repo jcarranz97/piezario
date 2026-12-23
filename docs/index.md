@@ -18,11 +18,11 @@ build: printed parts, purchased hardware, electronics, firmware and
 assembly notes. Nothing declares which kind it is; the platform derives
 that from what the project contains.
 
-!!! info "Early stage"
-    The hosted platform is at Phase 0 — design documents only. No
-    backend or frontend code exists yet. The existing Electron desktop
-    app in `desktop/` and the Next.js reader in `web/` continue to work
-    against a local catalog folder and are unaffected.
+!!! info "Where it stands"
+    The hosted platform is in use; what is built and what is next is in
+    the [roadmap](roadmap.md). The Electron desktop app in `desktop/` and
+    the Next.js reader in `web/` continue to work against a local catalog
+    folder and are unaffected.
 
 ## How it fits together
 
@@ -30,6 +30,7 @@ that from what the project contains.
 graph LR
     Members["Members<br/>on the local network"]
     Bot["Chat bot<br/>remote access"]
+    PZ["pz<br/>a member's terminal"]
 
     subgraph Cluster["Self-hosted k3s cluster — LAN only"]
         Web["Next.js<br/>frontend"]
@@ -44,6 +45,7 @@ graph LR
 
     Members --> Web --> API
     Bot --> MCP --> API
+    PZ -- "clone, push" --> API
     API --> DB
     API -- "signed URLs only" --> FS
     API -- "read-only clone" --> GH
@@ -69,6 +71,9 @@ graph LR
 - **Lab and printers** — slice any file on the server with the
   catalog's own presets, watch the G-code layer by layer in the browser,
   and queue it on a printer in the house.
+- **Versions and `pz`** — clone a catalog into a folder, push
+  changes from a terminal as numbered versions, and go back to any of
+  them.
 - **MCP server** — search, prices, inventory updates, customizer runs
   and printer status for an assistant on the local network.
 
@@ -80,8 +85,9 @@ graph LR
 | Database | PostgreSQL 16 |
 | Frontend | Next.js 16 (App Router) + React 19 |
 | Styling | Tailwind v4 + HeroUI v3 |
-| Auth | JWT (HS256) + Argon2ID; personal API tokens for MCP |
+| Auth | JWT (HS256) + Argon2ID; personal API tokens for `pz` and MCP |
 | File storage | Local disk on a persistent volume, S3-compatible optional |
 | MCP server | Python, streamable HTTP |
+| Command line | Rust, one static program |
 | Deployment | Helm on a self-hosted k3s cluster; Docker Compose locally |
 | Documentation | MkDocs Material |
