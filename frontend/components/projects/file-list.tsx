@@ -70,6 +70,17 @@ export function FileList({
   const output = files.filter((f) => f.is_output);
   if (output.length) groups.push({ label: t.output, files: output });
 
+  // Columns line up over every group: each as wide as its widest value, and
+  // a button that some rows have leaves its place in the others.
+  const widest = (texts: string[]) => ({ minWidth: `${Math.max(0, ...texts.map((x) => x.length)) + 0.25}ch` });
+  const sizeWidth = widest(files.map((f) => formatBytes(f.size_bytes)));
+  const changeWidth = widest(files.map((f) => (f.change === null ? "" : `#${f.change}`)));
+  const inLab = (f: ProjectFile) => !!slug && SLICEABLE.test(f.rel_path);
+  const removable = (f: ProjectFile) => !readOnly && f.origin === "upload";
+  const anyInLab = files.some(inLab);
+  const anyRemovable = files.some(removable);
+  const place = <span className="w-7 shrink-0" aria-hidden />;
+
   return (
     <div className="flex flex-col gap-4">
       {groups.map((group) => (
@@ -97,17 +108,21 @@ export function FileList({
                 {slug && originId && f.change !== null && (
                   <Link
                     href={changesUrl(slug, originId, f.change)}
-                    className="shrink-0 rounded-md px-1 py-1.5 text-xs tabular-nums text-muted hover:bg-default hover:text-foreground"
+                    className="box-content shrink-0 rounded-md px-1 py-1.5 text-right text-xs tabular-nums text-muted hover:bg-default hover:text-foreground"
+                    style={changeWidth}
                     title={dict.changes.lastTouched.replace("{n}", String(f.change))}
                     aria-label={`${f.rel_path}: ${dict.changes.lastTouched.replace("{n}", String(f.change))}`}
                   >
                     #{f.change}
                   </Link>
                 )}
-                <span className="shrink-0 px-1 text-right text-xs tabular-nums text-muted">
+                <span
+                  className="box-content shrink-0 whitespace-nowrap px-1 text-right text-xs tabular-nums text-muted"
+                  style={sizeWidth}
+                >
                   {formatBytes(f.size_bytes)}
                 </span>
-                {slug && SLICEABLE.test(f.rel_path) && (
+                {inLab(f) ? (
                   <Link
                     href={`/${slug}/lab?kind=project&file=${f.id}`}
                     className="rounded-md p-1.5 text-muted hover:bg-default hover:text-foreground"
@@ -116,8 +131,10 @@ export function FileList({
                   >
                     <LuFlaskConical className="size-4" aria-hidden />
                   </Link>
+                ) : (
+                  anyInLab && place
                 )}
-                {!readOnly && f.origin === "upload" && <RemoveFileButton fileId={f.id} name={f.rel_path} />}
+                {removable(f) ? <RemoveFileButton fileId={f.id} name={f.rel_path} /> : anyRemovable && place}
                 </div>
                 {f.slice && <SliceLine slice={f.slice} dict={dict} />}
               </li>
