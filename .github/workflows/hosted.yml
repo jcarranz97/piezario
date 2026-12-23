@@ -1,13 +1,14 @@
 name: Hosted platform
 
-# Checks for the hosted platform: backend/, frontend/, mcp-server/ and
-# the Helm chart. The desktop app keeps its own workflow (test.yml).
+# Checks for the hosted platform: backend/, frontend/, mcp-server/, cli/
+# and the Helm chart. The desktop app keeps its own workflow (test.yml).
 on:
   pull_request:
     paths:
       - "backend/**"
       - "frontend/**"
       - "mcp-server/**"
+      - "cli/**"
       - "helm/**"
       - ".github/workflows/hosted.yml"
   push:
@@ -16,6 +17,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "mcp-server/**"
+      - "cli/**"
       - "helm/**"
       - ".github/workflows/hosted.yml"
 
@@ -58,6 +60,52 @@ jobs:
         run: |
           uv run alembic upgrade head
           uv run alembic check
+
+  cli:
+    name: Command line (Rust)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: piezario
+          POSTGRES_PASSWORD: piezario
+          POSTGRES_DB: piezario_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U piezario"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            cli/target
+          key: cli-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - name: Format and lints
+        working-directory: cli
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        working-directory: cli
+        run: cargo test --locked
+      - name: Build
+        working-directory: cli
+        run: cargo build --release --locked
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      # Every command, against a server of its own.
+      - name: Against a real server
+        working-directory: backend
+        env:
+          PZ_BIN: ${{ github.workspace }}/cli/target/release/pz
+        run: uv sync --frozen && uv run pytest -q tests/test_pz.py
 
   mcp-server:
     name: MCP server (Python)

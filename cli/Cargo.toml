@@ -1,0 +1,30 @@
+[package]
+name = "pz"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Clone a Piezario catalog into a folder, and push it back as versions"
+publish = false
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+ignore = "0.4"
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+similar = "2"
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

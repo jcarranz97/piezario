@@ -1,0 +1,307 @@
+//! The versions a project had, going back to one, and purging.
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::sync::{look, pull};
+use super::{connected, here, version};
+use crate::error::{Error, Kind, Result};
+use crate::out::{Out, count, size};
+
+#[derive(Deserialize)]
+struct Version {
+    number: u32,
+    event: String,
+    message: String,
+    author: Option<String>,
+    channel: String,
+    restored_from: Option<u32>,
+    kept: bool,
+    purged_at: Option<String>,
+    created_at: String,
+    changes: Changed,
+}
+
+#[derive(Deserialize)]
+struct Changed {
+    added: Vec<String>,
+    changed: Vec<String>,
+    renamed: Vec<Value>,
+    removed: Vec<String>,
+}
+
+/// A version the web made has no description: its event says what it was.
+fn words(v: &Version) -> String {
+    if !v.message.is_empty() {
+        return v.message.lines().next().unwrap_or_default().to_string();
+    }
+    match (v.event.as_str(), v.restored_from) {
+        ("restore", Some(n)) => format!("back to v{n}"),
+        ("first", _) => "what was there when versions began".into(),
+        ("import", _) => "copied from GitHub".into(),
+        ("create", _) => "project created".into(),
+        ("readme", _) => "README edited".into(),
+        ("price", _) => "price changed".into(),
+        ("upload", _) => "files uploaded".into(),
+        ("delete", _) => "file deleted".into(),
+        ("slice", _) => "slice saved".into(),
+        ("move", _) => "renamed or moved".into(),
+        (other, _) => other.into(),
+    }
+}
+
+/// "2026-12-23T04:05:06…Z" to "2026-12-23 04:05 UTC".
+fn when(iso: &str) -> String {
+    match (iso.get(..10), iso.get(11..16)) {
+        (Some(day), Some(time)) => format!("{day} {time} UTC"),
+        _ => iso.into(),
+    }
+}
+
+pub fn log(out: &Out, project: Option<&str>, number: Option<&str>, limit: u32) -> Result<()> {
+    let (ws, api) = connected()?;
+    let rel = ws.locate(&here()?, project.unwrap_or("."))?;
+    let Some((id, _)) = ws.project_of(&rel) else {
+        return Err(Error::failed(match project {
+            Some(p) => format!("There is no project at {p}."),
+            None => "Say which project.".into(),
+        }));
+    };
+    let base = format!("/projects/{id}/versions");
+    if let Some(text) = number {
+        let raw: Value = api.get(&format!("{base}/{}", version(text)?))?;
+        for f in raw["listing"].as_array().into_iter().flatten() {
+            let gone = if f["purged"] == true { "  purged" } else { "" };
+            out.say(format!(
+                "{:>9}  {}{gone}",
+                size(f["size_bytes"].as_u64().unwrap_or(0)),
+                f["path"].as_str().unwrap_or("?")
+            ));
+        }
+        out.answer(&raw);
+        return Ok(());
+    }
+    let raw: Value = api.get(&format!("{base}?limit={}", limit.clamp(1, 200)))?;
+    let items: Vec<Version> = serde_json::from_value(raw["items"].clone())
+        .map_err(|e| Error::failed(format!("The server's answer makes no sense: {e}")))?;
+    let at = ws.state.projects[id].version;
+    for v in &items {
+        let mut marks = Vec::new();
+        if v.number == at {
+            marks.push("here");
+        }
+        if v.channel == "cli" {
+            marks.push("terminal");
+        }
+        if v.kept {
+            marks.push("keep");
+        }
+        if v.purged_at.is_some() {
+            marks.push("purged");
+        }
+        let marks = if marks.is_empty() {
+            String::new()
+        } else {
+            format!("  [{}]", marks.join(", "))
+        };
+        out.say(format!(
+            "v{:<4} {}  {}  {}{marks}",
+            v.number,
+            when(&v.created_at),
+            v.author.as_deref().unwrap_or("-"),
+            words(v)
+        ));
+        let c = &v.changes;
+        let parts: Vec<_> = [
+            (c.added.len(), "new"),
+            (c.changed.len(), "changed"),
+            (c.renamed.len(), "renamed"),
+            (c.removed.len(), "deleted"),
+        ]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, w)| format!("{n} {w}"))
+        .collect();
+        if !parts.is_empty() && v.event != "first" {
+            out.say(format!("      {}", parts.join(", ")));
+        }
+    }
+    out.answer(&raw);
+    Ok(())
+}
+
+pub fn restore(
+    out: &Out,
+    project: &str,
+    number: &str,
+    files: &[String],
+    dry_run: bool,
+) -> Result<()> {
+    let number = version(number)?;
+    let (mut ws, api) = connected()?;
+    let rel = ws.locate(&here()?, project)?;
+    let Some(id) = ws.id_at(&rel).map(String::from) else {
+        return Err(Error::failed(format!("There is no project at {project}.")));
+    };
+    if let Some((_, changes)) = look(&mut ws, &id)?
+        && !changes.is_empty()
+    {
+        return Err(Error::new(
+            Kind::Behind,
+            "LOCAL_CHANGES",
+            format!("{rel} has changes that were not pushed. Push them first, or undo them."),
+        ));
+    }
+    // Named as the project has them, or as seen from here.
+    let inside: Vec<String> = files
+        .iter()
+        .map(|f| {
+            f.strip_prefix(&format!("{rel}/"))
+                .unwrap_or(f)
+                .trim_start_matches("./")
+                .to_string()
+        })
+        .collect();
+    let target: Value = api.get(&format!("/projects/{id}/versions/{number}"))?;
+    if dry_run {
+        let at = ws.state.projects[&id].version;
+        let seen: Value = api.get(&format!("/projects/{id}/versions/{at}/compare?to={number}"))?;
+        for f in seen["files"].as_array().into_iter().flatten() {
+            let path = f["path"].as_str().unwrap_or("?");
+            if inside.is_empty() || inside.iter().any(|i| i == path) {
+                out.say(format!(
+                    "  {:<8}  {path}",
+                    f["status"].as_str().unwrap_or("?")
+                ));
+            }
+        }
+        out.answer(&json!({"dry_run": true, "version": number, "files": seen["files"]}));
+        return Ok(());
+    }
+    let known: Vec<_> = target["listing"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| f["path"].as_str())
+        .collect();
+    if let Some(lost) = inside.iter().find(|i| !known.contains(&i.as_str())) {
+        return Err(Error::failed(format!("v{number} has no file {lost}.")));
+    }
+    let body = if inside.is_empty() {
+        json!({})
+    } else {
+        json!({ "paths": inside })
+    };
+    let made: Value = api.post(&format!("/projects/{id}/versions/{number}/restore"), &body)?;
+    let now = made["number"].as_u64().unwrap_or(0);
+    if now == u64::from(ws.state.projects[&id].version) {
+        out.say(format!("{rel} is already like that."));
+        out.answer(&json!({"path": rel, "version": now, "created": false}));
+        return ws.save();
+    }
+    out.say(format!("{rel}: v{now} is v{number} again."));
+    let root = ws.root.join(&rel).to_string_lossy().into_owned();
+    ws.save()?;
+    drop(ws); // pull takes the clone for itself
+    let quiet = Out {
+        json: out.json,
+        yes: out.yes,
+        silent: out.json,
+    };
+    pull(&quiet, &[root], None, None, false)?;
+    out.answer(&json!({"path": rel, "version": now, "created": true, "restored_from": number}));
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct Report {
+    plan: String,
+    versions: usize,
+    files: usize,
+    freed_bytes: u64,
+    projects: Vec<ReportProject>,
+}
+
+#[derive(Deserialize)]
+struct ReportProject {
+    path: String,
+    versions: Vec<u32>,
+}
+
+pub fn purge(
+    out: &Out,
+    before: Option<String>,
+    keep_last: Option<u32>,
+    project: Option<&str>,
+    all_files: bool,
+    dry_run: bool,
+) -> Result<()> {
+    if before.is_none() && keep_last.is_none() {
+        return Err(Error::failed(
+            "Say which versions: --before <date>, --keep-last <n>, or both.",
+        ));
+    }
+    let (ws, api) = connected()?;
+    let id = match project {
+        None => None,
+        Some(p) => {
+            let rel = ws.locate(&here()?, p)?;
+            let id = ws.id_at(&rel).map(String::from);
+            Some(id.ok_or_else(|| Error::failed(format!("There is no project at {p}.")))?)
+        }
+    };
+    let mut body = json!({
+        "before": before, "keep_last": keep_last, "project_id": id, "all_files": all_files
+    });
+    let url = format!("/catalogs/{}/purge", ws.state.catalog_id);
+    let raw: Value = api.post(&url, &body)?;
+    let report: Report = serde_json::from_value(raw.clone())
+        .map_err(|e| Error::failed(format!("The server's answer makes no sense: {e}")))?;
+    if report.versions == 0 {
+        out.say("There is nothing to purge.");
+        out.answer(&raw);
+        return Ok(());
+    }
+    for p in &report.projects {
+        let numbers: Vec<_> = p.versions.iter().map(|n| format!("v{n}")).collect();
+        out.say(format!("  {}: {}", p.path, numbers.join(", ")));
+    }
+    let sum = format!(
+        "{} of {}, {} freed",
+        count(report.files, "file"),
+        count(report.versions, "version"),
+        size(report.freed_bytes)
+    );
+    if dry_run {
+        out.say(format!("Would delete {sum}."));
+        out.answer(&raw);
+        return Ok(());
+    }
+    out.confirm(&format!(
+        "Delete {sum}? It cannot be undone; the record of each version stays."
+    ))?;
+    body["plan"] = json!(report.plan);
+    let done: Value = api.post(&url, &body)?;
+    out.say(format!("Deleted {sum}."));
+    out.answer(&done);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_is_short() {
+        assert_eq!(when("2026-12-23T04:05:06.7Z"), "2026-12-23 04:05 UTC");
+        assert_eq!(when("odd"), "odd");
+    }
+
+    #[test]
+    fn a_version_is_a_number() {
+        assert_eq!(version("v3").unwrap(), 3);
+        assert_eq!(version("12").unwrap(), 12);
+        assert!(version("v0").is_err());
+        assert!(version("latest").is_err());
+    }
+}
