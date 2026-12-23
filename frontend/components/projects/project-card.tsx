@@ -1,6 +1,6 @@
 import { Card, Chip } from "@heroui/react";
 import Link from "next/link";
-import { LuArchive, LuBox, LuStore } from "react-icons/lu";
+import { LuArchive, LuBox, LuFlaskConical, LuStore } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
 import type { ProjectCard as Project } from "@/lib/types";
@@ -54,6 +54,11 @@ export function ProjectCard({
             {project.archived && (
               <Chip size="sm" variant="tertiary">
                 <LuArchive className="size-3" aria-hidden /> {dict.project.archive.title}
+              </Chip>
+            )}
+            {project.unreleased && (
+              <Chip size="sm" variant="soft" color="warning">
+                <LuFlaskConical className="size-3" aria-hidden /> {dict.changes.unreleased}
               </Chip>
             )}
             {project.server_only && (

@@ -1,11 +1,11 @@
-/** The browser's calls about versions, tokens and space. */
-export async function callVersions<T>(
+/** The browser's calls about changes, tokens and space. */
+export async function callChanges<T>(
   path: string,
-  method: "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   codes: Record<string, string>,
   body?: object,
 ): Promise<T> {
-  const r = await fetch(`/api/versions/${path}`, {
+  const r = await fetch(`/api/changes/${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,

@@ -205,7 +205,9 @@ export function SaveSlice({
         {projectHref && (
           <p>
             {t.nowPriced}{" "}
-            <Link href={projectHref} className="font-medium text-accent hover:underline">
+            <Link
+              href={job.saved_change ? `${projectHref}?change=${job.saved_change}` : projectHref}
+              className="font-medium text-accent hover:underline">
               {t.seeProject}
             </Link>
           </p>

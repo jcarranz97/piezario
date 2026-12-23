@@ -7,5 +7,5 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
     return new Response("Not found", { status: 404 });
   }
-  return relay(await fetch(`${apiBaseUrl()}/versions/signed/${token}`, { cache: "no-store" }));
+  return relay(await fetch(`${apiBaseUrl()}/changes/archive/${token}`, { cache: "no-store" }));
 }

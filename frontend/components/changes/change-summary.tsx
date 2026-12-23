@@ -1,24 +1,41 @@
 import { Chip } from "@heroui/react";
-import { LuArchive, LuFileMinus, LuFilePen, LuFilePlus, LuPin, LuTerminal } from "react-icons/lu";
+import { LuArchive, LuFileMinus, LuFilePen, LuFilePlus, LuFlaskConical, LuPin, LuRocket, LuTerminal } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
-import type { Version, VersionChanges } from "@/lib/types";
+import type { Change, Differences } from "@/lib/types";
 
-/** A version in words: its description, or what made it. */
-export function versionTitle(v: Version, dict: Dictionary): string {
-  const t = dict.versions;
+/** A change in words: its description, or what made it. */
+export function changeTitle(v: Change, dict: Dictionary): string {
+  const t = dict.changes;
   const made = t.events[v.event]?.replace("{n}", String(v.restored_from ?? ""));
   return v.message.split("\n")[0] || made || v.event;
 }
 
 /** Where it came from, its marks. */
-export function VersionMarks({ version: v, current, dict }: { version: Version; current: boolean; dict: Dictionary }) {
-  const t = dict.versions;
+export function ChangeMarks({
+  change: v,
+  released,
+  latest,
+  dict,
+}: {
+  change: Change;
+  /** The release everybody uses. */
+  released: number | null;
+  latest: boolean;
+  dict: Dictionary;
+}) {
+  const t = dict.changes;
   return (
     <>
-      {current && (
-        <Chip size="sm" color="success" variant="soft">
-          {t.current}
+      {v.releases.map((r) => (
+        <Chip key={r} size="sm" color={r === released ? "success" : "default"} variant="soft">
+          <LuRocket className="size-3" aria-hidden /> v{r}
+          {r === released ? ` · ${t.released}` : ""}
+        </Chip>
+      ))}
+      {latest && v.releases.length === 0 && (
+        <Chip size="sm" color="warning" variant="soft">
+          <LuFlaskConical className="size-3" aria-hidden /> {t.latest}
         </Chip>
       )}
       {v.channel === "cli" && (
@@ -42,9 +59,9 @@ export function VersionMarks({ version: v, current, dict }: { version: Version; 
 
 const SHOWN = 6;
 
-/** The files a version added, changed, renamed and removed. */
-export function ChangedFiles({ changes, dict }: { changes: VersionChanges; dict: Dictionary }) {
-  const t = dict.versions;
+/** The files a change added, changed, renamed and removed. */
+export function ChangedFiles({ differences: changes, dict }: { differences: Differences; dict: Dictionary }) {
+  const t = dict.changes;
   const renamed = new Set(changes.renamed.map((r) => r.to_path));
   const rows = [
     ...changes.added.map((p) => ({ icon: LuFilePlus, tone: "text-success", label: t.added, text: p })),

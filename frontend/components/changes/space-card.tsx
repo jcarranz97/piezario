@@ -7,9 +7,9 @@ import { type FormEvent, useState } from "react";
 import { useI18n } from "@/i18n/provider";
 import type { PurgeReport } from "@/lib/types";
 import { formatBytes } from "@/lib/urls";
-import { callVersions } from "@/lib/versions";
+import { callChanges } from "@/lib/changes";
 
-/** Free space by letting go of old versions' files (FR-331). Owners. */
+/** Free space by letting go of old changes' files (FR-331). Owners. */
 export function SpaceCard({ catalogId, totalBytes }: { catalogId: string; totalBytes: number }) {
   const { dict } = useI18n();
   const t = dict.space;
@@ -32,7 +32,7 @@ export function SpaceCard({ catalogId, totalBytes }: { catalogId: string; totalB
     setBusy(true);
     setError(null);
     try {
-      const reply = await callVersions<PurgeReport>(`catalogs/${catalogId}/purge`, "POST", dict.errors.codes, {
+      const reply = await callChanges<PurgeReport>(`catalogs/${catalogId}/purge`, "POST", dict.errors.codes, {
         before: before || null,
         keep_last: keepLast ? Number(keepLast) : null,
         all_files: all,
@@ -52,7 +52,7 @@ export function SpaceCard({ catalogId, totalBytes }: { catalogId: string; totalB
 
   const numbers = (r: PurgeReport) =>
     t.found
-      .replace("{versions}", String(r.versions))
+      .replace("{changes}", String(r.changes))
       .replace("{projects}", String(r.projects.length))
       .replace("{size}", formatBytes(r.freed_bytes));
 
@@ -97,14 +97,14 @@ export function SpaceCard({ catalogId, totalBytes }: { catalogId: string; totalB
         </form>
         {error && <p className="text-sm text-danger">{error}</p>}
         {report?.done && <p className="text-sm text-success">{t.done.replace("{size}", formatBytes(report.freed_bytes))}</p>}
-        {report && !report.done && report.versions === 0 && <p className="text-sm text-muted">{t.nothing}</p>}
-        {report && !report.done && report.versions > 0 && (
+        {report && !report.done && report.changes === 0 && <p className="text-sm text-muted">{t.nothing}</p>}
+        {report && !report.done && report.changes > 0 && (
           <div className="flex flex-col gap-3 rounded-lg border border-separator p-3 text-sm">
             <p className="font-medium">{numbers(report)}</p>
             <ul className="max-h-48 overflow-y-auto text-xs text-muted">
               {report.projects.map((p) => (
                 <li key={p.project_id}>
-                  {p.title}: {p.versions.map((n) => `v${n}`).join(", ")}
+                  {p.title}: {p.changes.map((n) => `#${n}`).join(", ")}
                 </li>
               ))}
             </ul>

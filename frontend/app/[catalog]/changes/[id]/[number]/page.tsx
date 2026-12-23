@@ -1,24 +1,26 @@
 import { Card, Chip } from "@heroui/react";
+import { buttonVariants } from "@heroui/styles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { LuArrowLeft, LuDownload } from "react-icons/lu";
+import { LuArrowLeft, LuDownload, LuFlaskConical } from "react-icons/lu";
 
-import { Diff } from "@/components/versions/diff";
-import { RestoreButton, VersionTools } from "@/components/versions/version-actions";
-import { VersionMarks, versionTitle } from "@/components/versions/version-summary";
+import { Diff } from "@/components/changes/diff";
+import { RestoreButton, ChangeTools } from "@/components/changes/change-actions";
+import { ReleaseButton } from "@/components/changes/release-button";
+import { ChangeMarks, changeTitle } from "@/components/changes/change-summary";
 import { getServerI18n } from "@/i18n/server";
 import { loadCatalog } from "@/lib/catalog-context";
 import { formatDateTime } from "@/lib/format";
 import { getProject } from "@/lib/projects.api";
-import { formatBytes, isUuidLike, projectUrl, versionsUrl } from "@/lib/urls";
-import { compareVersions, getVersion, getVersionText } from "@/lib/versions.api";
+import { formatBytes, isUuidLike, projectUrl, changesUrl } from "@/lib/urls";
+import { compareChanges, getChange, getChangeText } from "@/lib/changes.api";
 
 export const dynamic = "force-dynamic";
 
 const READABLE = new Set(["script", "doc"]);
 
-/** One version: what it changed, its files, and the way back to it. */
-export default async function VersionPage({
+/** One change: what it changed, its files, and the way back to it. */
+export default async function ChangePage({
   params,
   searchParams,
 }: {
@@ -32,23 +34,23 @@ export default async function VersionPage({
   const [{ dict, locale, timeZone }, project] = await Promise.all([getServerI18n(), getProject(token, id)]);
   if (!project) notFound();
   if (!project.editable) redirect(projectUrl(catalog.slug, project.path));
-  const v = await getVersion(token, id, Number(number));
+  const v = await getChange(token, id, Number(number));
   if (!v) notFound();
-  const current = project.version ?? 0;
+  const current = project.head ?? 0;
   const isCurrent = v.number === current;
   // With the current one if asked for; else with the one before.
   const withCurrent = other === "current" && !isCurrent;
   const shown = v.listing.find((f) => f.path === file && READABLE.has(f.kind) && !f.purged);
   const [comparison, text] = await Promise.all([
     withCurrent
-      ? compareVersions(token, id, v.number, current)
+      ? compareChanges(token, id, v.number, current)
       : v.number > 1
-        ? compareVersions(token, id, v.number - 1, v.number)
+        ? compareChanges(token, id, v.number - 1, v.number)
         : null,
-    shown ? getVersionText(token, id, v.number, shown.path) : null,
+    shown ? getChangeText(token, id, v.number, shown.path) : null,
   ]);
-  const t = dict.versions;
-  const here = versionsUrl(catalog.slug, id, v.number);
+  const t = dict.changes;
+  const here = changesUrl(catalog.slug, id, v.number);
   const labels = { added: t.added, changed: t.changed, renamed: t.renamed, removed: t.removed };
   const rest = v.message.split("\n").slice(1).join("\n").trim();
 
@@ -56,7 +58,7 @@ export default async function VersionPage({
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Link
-          href={versionsUrl(catalog.slug, id)}
+          href={changesUrl(catalog.slug, id)}
           className="flex items-center gap-1 text-sm text-muted hover:text-foreground"
         >
           <LuArrowLeft className="size-4" aria-hidden />
@@ -64,9 +66,9 @@ export default async function VersionPage({
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-xl font-semibold">
-            v{v.number} · {versionTitle(v, dict)}
+            #{v.number} · {changeTitle(v, dict)}
           </h2>
-          <VersionMarks version={v} current={isCurrent} dict={dict} />
+          <ChangeMarks change={v} released={project.release} latest={isCurrent} dict={dict} />
         </div>
         {rest && <p className="whitespace-pre-wrap text-sm">{rest}</p>}
         <p className="text-sm text-muted">
@@ -76,13 +78,26 @@ export default async function VersionPage({
         </p>
         {v.purged_at && <p className="text-sm text-warning">{t.purgedBody}</p>}
         <div className="flex flex-wrap items-start gap-2">
-          {!isCurrent && !v.listing.some((f) => f.purged) && (
-            <RestoreButton slug={catalog.slug} projectId={id} number={v.number} />
+          <Link
+            href={projectUrl(catalog.slug, project.path, v.number === project.released_change ? null : v.number)}
+            className={buttonVariants({ variant: "primary", size: "sm" })}
+          >
+            <LuFlaskConical className="size-4" aria-hidden /> {t.open}
+          </Link>
+          {v.number !== project.released_change && !v.listing.some((f) => f.purged) && (
+            <ReleaseButton
+              slug={catalog.slug}
+              catalogId={catalog.id}
+              project={{ ...project, change: v.number }}
+            />
           )}
-          <VersionTools
+          {!isCurrent && !v.listing.some((f) => f.purged) && (
+            <RestoreButton slug={catalog.slug} projectId={id} path={project.path} number={v.number} />
+          )}
+          <ChangeTools
             key={`${v.number}:${v.message}:${v.kept}`}
             projectId={id}
-            version={v}
+            change={v}
             whole={!v.listing.some((f) => f.purged)}
           />
         </div>
@@ -136,7 +151,7 @@ export default async function VersionPage({
         <Card.Content>
           <ul className="flex flex-col divide-y divide-separator">
             {v.listing.map((f) => {
-              const href = `/api/versions/projects/${id}/versions/${v.number}/link?path=${encodeURIComponent(f.path)}`;
+              const href = `/api/changes/projects/${id}/changes/${v.number}/link?path=${encodeURIComponent(f.path)}`;
               const readable = READABLE.has(f.kind) && !f.purged;
               return (
                 <li key={f.path} className="flex flex-col gap-2 py-1.5">
@@ -165,7 +180,7 @@ export default async function VersionPage({
                       </a>
                     )}
                     {!f.purged && !isCurrent && (
-                      <RestoreButton slug={catalog.slug} projectId={id} number={v.number} path={f.path} />
+                      <RestoreButton slug={catalog.slug} projectId={id} path={project.path} number={v.number} file={f.path} />
                     )}
                   </div>
                   {shown?.path === f.path && (

@@ -3,7 +3,7 @@ import { PasswordForm } from "@/components/account/password-form";
 import { ProfileForm } from "@/components/account/profile-form";
 import { getServerI18n } from "@/i18n/server";
 import { requireSession } from "@/lib/session";
-import { getTokens } from "@/lib/versions.api";
+import { getTokens } from "@/lib/changes.api";
 
 export const dynamic = "force-dynamic";
 

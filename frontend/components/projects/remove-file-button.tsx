@@ -1,17 +1,17 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { LuTrash2 } from "react-icons/lu";
 
 import { deleteFileAction } from "@/actions/files.action";
 import { useI18n } from "@/i18n/provider";
+import { useShowChange } from "@/lib/use-change";
 
 /** Remove an uploaded file; repository files have no such button. */
 export function RemoveFileButton({ fileId, name }: { fileId: string; name: string }) {
   const { dict } = useI18n();
   const t = dict.project;
-  const router = useRouter();
+  const show = useShowChange();
   const [pending, start] = useTransition();
   return (
     <button
@@ -25,7 +25,7 @@ export function RemoveFileButton({ fileId, name }: { fileId: string; name: strin
         start(async () => {
           const result = await deleteFileAction(fileId);
           if (!result.ok) window.alert(result.error);
-          router.refresh();
+          show(result.change);
         });
       }}
     >

@@ -9,7 +9,7 @@ import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { useI18n } from "@/i18n/provider";
 import { formatDate } from "@/lib/format";
 import type { ApiToken } from "@/lib/types";
-import { callVersions } from "@/lib/versions";
+import { callChanges } from "@/lib/changes";
 
 function Copyable({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -81,7 +81,7 @@ export function ApiTokens({ tokens }: { tokens: ApiToken[] }) {
                 <ConfirmDelete
                   label={`${t.revoke}: ${k.name}`}
                   title={t.revokeTitle.replace("{name}", k.name)}
-                  urls={[`/api/versions/tokens/${k.id}`]}
+                  urls={[`/api/changes/tokens/${k.id}`]}
                   onDeleted={() => {
                     if (made?.id === k.id) setMade(null);
                     router.refresh();
@@ -100,7 +100,7 @@ export function ApiTokens({ tokens }: { tokens: ApiToken[] }) {
             setBusy(true);
             setError(null);
             try {
-              setMade(await callVersions("tokens", "POST", dict.errors.codes, { name, channel }));
+              setMade(await callChanges("tokens", "POST", dict.errors.codes, { name, channel }));
               setName("");
               router.refresh();
             } catch (x) {

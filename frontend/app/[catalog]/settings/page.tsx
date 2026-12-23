@@ -1,7 +1,7 @@
 import { CatalogSettingsForm } from "@/components/catalogs/catalog-settings-form";
 import { CopiedFrom } from "@/components/catalogs/copied-from";
 import { PresetChoiceSettings } from "@/components/lab/preset-choice";
-import { SpaceCard } from "@/components/versions/space-card";
+import { SpaceCard } from "@/components/changes/space-card";
 import { loadCatalog } from "@/lib/catalog-context";
 import { getImport } from "@/lib/sources.api";
 

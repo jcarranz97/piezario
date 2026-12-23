@@ -6,24 +6,27 @@ import { useState } from "react";
 import { LuDownload, LuPencil, LuPin, LuPinOff, LuUndo2 } from "react-icons/lu";
 
 import { useI18n } from "@/i18n/provider";
-import type { DownloadLink, Version } from "@/lib/types";
-import { versionsUrl } from "@/lib/urls";
-import { callVersions } from "@/lib/versions";
+import type { Change, DownloadLink } from "@/lib/types";
+import { projectUrl } from "@/lib/urls";
+import { callChanges } from "@/lib/changes";
 
-/** Go back to a version, whole or one of its files. Makes a new one. */
+/** Go back to a change, whole or one of its files. Makes a new one. */
 export function RestoreButton({
   slug,
   projectId,
+  path: projectPath,
   number,
-  path,
+  file: path,
 }: {
   slug: string;
   projectId: string;
+  /** Where the project is, to go and see the change this makes. */
+  path: string;
   number: number;
-  path?: string;
+  file?: string;
 }) {
   const { dict } = useI18n();
-  const t = dict.versions;
+  const t = dict.changes;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,14 +36,14 @@ export function RestoreButton({
     setBusy(true);
     setError(null);
     try {
-      const made = await callVersions<Version>(
-        `projects/${projectId}/versions/${number}/restore`,
+      const made = await callChanges<Change>(
+        `projects/${projectId}/changes/${number}/restore`,
         "POST",
         dict.errors.codes,
         path ? { paths: [path] } : {},
       );
       setOpen(false);
-      router.push(versionsUrl(slug, projectId, made.number));
+      router.push(projectUrl(slug, projectPath, made.number));
       router.refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -89,15 +92,15 @@ export function RestoreButton({
 }
 
 /** Its description, whether to keep it, and all of it as a zip. */
-export function VersionTools({ projectId, version: v, whole }: { projectId: string; version: Version; whole: boolean }) {
+export function ChangeTools({ projectId, change: v, whole }: { projectId: string; change: Change; whole: boolean }) {
   const { dict } = useI18n();
-  const t = dict.versions;
+  const t = dict.changes;
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(v.message);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const url = `projects/${projectId}/versions/${v.number}`;
+  const url = `projects/${projectId}/changes/${v.number}`;
 
   async function attempt(work: () => Promise<void>) {
     setBusy(true);
@@ -112,7 +115,7 @@ export function VersionTools({ projectId, version: v, whole }: { projectId: stri
   }
   const change = (body: object) =>
     attempt(async () => {
-      await callVersions(url, "PATCH", dict.errors.codes, body);
+      await callChanges(url, "PATCH", dict.errors.codes, body);
       setEditing(false);
       router.refresh();
     });
@@ -155,7 +158,7 @@ export function VersionTools({ projectId, version: v, whole }: { projectId: stri
               isDisabled={busy}
               onPress={() =>
                 attempt(async () => {
-                  const link = await callVersions<DownloadLink>(`${url}/archive/link`, "POST", dict.errors.codes);
+                  const link = await callChanges<DownloadLink>(`${url}/archive/link`, "POST", dict.errors.codes);
                   window.location.assign(link.url);
                 })
               }

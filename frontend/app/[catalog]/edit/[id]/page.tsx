@@ -36,7 +36,7 @@ export default async function EditProjectPage({
         </Link>
         <h2 className="text-xl font-semibold">{dict.project.editor.heading}</h2>
       </div>
-      <ProjectEditor slug={catalog.slug} project={project} readme={readme} />
+      <ProjectEditor slug={catalog.slug} catalogId={catalog.id} project={project} readme={readme} />
     </div>
   );
 }
