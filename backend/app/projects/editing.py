@@ -31,6 +31,9 @@ from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHis
 from app.projects.schemas import ProjectCreate, ProjectMove, Readme, ReadmeFields
 from app.projects.service import is_editable
 from app.sources.sync import refresh_counters
+from app.versions import history
+from app.versions.exceptions import OutOfDateError
+from app.versions.models import VersionEvent
 
 README = "README.md"
 README_MAX_BYTES = 1_000_000
@@ -143,7 +146,7 @@ def clean_path(catalog: Catalog, path: str) -> str:
     return clean
 
 
-def _check_free(
+def check_free(
     db: Session, catalog: Catalog, path: str, moving: uuid.UUID | None = None
 ) -> None:
     """No project at the path, inside it, or containing it (the invariant)."""
@@ -244,7 +247,7 @@ def create_project(
     """A new project the server owns. Member."""
     catalog, _role = require_member(db, catalog_id, caller.user)
     path = clean_path(catalog, body.path)
-    _check_free(db, catalog, path)
+    check_free(db, catalog, path)
     title = (body.title or "").strip() or title_from_name(path.rsplit("/", 1)[-1])
     project = Project(
         catalog_id=catalog.id,
@@ -259,6 +262,13 @@ def create_project(
         project,
         readme_text.join_readme({"title": title}, "", ""),
         caller.user.id,
+    )
+    history.record(
+        db,
+        project,
+        VersionEvent.CREATE,
+        user_id=caller.user.id,
+        channel=caller.channel,
     )
     refresh_counters(db, catalog)
     audit_log.record(
@@ -285,7 +295,10 @@ def get_readme(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Readme
             text = handle.read().decode("utf-8", errors="replace")
     fields, other, body = readme_text.split_readme(text)
     return Readme(
-        fields=ReadmeFields.model_validate(fields), other_yaml=other, body=body
+        fields=ReadmeFields.model_validate(fields),
+        other_yaml=other,
+        body=body,
+        version=project.version,
     )
 
 
@@ -294,6 +307,9 @@ def save_readme(
 ) -> Project:
     """Write the README from the editor's parts. Member, editable projects."""
     project, catalog = _editable_project(db, caller, project_id)
+    current = history.lock(db, project)
+    if body.version is not None and body.version != current:
+        raise OutOfDateError(current or 0)
     fields = body.fields.model_dump()
     fields["date"] = body.fields.date.isoformat() if body.fields.date else None
     try:
@@ -301,6 +317,13 @@ def save_readme(
     except readme_text.FrontmatterError as exc:
         raise InvalidFrontmatterError(str(exc)) from exc
     write_readme(db, project, text, caller.user.id)
+    history.record(
+        db,
+        project,
+        VersionEvent.README,
+        user_id=caller.user.id,
+        channel=caller.channel,
+    )
     audit_log.record(
         db,
         actor_user_id=caller.user.id,
@@ -323,7 +346,8 @@ def move_project(
     path = clean_path(catalog, body.path)
     if path == project.path:
         return project
-    _check_free(db, catalog, path, moving=project.id)
+    history.lock(db, project)
+    check_free(db, catalog, path, moving=project.id)
     previous = project.path
     db.add(
         ProjectPathHistory(project_id=project.id, catalog_id=catalog.id, path=previous)
@@ -332,6 +356,13 @@ def move_project(
     project.content_updated_at = utcnow()
     if not (project.has_readme and _title_declared(db, project)):
         rederive(db, project)  # a title derived from the folder name follows it
+    history.record(
+        db,
+        project,
+        VersionEvent.MOVE,
+        user_id=caller.user.id,
+        channel=caller.channel,
+    )
     audit_log.record(
         db,
         actor_user_id=caller.user.id,

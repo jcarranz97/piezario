@@ -148,6 +148,8 @@ class ProjectDetail(ProjectCard):
     # Members may edit its README, path and files here: a server-only
     # project, or any project of a hosted catalog.
     editable: bool
+    # Its current version; null when a repository keeps its history.
+    version: int | None = None
     listings: list[ListingOut] = []
 
     body: str
@@ -224,3 +226,6 @@ class Readme(BaseModel):
     # Every other frontmatter key, as YAML (FR-074: nothing is lost).
     other_yaml: str = Field(default="", max_length=100_000)
     body: str = Field(default="", max_length=1_000_000)
+    # The version it was read at. Given back when saving, a project that
+    # changed meanwhile is not overwritten.
+    version: int | None = None

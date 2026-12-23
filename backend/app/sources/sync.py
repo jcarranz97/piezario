@@ -62,6 +62,8 @@ from app.sources.models import (
     SyncRun,
     SyncStatus,
 )
+from app.versions import history
+from app.versions.models import VersionEvent
 
 logger = logging.getLogger(__name__)
 
@@ -648,6 +650,16 @@ def _let_go(
     source.token_ciphertext = None
     source.token_expires_at = None
     source.active = False
+    for project in db.scalars(
+        select(Project).where(Project.catalog_id == catalog.id, Project.active)
+    ):
+        history.record(
+            db,
+            project,
+            VersionEvent.IMPORT,
+            user_id=run.requested_by_user_id,
+            channel=ActionChannel.SYNC,
+        )
 
 
 def run_sync(  # noqa: PLR0915 — one path, start to finish

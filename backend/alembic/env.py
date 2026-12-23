@@ -19,8 +19,10 @@ from app.projects import models as _projects_models  # noqa: F401
 from app.slices import models as _slices_models  # noqa: F401
 from app.slicing import models as _slicing_models  # noqa: F401
 from app.sources import models as _sources_models  # noqa: F401
+from app.tokens import models as _tokens_models  # noqa: F401
 from app.uploads import models as _uploads_models  # noqa: F401
 from app.users import models as _users_models  # noqa: F401
+from app.versions import models as _versions_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

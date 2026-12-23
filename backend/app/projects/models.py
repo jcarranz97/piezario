@@ -145,6 +145,9 @@ class Project(BaseModel):
     import_warnings: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, default=list
     )
+    # The number of its current version; null while a repository owns its
+    # text, whose history git keeps (FR-326).
+    version: Mapped[int | None] = mapped_column(Integer)
     content_updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

@@ -97,6 +97,7 @@ from app.slicing.schemas import (
 )
 from app.uploads import service as uploads
 from app.users.models import User
+from app.versions.models import ProjectVersionFile
 
 logger = logging.getLogger("piezario.slicing")
 
@@ -2037,8 +2038,26 @@ def signed_file(db: Session, token: str) -> SliceJobFile:
 # --------------------------------------------------------------------------
 
 
-def referenced(db: Session, key: str) -> bool:
-    """Whether anything still live points at a stored blob."""
+def referenced(db: Session, key: str, *, versions: bool = True) -> bool:
+    """Whether anything still live points at a stored blob.
+
+    The one place that knows: nothing deletes bytes without asking here.
+    ``versions`` false leaves the projects' history out, for the purge,
+    which judges that part itself.
+    """
+    in_project = (
+        select(ProjectFile.id)
+        .join(Project, Project.id == ProjectFile.project_id)
+        .where(
+            ProjectFile.storage_key == key,
+            # A removed file of a project with versions is in one of them;
+            # a repository's keeps what was uploaded to it (FR-045).
+            ProjectFile.active | Project.version.is_(None),
+        )
+    )
+    in_version = select(ProjectVersionFile.version_id).where(
+        ProjectVersionFile.storage_key == key, ProjectVersionFile.purged.is_(False)
+    )
     live_slice = (
         select(SliceJobFile.id)
         .join(SliceJob, SliceJob.id == SliceJobFile.job_id)
@@ -2052,7 +2071,8 @@ def referenced(db: Session, key: str) -> bool:
     return bool(
         db.scalar(select(exists(live_slice)))
         or db.scalar(select(exists(live_run)))
-        or db.scalar(select(exists().where(ProjectFile.storage_key == key)))
+        or db.scalar(select(exists(in_project)))
+        or (versions and db.scalar(select(exists(in_version))))
         or db.scalar(select(exists().where(CatalogAsset.storage_key == key)))
     )
 

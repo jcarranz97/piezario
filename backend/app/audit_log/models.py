@@ -19,6 +19,7 @@ class ActionChannel(enum.StrEnum):
     MCP = "mcp"
     SYNC = "sync"
     SYSTEM = "system"
+    CLI = "cli"
 
 
 class AuditLog(Base):

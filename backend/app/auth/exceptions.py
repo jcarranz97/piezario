@@ -48,3 +48,14 @@ class RateLimitedError(AppExceptionError):
             "Too many attempts. Wait a minute and try again.",
             status_code=429,
         )
+
+
+class TokenNotAllowedError(AppExceptionError):
+    """An API token where only a person at the web will do (FR-339)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "TOKEN_NOT_ALLOWED",
+            "An API token cannot do this. Do it on the web.",
+            status_code=403,
+        )

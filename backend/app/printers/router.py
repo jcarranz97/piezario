@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Response
 
-from app.dependencies import Caller, DbSession
+from app.dependencies import Caller, DbSession, SessionCaller
 from app.printers import camera, queue, service
 from app.printers.schemas import (
     CheckIn,
@@ -34,7 +34,7 @@ def list_printers(
     "/catalogs/{catalog_id}/printers", response_model=PrinterOut, status_code=201
 )
 def add_printer(
-    db: DbSession, caller: Caller, catalog_id: uuid.UUID, body: PrinterIn
+    db: DbSession, caller: SessionCaller, catalog_id: uuid.UUID, body: PrinterIn
 ) -> PrinterOut:
     """Add a printer by its address. Owner."""
     return service.add_printer(db, caller, catalog_id, body)
@@ -42,14 +42,16 @@ def add_printer(
 
 @router.patch("/printers/{printer_id}", response_model=PrinterOut)
 def change_printer(
-    db: DbSession, caller: Caller, printer_id: uuid.UUID, body: PrinterPatch
+    db: DbSession, caller: SessionCaller, printer_id: uuid.UUID, body: PrinterPatch
 ) -> PrinterOut:
     """Rename a printer, move it, or change its key. Owner."""
     return service.change_printer(db, caller, printer_id, body)
 
 
 @router.delete("/printers/{printer_id}", status_code=204)
-def remove_printer(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
+def remove_printer(
+    db: DbSession, caller: SessionCaller, printer_id: uuid.UUID
+) -> Response:
     """Remove a printer from the catalog. Owner."""
     service.remove_printer(db, caller, printer_id)
     return Response(status_code=204)
@@ -79,7 +81,7 @@ def check(
 
 @router.post("/printers/{printer_id}/jobs", response_model=PrintJobOut, status_code=201)
 def send(
-    db: DbSession, caller: Caller, printer_id: uuid.UUID, body: SendIn
+    db: DbSession, caller: SessionCaller, printer_id: uuid.UUID, body: SendIn
 ) -> PrintJobOut:
     """Put a plate in a printer's queue."""
     return queue.send(db, caller, printer_id, body)
@@ -137,14 +139,16 @@ def print_picture(db: DbSession, caller: Caller, job_id: uuid.UUID) -> Response:
 
 
 @router.post("/printers/{printer_id}/bed-clear", status_code=204)
-def bed_clear(db: DbSession, caller: Caller, printer_id: uuid.UUID) -> Response:
+def bed_clear(db: DbSession, caller: SessionCaller, printer_id: uuid.UUID) -> Response:
     """Say the bed is clear, so the next print may start."""
     queue.bed_clear(db, caller, printer_id)
     return Response(status_code=204)
 
 
 @router.post("/print-jobs/{job_id}/move", response_model=PrintJobOut)
-def move(db: DbSession, caller: Caller, job_id: uuid.UUID, body: MoveIn) -> PrintJobOut:
+def move(
+    db: DbSession, caller: SessionCaller, job_id: uuid.UUID, body: MoveIn
+) -> PrintJobOut:
     """Reorder a waiting print."""
     return queue.move(db, caller, job_id, body.direction)
 
@@ -152,7 +156,7 @@ def move(db: DbSession, caller: Caller, job_id: uuid.UUID, body: MoveIn) -> Prin
 @router.post("/print-jobs/{job_id}/{what}", response_model=PrintJobOut)
 def ask(
     db: DbSession,
-    caller: Caller,
+    caller: SessionCaller,
     job_id: uuid.UUID,
     what: Literal["pause", "resume", "cancel"],
 ) -> PrintJobOut:

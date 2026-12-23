@@ -253,6 +253,7 @@ def _detail(db: Session, p: Project) -> ProjectDetail:
     return ProjectDetail(
         **_card(p, printable, sold).model_dump(),
         editable=is_editable(db, p),
+        version=p.version if is_editable(db, p) else None,
         body=p.body,
         status=p.status,
         materials=p.materials,

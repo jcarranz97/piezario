@@ -29,6 +29,7 @@ from app.slicing import service as slicing
 from app.sources import scheduler
 from app.sources.sync import run_sync
 from app.uploads import service as uploads
+from app.versions import push
 
 logger = logging.getLogger("piezario.worker")
 
@@ -174,6 +175,7 @@ def main() -> None:
                 introspect.queue_if_pending(db)
                 customizer_runs.expire(db)
                 slicing.expire(db)
+                push.drop_unclaimed(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:

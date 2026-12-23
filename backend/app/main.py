@@ -22,8 +22,10 @@ from app.projects.router import router as projects_router
 from app.slicing.router import router as slicing_router
 from app.sources.router import router as sources_router
 from app.system.router import router as system_router
+from app.tokens.router import router as tokens_router
 from app.uploads.router import router as uploads_router
 from app.users.router import router as users_router
+from app.versions.router import router as versions_router
 
 API_PREFIX = "/api/v1"
 
@@ -51,10 +53,12 @@ def create_app(*, run_lifespan: bool = True) -> FastAPI:
     app.include_router(system_router, prefix=API_PREFIX)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(users_router, prefix=API_PREFIX)
+    app.include_router(tokens_router, prefix=API_PREFIX)
     app.include_router(catalogs_router, prefix=API_PREFIX)
     app.include_router(sources_router, prefix=API_PREFIX)
     app.include_router(projects_router, prefix=API_PREFIX)
     app.include_router(uploads_router, prefix=API_PREFIX)
+    app.include_router(versions_router, prefix=API_PREFIX)
     app.include_router(downloads_router, prefix=API_PREFIX)
     app.include_router(assets_router, prefix=API_PREFIX)
     app.include_router(inventory_router, prefix=API_PREFIX)

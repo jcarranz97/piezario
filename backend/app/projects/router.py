@@ -12,6 +12,7 @@ from app import storage
 from app.dependencies import Caller, DbSession
 from app.imports.kinds import FileKind
 from app.projects import editing, listings, service
+from app.projects.models import ProjectFile
 from app.projects.schemas import (
     ListingIn,
     ListingOut,
@@ -23,6 +24,7 @@ from app.projects.schemas import (
     ProjectPage,
     Readme,
 )
+from app.versions.models import ProjectVersionFile
 
 router = APIRouter(tags=["projects"])
 
@@ -109,10 +111,18 @@ def file_content(
 ) -> StreamingResponse:
     """Stream a file. Member (FR-085, FR-086)."""
     f = service.get_file(db, caller, file_id)
-    suffix = "." + f.name.rsplit(".", 1)[-1].lower() if "." in f.name else ""
+    return serve(f, download=download)
+
+
+def serve(
+    f: ProjectFile | ProjectVersionFile, *, download: bool = False
+) -> StreamingResponse:
+    """A stored file as a response that can do nothing where it is opened."""
+    name = f.rel_path.rsplit("/", 1)[-1]
+    suffix = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     media_type = (
         TEXT_TYPES.get(suffix)
-        or mimetypes.guess_type(f.name)[0]
+        or mimetypes.guess_type(name)[0]
         or "application/octet-stream"
     )
     inline = f.kind in INLINE_KINDS and not download
@@ -122,7 +132,7 @@ def file_content(
         media_type=media_type,
         headers={
             "Content-Length": str(f.size_bytes),
-            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(f.name)}",
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name)}",
             "Content-Security-Policy": SANDBOX,
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, max-age=300",

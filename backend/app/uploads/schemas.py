@@ -57,7 +57,8 @@ class UploadOut(BaseModel):
     """Where an upload stands. Send the next chunk from ``received_bytes``."""
 
     id: uuid.UUID
-    project_id: uuid.UUID
+    # None for bytes sent for a push.
+    project_id: uuid.UUID | None
     filename: str
     target_dir: str
     size_bytes: int

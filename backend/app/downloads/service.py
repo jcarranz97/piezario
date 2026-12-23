@@ -27,12 +27,14 @@ from app.projects.models import FileOrigin, Project, ProjectFile
 from app.projects.service import get_file
 
 
-def _url(path: str) -> str:
+def public_url(path: str) -> str:
+    """The API's own address for a path, when it knows it."""
     base = settings.PUBLIC_API_URL.rstrip("/")
     return f"{base}{path}" if base else path
 
 
-def _when(expires: int) -> dt.datetime:
+def link_expiry(expires: int) -> dt.datetime:
+    """When a link stops working."""
     return dt.datetime.fromtimestamp(expires, tz=dt.UTC)
 
 
@@ -41,8 +43,8 @@ def file_link(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> DownloadLi
     f = get_file(db, caller, file_id)
     token, expires = signing.sign("file", str(f.id), f.content_hash)
     return DownloadLink(
-        url=_url(f"/files/signed/{token}"),
-        expires_at=_when(expires),
+        url=public_url(f"/files/signed/{token}"),
+        expires_at=link_expiry(expires),
         filename=f.name,
         size_bytes=f.size_bytes,
     )
@@ -76,7 +78,8 @@ class Archive:
     size_bytes: int
 
 
-def _archive_name(project: Project) -> str:
+def archive_name(project: Project) -> str:
+    """What a project's zip is called."""
     stem = re.sub(r"[^\w.-]+", "-", project.path.replace("/", "-")).strip("-")
     return f"{stem or 'project'}.zip"
 
@@ -104,10 +107,10 @@ def _archive(db: Session, project: Project) -> Archive:
     folder = (
         project.path
         if project.server_only
-        else _archive_name(project).removesuffix(".zip")
+        else archive_name(project).removesuffix(".zip")
     )
     return Archive(
-        filename=_archive_name(project),
+        filename=archive_name(project),
         entries=[
             (f"{folder}/{f.rel_path}", f.storage_key, f.size_bytes) for f in files
         ],
@@ -133,8 +136,8 @@ def archive_link(
     archive = _archive(db, project)  # refuse now, not after the click
     token, expires = signing.sign("archive", str(project.id), _version(project))
     return DownloadLink(
-        url=_url(f"/projects/archive/{token}"),
-        expires_at=_when(expires),
+        url=public_url(f"/projects/archive/{token}"),
+        expires_at=link_expiry(expires),
         filename=archive.filename,
         size_bytes=archive.size_bytes,
     )

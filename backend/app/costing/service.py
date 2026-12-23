@@ -710,8 +710,11 @@ def _write(
 ) -> None:
     """Into the README where the server owns it; else the web's override."""
     from app.projects.editing import write_readme  # noqa: PLC0415 — avoids a cycle
+    from app.versions import history  # noqa: PLC0415
+    from app.versions.models import VersionEvent  # noqa: PLC0415
 
     if is_editable(db, project):
+        history.lock(db, project)
         files = list(
             db.scalars(
                 select(ProjectFile).where(
@@ -724,6 +727,13 @@ def _write(
             {k: None if v is None else float(v) for k, v in changes.items()},
         )
         write_readme(db, project, text, caller.user.id)
+        history.record(
+            db,
+            project,
+            VersionEvent.PRICE,
+            user_id=caller.user.id,
+            channel=caller.channel,
+        )
         return
     web = dict(project.web_pricing or {})
     for key, value in changes.items():
