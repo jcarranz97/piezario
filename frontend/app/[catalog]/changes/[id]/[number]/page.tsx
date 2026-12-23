@@ -89,6 +89,7 @@ export default async function ChangePage({
               slug={catalog.slug}
               catalogId={catalog.id}
               project={{ ...project, change: v.number }}
+              variant="secondary"
             />
           )}
           {!isCurrent && !v.listing.some((f) => f.purged) && (

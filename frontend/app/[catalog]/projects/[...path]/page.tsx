@@ -67,6 +67,7 @@ export default async function ProjectPage({
   ]);
   const shown = project.change;
   const isReleased = shown !== null && shown === project.released_change;
+  const readOnly = project.head !== null && !project.editable;
 
   const t = dict.project;
   const tp = dict.projects;
@@ -254,7 +255,7 @@ export default async function ProjectPage({
                     totalBytes={project.files.reduce((sum, f) => sum + f.size_bytes, 0)}
                   />
                 )}
-                <FileList files={project.files} dict={dict} slug={catalog.slug} />
+                <FileList files={project.files} dict={dict} slug={catalog.slug} readOnly={readOnly} />
               </div>
             </Card.Content>
           </Card>
@@ -263,7 +264,7 @@ export default async function ProjectPage({
               <Card.Title>{t.upload.title}</Card.Title>
             </Card.Header>
             <Card.Content>
-              {project.head !== null && !project.editable ? (
+              {readOnly ? (
                 <p className="text-sm text-muted">{dict.changes.olderReadOnly}</p>
               ) : (
                 <UploadPanel projectId={project.id} github={catalog.source_type === "github" && !project.server_only} />

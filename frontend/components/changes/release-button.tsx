@@ -15,13 +15,23 @@ import { changeTitle } from "./change-summary";
 type Target = { origin_id: string; path: string; change: number | null; released_change: number | null };
 
 /** Make a change the one everybody uses, seeing first what goes with it. */
-export function ReleaseButton({ slug, catalogId, project }: { slug: string; catalogId: string; project: Target }) {
+export function ReleaseButton({
+  slug,
+  catalogId,
+  project,
+  variant = "primary",
+}: {
+  slug: string;
+  catalogId: string;
+  project: Target;
+  variant?: "primary" | "secondary";
+}) {
   const { dict } = useI18n();
   const t = dict.changes;
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" onPress={() => setOpen(true)}>
+      <Button size="sm" variant={variant} onPress={() => setOpen(true)}>
         <LuRocket className="size-4" aria-hidden /> {t.release}
       </Button>
       <Modal isOpen={open} onOpenChange={setOpen}>

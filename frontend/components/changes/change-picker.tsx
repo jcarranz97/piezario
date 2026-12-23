@@ -29,6 +29,7 @@ export function ChangePicker({
   const isReleased = p.change === p.released_change;
   const words = new Map(changes.map((c) => [c.number, changeTitle(c, dict)]));
   const latest = releases[0];
+  const was = releases.find((r) => r.change === p.change);
   // What nobody has yet, and then every release.
   const trying = changes.filter((c) => c.number > (p.released_change ?? 0));
 
@@ -62,7 +63,11 @@ export function ChangePicker({
         ) : (
           <LuFlaskConical className="size-3.5 text-warning" aria-hidden />
         )}
-        {isReleased ? `v${p.release} · ${t.released}` : `#${p.change} · ${t.unreleased}`}
+        {isReleased
+          ? `v${p.release} · ${t.released}`
+          : was
+            ? `v${was.number} · ${t.earlier}`
+            : `#${p.change} · ${t.unreleased}`}
         <LuChevronDown className="size-3.5" aria-hidden />
       </Button>
       <Popover.Content className="w-80 max-w-[calc(100vw-2rem)]" placement="bottom start">

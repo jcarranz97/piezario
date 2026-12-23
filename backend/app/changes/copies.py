@@ -212,7 +212,14 @@ def show_unreleased(origin: Project, copy: Project) -> None:
     """Let a project nobody released be told from its name and picture."""
     if origin.released_change is not None:
         return
-    for name in ("title", "description", "tags", "capabilities", "declared_date"):
+    for name in (
+        "title",
+        "description",
+        "tags",
+        "capabilities",
+        "declared_date",
+        "has_readme",
+    ):
         setattr(origin, name, getattr(copy, name))
     origin.cover_file_id = copy.cover_file_id
     origin.content_updated_at = utcnow()

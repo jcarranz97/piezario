@@ -46,7 +46,18 @@ const ORDER = ["print", "mesh", "cad", "script", "electronics", "firmware", "ima
 /** Files grouped by kind, output files trailing (FR-083). */
 const SLICEABLE = /^(?!.*\.gcode\.3mf$).*\.(3mf|stl)$/i;
 
-export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Dictionary; slug?: string }) {
+export function FileList({
+  files,
+  dict,
+  slug,
+  readOnly = false,
+}: {
+  files: ProjectFile[];
+  dict: Dictionary;
+  slug?: string;
+  /** An earlier change: nothing is removed from it. */
+  readOnly?: boolean;
+}) {
   const t = dict.project;
   const groups: { label: string; files: ProjectFile[] }[] = [];
   for (const kind of ORDER) {
@@ -91,7 +102,7 @@ export function FileList({ files, dict, slug }: { files: ProjectFile[]; dict: Di
                     <LuFlaskConical className="size-4" aria-hidden />
                   </Link>
                 )}
-                {f.origin === "upload" && <RemoveFileButton fileId={f.id} name={f.rel_path} />}
+                {!readOnly && f.origin === "upload" && <RemoveFileButton fileId={f.id} name={f.rel_path} />}
                 </div>
                 {f.slice && <SliceLine slice={f.slice} dict={dict} />}
               </li>

@@ -577,6 +577,7 @@ const en = {
     pick: "Release or change shown",
     released: "released",
     unreleased: "unreleased",
+    earlier: "earlier",
     trying: "Being tried",
     latest: "the latest",
     releases: "Releases",

@@ -56,7 +56,7 @@ export function RestoreButton({
     <AlertDialog isOpen={open} onOpenChange={setOpen}>
       <Button
         size="sm"
-        variant={path ? "ghost" : "primary"}
+        variant={path ? "ghost" : "secondary"}
         isIconOnly={!!path}
         aria-label={path ? `${t.restoreFile}: ${path}` : undefined}
       >

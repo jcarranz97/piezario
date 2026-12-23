@@ -237,6 +237,7 @@ def test_a_push_is_a_change_nobody_gets_until_released(client, db, world):
     ).json()
     (card,) = asked["items"]
     assert (card["title"], card["unreleased"], card["id"]) == ("Robot duck", True, pid)
+    assert card["has_readme"]
     assert client.get(
         f"/api/v1/files/{card['cover_file_id']}/content", headers=world.session
     ).content == (b"png")

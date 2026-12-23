@@ -581,6 +581,7 @@ const es: Dictionary = {
     pick: "Publicación o cambio que se muestra",
     released: "publicada",
     unreleased: "sin publicar",
+    earlier: "anterior",
     trying: "En pruebas",
     latest: "el último",
     releases: "Publicaciones",
