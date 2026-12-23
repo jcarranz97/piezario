@@ -82,13 +82,13 @@ def resolve(db: Session, catalog_id: uuid.UUID, reference: str) -> uuid.UUID | N
     if as_id is not None:
         return db.scalar(
             select(Project.id).where(
-                Project.id == as_id, Project.catalog_id == catalog_id, Project.active
+                Project.id == as_id, Project.catalog_id == catalog_id, Project.listed()
             )
         )
     found = db.scalar(
         select(Project.id).where(
             Project.catalog_id == catalog_id,
-            Project.active,
+            Project.listed(),
             func.lower(Project.path) == reference.lower(),
         )
     )
@@ -100,7 +100,7 @@ def resolve(db: Session, catalog_id: uuid.UUID, reference: str) -> uuid.UUID | N
         .where(
             ProjectPathHistory.catalog_id == catalog_id,
             func.lower(ProjectPathHistory.path) == reference.lower(),
-            Project.active,
+            Project.listed(),
         )
         .order_by(ProjectPathHistory.created_at.desc())
         .limit(1)
@@ -137,7 +137,7 @@ def bind(db: Session, project: Project) -> None:
                 target = alive.id
         if target is None:
             target = resolve(db, project.catalog_id, line.reference)
-        if target == project.id:
+        if target == project.origin_id:
             continue
         key: uuid.UUID | str = target if target is not None else line.reference.lower()
         if key in by_target:
@@ -165,7 +165,7 @@ def bind_catalog(db: Session, catalog_id: uuid.UUID) -> None:
     kits = db.scalars(
         select(Project).where(
             Project.catalog_id == catalog_id,
-            Project.active,
+            Project.listed(),
             Project.extra_frontmatter.has_key("components"),
         )
     ).all()
@@ -173,7 +173,7 @@ def bind_catalog(db: Session, catalog_id: uuid.UUID) -> None:
         db.scalars(
             select(ProjectComponent.parent_project_id)
             .join(Project, Project.id == ProjectComponent.parent_project_id)
-            .where(Project.catalog_id == catalog_id)
+            .where(Project.catalog_id == catalog_id, Project.copy_of.is_(None))
         )
     )
     for kit in kits:

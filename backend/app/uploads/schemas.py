@@ -70,3 +70,10 @@ class UploadOut(BaseModel):
     result: dict[str, Any]
     # The chunk size the client should use.
     chunk_bytes: int
+
+
+class FileDeleted(BaseModel):
+    """A file taken out of its project."""
+
+    # The change that leaves it out; null when a repository owns the project.
+    change: int | None

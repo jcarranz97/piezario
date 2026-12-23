@@ -27,6 +27,8 @@ from app.audit_log import service as audit_log
 from app.audit_log.models import ActionChannel
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.catalogs.models import Catalog, SourceType
+from app.changes import copies
+from app.changes.models import ChangeEvent
 from app.config import settings
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
@@ -55,8 +57,6 @@ from app.uploads.exceptions import (
 )
 from app.uploads.models import Upload, UploadStatus
 from app.uploads.schemas import CheckRequest, CheckResult, UploadCreate, UploadOut
-from app.versions import history
-from app.versions.models import VersionEvent
 
 logger = logging.getLogger(__name__)
 
@@ -262,6 +262,10 @@ def check_files(
 ) -> list[CheckResult]:
     """What sending each file would do, before any byte is sent."""
     project, _catalog = _project_for(db, caller, project_id)
+    origin = copies.origin_of(db, project)
+    if is_editable(db, origin) and origin.head:
+        # It will go on top of the latest change, whichever is looked at.
+        project = copies.open_change(db, origin, origin.head)
     current = {
         f.rel_path: f
         for f in db.scalars(
@@ -482,16 +486,17 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     sha: str,
     size: int,
     spools: dict[int, str],
-) -> None:
+) -> Project:
     """Point a project at bytes already in its catalog's store. Commits.
 
     As an upload would: a file at the same path is replaced. ``spools``
-    are the inventory filaments its slots were sliced for, by slot.
+    are the inventory filaments its slots were sliced for, by slot. The
+    working copy of the change it makes.
     """
     catalog = db.get(Catalog, project.catalog_id)
     if catalog is None:
         raise ProjectNotFoundError
-    history.lock(db, project)
+    project = copies.begin(db, copies.origin_of(db, project))
     existing = db.scalar(
         select(ProjectFile).where(
             ProjectFile.project_id == project.id,
@@ -527,10 +532,10 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
     refresh_from_files(db, project)
     project.content_updated_at = utcnow()
     refresh_counters(db, catalog)
-    history.record(
+    made = copies.finish(
         db,
         project,
-        VersionEvent.SLICE,
+        ChangeEvent.SLICE,
         user_id=caller.user.id,
         channel=caller.channel,
     )
@@ -541,10 +546,11 @@ def attach_stored(  # noqa: PLR0913 — the file, whole
         catalog_id=catalog.id,
         action="FILES_UPLOADED",
         target_type="project",
-        target_id=project.id,
-        details={"path": project.path, "count": 1, "names": [rel_path]},
+        target_id=made.origin_id,
+        details={"path": made.path, "count": 1, "names": [rel_path]},
     )
     db.commit()
+    return made
 
 
 def _gather(
@@ -586,7 +592,7 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
             raise ProjectNotFoundError
         if upload.sha256 and storage.sha256_file(staging) != upload.sha256:
             raise UploadCorruptedError
-        history.lock(db, project)
+        project = copies.begin(db, copies.origin_of(db, project))
         files, skipped = _gather(upload, project, catalog, staging, work)
         result: dict[str, Any] = {
             **_attach(db, upload, project, catalog, files),
@@ -597,13 +603,15 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
         refresh_from_files(db, project)
         project.content_updated_at = utcnow()
         refresh_counters(db, catalog)
-        history.record(
+        made = copies.finish(
             db,
             project,
-            VersionEvent.UPLOAD,
+            ChangeEvent.UPLOAD,
             user_id=upload.created_by_user_id,
             channel=ActionChannel.WEB,
         )
+        # Which change it is in, to go and look at it.
+        result["change"] = made.shown_change
         audit_log.record(
             db,
             actor_user_id=upload.created_by_user_id,
@@ -611,9 +619,9 @@ def ingest(db: Session, upload_id: uuid.UUID) -> None:
             catalog_id=catalog.id,
             action="FILES_UPLOADED",
             target_type="project",
-            target_id=project.id,
+            target_id=made.origin_id,
             details={
-                "path": project.path,
+                "path": made.path,
                 "count": len(files),
                 "names": [f for f, _ in files][:10],
             },
@@ -663,8 +671,12 @@ class FileNotDeletableError(AppExceptionError):
         )
 
 
-def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
-    """Remove an uploaded file from its project. Member."""
+def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> int | None:
+    """Remove an uploaded file from its project. Member.
+
+    The change that leaves it out; None where a repository owns the project,
+    which loses it at once.
+    """
     row = db.execute(
         select(ProjectFile, Project)
         .join(Project, Project.id == ProjectFile.project_id)
@@ -679,7 +691,18 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
         raise ProjectFileNotFoundError(file_id) from exc
     if f.origin is not FileOrigin.UPLOAD:
         raise FileNotDeletableError
-    history.lock(db, project)
+    rel_path = f.rel_path
+    project = copies.begin(db, copies.origin_of(db, project))
+    if project.id != f.project_id:
+        f = db.scalar(
+            select(ProjectFile).where(
+                ProjectFile.project_id == project.id,
+                ProjectFile.rel_path == rel_path,
+                ProjectFile.active,
+            )
+        )
+        if f is None:  # a later change left it out already
+            raise ProjectFileNotFoundError(file_id)
     f.active = False
     project.content_updated_at = utcnow()
     if project.cover_file_id == f.id:
@@ -689,10 +712,10 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
         rederive(db, project)
     refresh_from_files(db, project)
     refresh_counters(db, catalog)
-    history.record(
+    made = copies.finish(
         db,
         project,
-        VersionEvent.DELETE,
+        ChangeEvent.DELETE,
         user_id=caller.user.id,
         channel=caller.channel,
     )
@@ -703,7 +726,8 @@ def delete_file(db: Session, caller: CallerInfo, file_id: uuid.UUID) -> None:
         catalog_id=catalog.id,
         action="FILE_DELETED",
         target_type="project",
-        target_id=project.id,
-        details={"path": project.path, "file": f.rel_path},
+        target_id=made.origin_id,
+        details={"path": made.path, "file": rel_path},
     )
     db.commit()
+    return made.shown_change

@@ -330,6 +330,8 @@ def test_a_server_project_saves_the_price_in_its_readme(client, db, gh_catalog, 
         headers=headers,
         json={"path": "keychains/web-tag"},
     ).json()
+    # The project itself; the answer is its first change, not released yet.
+    p["id"] = p["origin_id"]
     readme = client.get(f"/api/v1/projects/{p['id']}/readme", headers=headers).json()
     readme["other_yaml"] = "labor_minutes: 30\n"
     client.put(f"/api/v1/projects/{p['id']}/readme", headers=headers, json=readme)
@@ -347,6 +349,8 @@ def test_a_server_project_saves_the_price_in_its_readme(client, db, gh_catalog, 
     project = db.get(Project, p["id"])
     assert project is not None
     assert project.web_pricing == {}
+    # A price is a change like any other: nobody gets it until released.
+    assert (r.json()["change"], project.head, project.released_change) == (3, 3, None)
 
 
 # --------------------------------------------------------------------------
@@ -513,8 +517,10 @@ def test_a_server_kit_binds_when_saved(client, db, gh_catalog, kitted):
     ).json()
     readme = client.get(f"/api/v1/projects/{p['id']}/readme", headers=headers).json()
     readme["other_yaml"] = "components:\n  - model: keychains/ysisi\n    qty: 2\n"
-    client.put(f"/api/v1/projects/{p['id']}/readme", headers=headers, json=readme)
-    project = db.get(Project, p["id"])
+    saved = client.put(
+        f"/api/v1/projects/{p['id']}/readme", headers=headers, json=readme
+    ).json()
+    project = db.get(Project, saved["id"])
     assert project is not None
     (line,) = card_of(client, db, project)["components"]
     assert (line["path"], line["quantity"]) == ("keychains/ysisi", 2)

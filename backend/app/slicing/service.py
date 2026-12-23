@@ -32,6 +32,8 @@ from app.audit_log import service as audit
 from app.audit_log.models import ActionChannel
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.catalogs.models import Catalog
+from app.changes import copies
+from app.changes.models import ProjectChangeFile
 from app.config import settings
 from app.costing import engine
 from app.costing.service import rates_of
@@ -51,6 +53,7 @@ from app.models import utcnow
 from app.permissions import require_member
 from app.printers.models import RUNNING, PrintJob, PrintStatus
 from app.projects.models import Project, ProjectFile
+from app.projects.service import is_editable
 from app.slices import extract, plates as slice_plates
 from app.slicing import (
     families,
@@ -97,7 +100,6 @@ from app.slicing.schemas import (
 )
 from app.uploads import service as uploads
 from app.users.models import User
-from app.versions.models import ProjectVersionFile
 
 logger = logging.getLogger("piezario.slicing")
 
@@ -515,7 +517,7 @@ def list_presets(  # noqa: PLR0913, PLR0917
     With a project, also which of them its files start with.
     """
     _member_catalog(db, caller, catalog_id)
-    _project_in(db, caller, project_id, catalog_id)
+    project_id = _project_in(db, caller, project_id, catalog_id)
     v = _require_active(db, family)
     ctx = _ctx(db, catalog_id, v)
     index = presets._index(v.folder)["kinds"]  # noqa: SLF001
@@ -656,12 +658,17 @@ def _project_in(
     caller: CallerInfo,
     project_id: uuid.UUID | None,
     catalog_id: uuid.UUID,
-) -> None:
-    """404 for a project named with a catalog that is not its own."""
+) -> uuid.UUID | None:
+    """404 for a project named with a catalog that is not its own.
+
+    The project itself, for a working copy: its defaults are kept there.
+    """
     if project_id is None:
-        return
-    if _member_project(db, caller, project_id).catalog_id != catalog_id:
+        return None
+    project = _member_project(db, caller, project_id)
+    if project.catalog_id != catalog_id:
         raise NotFoundError("project")
+    return project.origin_id
 
 
 def save_project_defaults(
@@ -672,7 +679,7 @@ def save_project_defaults(
     data: ProjectDefaultsIn,
 ) -> None:
     """Any member may set the presets a project's files start with."""
-    _member_project(db, caller, project_id)
+    project_id = _member_project(db, caller, project_id).origin_id
     _family(family)
     row = db.get(ProjectPresetDefaults, (project_id, family))
     if row is None:
@@ -1809,11 +1816,12 @@ def _result_file(files: Iterable[SliceJobFile]) -> SliceJobFile | None:
 def _saved_as(db: Session, job: SliceJob, files: Iterable[SliceJobFile]) -> str | None:
     """Where in its project the slice was saved, if it still is."""
     result = _result_file(files)
-    if result is None or job.project_id is None:
+    project = db.get(Project, job.project_id) if job.project_id else None
+    if result is None or project is None:
         return None
     return db.scalar(
         select(ProjectFile.rel_path).where(
-            ProjectFile.project_id == job.project_id,
+            ProjectFile.project_id.in_(copies.family(db, project)),
             ProjectFile.active,
             ProjectFile.content_hash == result.content_hash,
         )
@@ -1836,6 +1844,9 @@ def save_to_project(
     catalog = db.get(Catalog, job.catalog_id)
     if result is None or project is None or not project.active or catalog is None:
         raise NotFoundError("project")
+    origin = copies.origin_of(db, project)
+    if is_editable(db, origin) and origin.head:
+        project = copies.open_change(db, origin, origin.head)
     rel_path = uploads.output_path(project, catalog, result.name)
     existing = db.scalar(
         select(ProjectFile).where(
@@ -1851,7 +1862,7 @@ def save_to_project(
                 f"The project already has {rel_path}.",
                 status_code=409,
             )
-        uploads.attach_stored(
+        project = uploads.attach_stored(
             db,
             caller,
             project,
@@ -1861,7 +1872,9 @@ def save_to_project(
             size=result.size_bytes,
             spools=job.spools,
         )
-    return _out(db, job, caller.user.id)
+    out = _out(db, job, caller.user.id)
+    out.saved_change = project.shown_change
+    return out
 
 
 def name_slice(
@@ -1942,10 +1955,18 @@ def history(
 ) -> list[SliceOut]:
     """The slices of one file: the most printed first, then the latest. Member."""
     src = _source(db, caller, kind, file_id)
-    column = SliceJob.project_file_id if kind == "project" else SliceJob.run_file_id
+    if kind == "project":
+        # The same file in another change of the project is the same file.
+        alike = select(ProjectFile.id).where(
+            ProjectFile.project_id.in_(copies.family(db, src.project)),
+            ProjectFile.content_hash == src.sha,
+        )
+        made_of = SliceJob.project_file_id.in_(alike)
+    else:
+        made_of = SliceJob.run_file_id == src.id
     rows = db.scalars(
         select(SliceJob)
-        .where(column == src.id)
+        .where(made_of)
         .order_by(feedback.times_printed().desc(), SliceJob.created_at.desc())
         .limit(HISTORY)
     ).all()
@@ -1962,7 +1983,7 @@ def catalog_files(
         .join(Project, Project.id == ProjectFile.project_id)
         .where(
             Project.catalog_id == catalog_id,
-            Project.active,
+            Project.listed(),
             Project.archived_at.is_(None),
             ProjectFile.active,
             (
@@ -2038,11 +2059,11 @@ def signed_file(db: Session, token: str) -> SliceJobFile:
 # --------------------------------------------------------------------------
 
 
-def referenced(db: Session, key: str, *, versions: bool = True) -> bool:
+def referenced(db: Session, key: str, *, changes: bool = True) -> bool:
     """Whether anything still live points at a stored blob.
 
     The one place that knows: nothing deletes bytes without asking here.
-    ``versions`` false leaves the projects' history out, for the purge,
+    ``changes`` false leaves the projects' history out, for the purge,
     which judges that part itself.
     """
     in_project = (
@@ -2050,13 +2071,15 @@ def referenced(db: Session, key: str, *, versions: bool = True) -> bool:
         .join(Project, Project.id == ProjectFile.project_id)
         .where(
             ProjectFile.storage_key == key,
-            # A removed file of a project with versions is in one of them;
-            # a repository's keeps what was uploaded to it (FR-045).
-            ProjectFile.active | Project.version.is_(None),
+            # What a working copy holds, its change holds.
+            Project.copy_of.is_(None),
+            # A removed file of a project with changes is in one of them; a
+            # repository's keeps what was uploaded to it (FR-045).
+            ProjectFile.active | Project.head.is_(None),
         )
     )
-    in_version = select(ProjectVersionFile.version_id).where(
-        ProjectVersionFile.storage_key == key, ProjectVersionFile.purged.is_(False)
+    in_change = select(ProjectChangeFile.change_id).where(
+        ProjectChangeFile.storage_key == key, ProjectChangeFile.purged.is_(False)
     )
     live_slice = (
         select(SliceJobFile.id)
@@ -2072,7 +2095,7 @@ def referenced(db: Session, key: str, *, versions: bool = True) -> bool:
         db.scalar(select(exists(live_slice)))
         or db.scalar(select(exists(live_run)))
         or db.scalar(select(exists(in_project)))
-        or (versions and db.scalar(select(exists(in_version))))
+        or (changes and db.scalar(select(exists(in_change))))
         or db.scalar(select(exists().where(CatalogAsset.storage_key == key)))
     )
 

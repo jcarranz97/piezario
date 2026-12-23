@@ -1,4 +1,4 @@
-"""What a project was, each time it changed (FR-326, FR-327)."""
+"""Every change of a project, and its releases (FR-326, FR-327)."""
 
 import datetime as dt
 import enum
@@ -26,10 +26,10 @@ from app.imports.kinds import FileKind
 from app.models import pg_enum, utcnow
 
 
-class VersionEvent(enum.StrEnum):
-    """What made a version. The web puts it into words when none were given."""
+class ChangeEvent(enum.StrEnum):
+    """What made a change. The web puts it into words when none were given."""
 
-    FIRST = "first"  # what it held when versions began
+    FIRST = "first"  # what it held when changes began
     IMPORT = "import"
     CREATE = "create"
     README = "readme"
@@ -43,17 +43,17 @@ class VersionEvent(enum.StrEnum):
     RESTORE_FILE = "restore_file"  # some of an old version, not all of it
 
 
-class ProjectVersion(Base):
-    """One version of a project the server owns.
+class ProjectChange(Base):
+    """One change of a project the server owns.
 
     Never changed, but for its description, its ``kept`` mark and what a
     purge says of it.
     """
 
-    __tablename__ = "project_versions"
+    __tablename__ = "project_changes"
     __table_args__ = (
-        UniqueConstraint("project_id", "number", name="project_version_number"),
-        CheckConstraint("number >= 1", name="project_version_from_one"),
+        UniqueConstraint("project_id", "number", name="project_change_number"),
+        CheckConstraint("number >= 1", name="project_change_from_one"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -84,21 +84,50 @@ class ProjectVersion(Base):
     )
 
 
-class ProjectVersionFile(Base):
-    """One file of a version. Every version lists all of them."""
+class ProjectRelease(Base):
+    """A change made the one everybody uses. Never changed, but its notes."""
 
-    __tablename__ = "project_version_files"
+    __tablename__ = "project_releases"
     __table_args__ = (
-        # Whether any version still needs some bytes.
+        UniqueConstraint("project_id", "number", name="project_release_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False
+    )
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The number of the change it is.
+    change: Mapped[int] = mapped_column(Integer, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    author_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    channel: Mapped[ActionChannel] = mapped_column(
+        pg_enum(ActionChannel, "action_channel"), nullable=False
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class ProjectChangeFile(Base):
+    """One file of a change. Every change lists all of them."""
+
+    __tablename__ = "project_change_files"
+    __table_args__ = (
+        # Whether any change still needs some bytes.
         Index(
-            "idx_version_files_key",
+            "idx_change_files_key",
             "storage_key",
             postgresql_where=text("NOT purged"),
         ),
     )
 
-    version_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("project_versions.id"), primary_key=True
+    change_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_changes.id"), primary_key=True
     )
     rel_path: Mapped[str] = mapped_column(String(700), primary_key=True)
     kind: Mapped[FileKind] = mapped_column(

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from app import storage
+from app.changes.models import ProjectChangeFile
 from app.dependencies import Caller, DbSession
 from app.imports.kinds import FileKind
 from app.projects import editing, listings, service
@@ -24,7 +25,6 @@ from app.projects.schemas import (
     ProjectPage,
     Readme,
 )
-from app.versions.models import ProjectVersionFile
 
 router = APIRouter(tags=["projects"])
 
@@ -47,6 +47,7 @@ def list_projects(  # noqa: PLR0913, PLR0917 — FastAPI query parameters
     search: Annotated[str | None, Query(max_length=200)] = None,
     place: Annotated[str | None, Query(max_length=60)] = None,
     archived: Annotated[bool, Query()] = False,
+    unreleased: bool = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 48,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ProjectPage:
@@ -61,20 +62,26 @@ def list_projects(  # noqa: PLR0913, PLR0917 — FastAPI query parameters
         search=search,
         place=place,
         archived=archived,
+        unreleased=unreleased,
         limit=limit,
         offset=offset,
     )
 
 
 @router.get("/catalogs/{catalog_id}/projects/by-path", response_model=ProjectLookup)
-def project_by_path(
+def project_by_path(  # noqa: PLR0913, PLR0917 — FastAPI parameters
     db: DbSession,
     caller: Caller,
     catalog_id: uuid.UUID,
     path: Annotated[str, Query(min_length=1, max_length=500)],
+    change: Annotated[int | None, Query(ge=1)] = None,
+    release: Annotated[int | None, Query(ge=1)] = None,
 ) -> ProjectLookup:
-    """A project by its path, or where it moved to. Member."""
-    return service.lookup_by_path(db, caller, catalog_id, path)
+    """A project by its path, or where it moved to. Member.
+
+    The latest release, or the change or release asked for (FR-341).
+    """
+    return service.lookup_by_path(db, caller, catalog_id, path, change, release)
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetail)
@@ -115,7 +122,7 @@ def file_content(
 
 
 def serve(
-    f: ProjectFile | ProjectVersionFile, *, download: bool = False
+    f: ProjectFile | ProjectChangeFile, *, download: bool = False
 ) -> StreamingResponse:
     """A stored file as a response that can do nothing where it is opened."""
     name = f.rel_path.rsplit("/", 1)[-1]
@@ -177,8 +184,8 @@ def save_readme(
     db: DbSession, caller: Caller, project_id: uuid.UUID, body: Readme
 ) -> ProjectDetail:
     """Write the README. Member; editable projects."""
-    editing.save_readme(db, caller, project_id, body)
-    return service.get_project(db, caller, project_id)
+    saved = editing.save_readme(db, caller, project_id, body)
+    return service.get_project(db, caller, saved.id)
 
 
 @router.patch("/projects/{project_id}", response_model=ProjectDetail)

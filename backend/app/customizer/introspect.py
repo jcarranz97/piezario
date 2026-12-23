@@ -8,6 +8,7 @@ page never waits on it. A script that fails leaves the project
 downloadable and the reason on ``customize_error`` (FR-280).
 """
 
+import datetime as dt
 import hashlib
 import json
 import logging
@@ -84,7 +85,13 @@ def _candidates(db: Session) -> list[Project]:
         db.scalars(
             select(Project)
             # JSONB keeps a missing block as JSON null, not SQL NULL.
-            .where(Project.active, func.jsonb_typeof(Project.customize) == "object")
+            .where(
+                Project.active,
+                func.jsonb_typeof(Project.customize) == "object",
+                # Of the working copies, those somebody is using.
+                Project.copy_of.is_(None)
+                | (Project.copy_used_at > utcnow() - dt.timedelta(days=1)),
+            )
             .order_by(Project.path)
         )
     )

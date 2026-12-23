@@ -195,7 +195,7 @@ def test_an_upload_wins_over_the_repository_copy(client, db, gh_catalog, repo):
     # Deleting the upload lets the next sync bring the repository's back.
     upload_id = files_of(db, ysisi)["ysisi.stl"].id
     assert (
-        client.delete(f"/api/v1/files/{upload_id}", headers=headers).status_code == 204
+        client.delete(f"/api/v1/files/{upload_id}", headers=headers).status_code == 200
     )
     do_sync(db, gh_catalog, repo)
     assert files_of(db, ysisi)["ysisi.stl"].origin is FileOrigin.GITHUB

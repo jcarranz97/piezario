@@ -1,4 +1,4 @@
-"""Pushing a version from a member's computer (FR-332 to FR-335)."""
+"""Pushing a change from a member's computer (FR-332 to FR-335)."""
 
 import datetime as dt
 import uuid
@@ -9,32 +9,17 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.audit_log import service as audit
 from app.catalogs.models import Catalog, SourceType
-from app.config import settings
-from app.dependencies import CallerInfo
-from app.models import utcnow
-from app.permissions import require_member
-from app.projects.editing import (
-    ProjectIsReadOnlyError,
-    check_free,
-    clean_path,
-)
-from app.projects.exceptions import ProjectNotFoundError
-from app.projects.models import FileOrigin, Project, ProjectFile
-from app.projects.service import is_editable
-from app.uploads import service as uploads
-from app.uploads.exceptions import ExtensionNotAllowedError, FileTooLargeError
-from app.uploads.models import Upload, UploadStatus
-from app.uploads.schemas import UploadOut
-from app.versions import apply, history, service
-from app.versions.exceptions import (
+from app.changes import history, releases, service
+from app.changes.exceptions import (
     ContentMissingError,
     InvalidPushError,
     OutOfDateError,
 )
-from app.versions.models import VersionEvent
-from app.versions.schemas import (
+from app.changes.history import Entry
+from app.changes.models import ChangeEvent, ProjectChange, ProjectChangeFile
+from app.changes.schemas import (
     BlobIn,
-    Changes,
+    Differences,
     HashesIn,
     HashesOut,
     PushIn,
@@ -43,28 +28,57 @@ from app.versions.schemas import (
     TreeFile,
     TreeProject,
 )
+from app.config import settings
+from app.dependencies import CallerInfo
+from app.imports.kinds import classify
+from app.models import utcnow
+from app.permissions import require_member
+from app.projects.editing import (
+    ProjectIsReadOnlyError,
+    check_free,
+    clean_path,
+)
+from app.projects.exceptions import ProjectNotFoundError
+from app.projects.models import Project
+from app.projects.service import is_editable
+from app.uploads import service as uploads
+from app.uploads.exceptions import ExtensionNotAllowedError, FileTooLargeError
+from app.uploads.models import Upload, UploadStatus
+from app.uploads.schemas import UploadOut
 
 UNCLAIMED = dt.timedelta(days=7)
 
 
-def tree(db: Session, caller: CallerInfo, catalog_id: uuid.UUID) -> Tree:
-    """Every project the server owns, with its files. Member."""
+def tree(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, *, latest: bool
+) -> Tree:
+    """Every project the server owns, with its files. Member.
+
+    What is released, or with ``latest`` each one's latest change. A project
+    nobody released comes only with ``latest``.
+    """
     catalog, _role = require_member(db, catalog_id, caller.user)
-    query = select(Project).where(Project.catalog_id == catalog.id, Project.active)
+    query = select(Project).where(
+        Project.catalog_id == catalog.id, Project.listed(), Project.head.is_not(None)
+    )
     if catalog.source_type is SourceType.GITHUB:
         query = query.where(Project.server_only)
     projects = {p.id: p for p in db.scalars(query.order_by(Project.path))}
+    at = {i: (p.head if latest else p.released_change) for i, p in projects.items()}
+    changes = {
+        c.id: c
+        for c in db.scalars(
+            select(ProjectChange).where(ProjectChange.project_id.in_(projects))
+        )
+        if at[c.project_id] == c.number
+    }
     files: dict[uuid.UUID, list[TreeFile]] = {i: [] for i in projects}
     for f in db.scalars(
-        select(ProjectFile)
-        .where(
-            ProjectFile.project_id.in_(projects),
-            ProjectFile.active,
-            ProjectFile.origin != FileOrigin.GENERATED,
-        )
-        .order_by(ProjectFile.rel_path)
+        select(ProjectChangeFile)
+        .where(ProjectChangeFile.change_id.in_(changes))
+        .order_by(ProjectChangeFile.rel_path)
     ):
-        files[f.project_id].append(
+        files[changes[f.change_id].project_id].append(
             TreeFile(
                 path=f.rel_path,
                 sha256=f.content_hash,
@@ -81,8 +95,11 @@ def tree(db: Session, caller: CallerInfo, catalog_id: uuid.UUID) -> Tree:
                 id=p.id,
                 path=p.path,
                 title=p.title,
-                version=p.version or 0,
                 archived=p.archived_at is not None,
+                head=p.head or 0,
+                released_change=p.released_change,
+                release=p.release,
+                change=at[p.id] or 0,
                 files=files[p.id],
             )
             for p in projects.values()
@@ -172,7 +189,8 @@ def _clean(rel_path: str) -> str:
     return path
 
 
-def _wanted(catalog: Catalog, body: PushIn) -> dict[str, apply.Content]:
+def _wanted(catalog: Catalog, body: PushIn) -> dict[str, str]:
+    """Each file's stored bytes, by path, once all of it holds."""
     paths = [_clean(f.path) for f in body.files]
     if len(set(paths)) < len(paths):
         why = "The same file is listed twice."
@@ -180,14 +198,11 @@ def _wanted(catalog: Catalog, body: PushIn) -> dict[str, apply.Content]:
     keys = {f.sha256: storage.blob_key(catalog.id, f.sha256) for f in body.files}
     if lost := sorted(h for h, key in keys.items() if not storage.exists(key)):
         raise ContentMissingError(lost)
-    return {
-        f.path: apply.Content(f.sha256, keys[f.sha256], storage.size(keys[f.sha256]))
-        for f in body.files
-    }
+    return {f.path: keys[f.sha256] for f in body.files}
 
 
 def _target(db: Session, catalog: Catalog, body: PushIn) -> Project:
-    """The project to push to, locked and at the base the push names."""
+    """The project to push to, locked and at the change the push names."""
     if body.project_id is not None:
         project = db.get(Project, body.project_id)
         if project is None or not project.active or project.catalog_id != catalog.id:
@@ -208,7 +223,7 @@ def _target(db: Session, catalog: Catalog, body: PushIn) -> Project:
         )
     )
     if there is not None:
-        raise OutOfDateError(there.version or 0)
+        raise OutOfDateError(there.head or 0)
     check_free(db, catalog, path)
     project = Project(
         catalog_id=catalog.id,
@@ -224,35 +239,44 @@ def _target(db: Session, catalog: Catalog, body: PushIn) -> Project:
 def push(
     db: Session, caller: CallerInfo, catalog_id: uuid.UUID, body: PushIn
 ) -> PushOut:
-    """Make a project's next version, whole or not at all. Member."""
+    """Make a project's next change, whole or not at all. Member."""
     catalog, _role = require_member(db, catalog_id, caller.user)
     try:
-        wanted = _wanted(catalog, body)
-        project = _target(db, catalog, body)
-        before = history.find(db, project.id, body.base) if body.base else None
-        renames = {
-            f.path: f.renamed_from for f in body.files if f.renamed_from is not None
-        }
-        apply.replace_files(db, project, catalog, wanted, caller.user.id, renames)
-        made = history.record(
-            db,
-            project,
-            VersionEvent.PUSH,
-            user_id=caller.user.id,
-            channel=caller.channel,
-            message=body.message,
-            renames=renames,
-        )
-        if made is None:
-            db.rollback()
-            db.refresh(project)
-            return PushOut(
-                project_id=project.id,
-                path=project.path,
-                version=project.version or 0,
-                created=False,
-                changes=Changes(),
+        out = _push(db, caller, catalog, body)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    return out
+
+
+def _push(db: Session, caller: CallerInfo, catalog: Catalog, body: PushIn) -> PushOut:
+    keys = _wanted(catalog, body)
+    project = _target(db, catalog, body)
+    before = history.find(db, project.id, body.base) if body.base else None
+    made = history.record(
+        db,
+        project,
+        ChangeEvent.PUSH,
+        [
+            Entry(
+                rel_path=path,
+                kind=classify(path),
+                is_output=uploads.is_output(project, path, catalog.output_dirs),
+                size_bytes=storage.size(key),
+                content_hash=key.rsplit("/", 1)[-1],
+                storage_key=key,
             )
+            for path, key in keys.items()
+        ],
+        user_id=caller.user.id,
+        channel=caller.channel,
+        message=body.message,
+        renames={
+            f.path: f.renamed_from for f in body.files if f.renamed_from is not None
+        },
+    )
+    if made is not None:
         audit.record(
             db,
             actor_user_id=caller.user.id,
@@ -263,22 +287,33 @@ def push(
             target_id=project.id,
             details={
                 "path": project.path,
-                "version": made.number,
+                "change": made.number,
                 "message": made.message[:200],
             },
         )
-        out = PushOut(
-            project_id=project.id,
-            path=project.path,
-            version=made.number,
-            created=True,
-            changes=service.changes(
-                history.version_files(db, before.id) if before else [],
-                history.version_files(db, made.id),
-            ),
+    head = project.head or 0
+    released = None
+    if body.release and project.released_change != head:
+        released = releases.release(
+            db,
+            project,
+            head,
+            body.message,
+            user_id=caller.user.id,
+            channel=caller.channel,
         )
-        db.commit()
-    except BaseException:
-        db.rollback()
-        raise
-    return out
+    elif made is not None:
+        service.keep_shown(db, project, head)
+    return PushOut(
+        project_id=project.id,
+        path=project.path,
+        change=head,
+        release=released.number if released else None,
+        created=made is not None,
+        differences=service.differences(
+            history.change_files(db, before.id) if before else [],
+            history.change_files(db, made.id),
+        )
+        if made is not None
+        else Differences(),
+    )

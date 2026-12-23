@@ -1,36 +1,36 @@
-"""What can go wrong with versions and pushes."""
+"""What can go wrong with changes, releases and pushes."""
 
 from app.exceptions import AppExceptionError
 
 
-class VersionNotFoundError(AppExceptionError):
-    """No such version, or no such file in it."""
+class ChangeNotFoundError(AppExceptionError):
+    """No such change or release, or no such file in it."""
 
     def __init__(self) -> None:
-        super().__init__("VERSION_NOT_FOUND", "No such version.", status_code=404)
+        super().__init__("CHANGE_NOT_FOUND", "No such change.", status_code=404)
 
 
-class VersionPurgedError(AppExceptionError):
+class ChangePurgedError(AppExceptionError):
     """Its files were deleted to make room."""
 
     def __init__(self, paths: list[str]) -> None:
         super().__init__(
-            "VERSION_PURGED",
-            "Files of this version were deleted to free space.",
+            "CHANGE_PURGED",
+            "Files of this change were deleted to free space.",
             status_code=410,
             details={"paths": paths[:50]},
         )
 
 
 class OutOfDateError(AppExceptionError):
-    """The project moved on since the version the change started from."""
+    """The project moved on since the change this one started from."""
 
     def __init__(self, current: int) -> None:
         super().__init__(
             "OUT_OF_DATE",
-            f"The project changed meanwhile: it is at version {current}.",
+            f"The project moved on meanwhile: its latest change is #{current}.",
             status_code=409,
-            details={"version": current},
+            details={"change": current},
         )
 
 
@@ -59,6 +59,18 @@ class PurgeChangedError(AppExceptionError):
     def __init__(self) -> None:
         super().__init__(
             "PURGE_CHANGED",
-            "The versions changed since the report. Look at it again.",
+            "The project changed since the report. Look at it again.",
             status_code=409,
+        )
+
+
+class AlreadyReleasedError(AppExceptionError):
+    """What was to be released is what everybody uses."""
+
+    def __init__(self, path: str, change: int) -> None:
+        super().__init__(
+            "ALREADY_RELEASED",
+            f"Change #{change} of {path} is the one released.",
+            status_code=409,
+            details={"path": path, "change": change},
         )

@@ -9,13 +9,15 @@ from a sync.
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import storage
 from app.audit_log import service as audit_log
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.catalogs.models import Catalog, SourceType
+from app.changes import copies
+from app.changes.models import ChangeEvent
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
 from app.imports import frontmatter
@@ -31,9 +33,6 @@ from app.projects.models import FileOrigin, Project, ProjectFile, ProjectPathHis
 from app.projects.schemas import ProjectCreate, ProjectMove, Readme, ReadmeFields
 from app.projects.service import is_editable
 from app.sources.sync import refresh_counters
-from app.versions import history
-from app.versions.exceptions import OutOfDateError
-from app.versions.models import VersionEvent
 
 README = "README.md"
 README_MAX_BYTES = 1_000_000
@@ -153,7 +152,7 @@ def check_free(
     ancestors = ["/".join(path.split("/")[:i]) for i in range(1, path.count("/") + 1)]
     query = select(Project.path).where(
         Project.catalog_id == catalog.id,
-        Project.active,
+        Project.listed(),
         or_(
             Project.path == path,
             Project.path.in_(ancestors),
@@ -257,16 +256,18 @@ def create_project(
     )
     db.add(project)
     db.flush()
+    # Nobody else sees it until it is released (FR-340).
+    work = copies.begin(db, project)
     write_readme(
         db,
-        project,
+        work,
         readme_text.join_readme({"title": title}, "", ""),
         caller.user.id,
     )
-    history.record(
+    made = copies.finish(
         db,
-        project,
-        VersionEvent.CREATE,
+        work,
+        ChangeEvent.CREATE,
         user_id=caller.user.id,
         channel=caller.channel,
     )
@@ -282,12 +283,18 @@ def create_project(
         details={"path": path, "server_only": project.server_only},
     )
     db.commit()
-    return project
+    return made
 
 
 def get_readme(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Readme:
-    """The README in the editor's three parts. Member, editable projects."""
+    """The README in the editor's three parts. Member, editable projects.
+
+    The latest change's, whichever is looked at: editing goes on from there.
+    """
     project, _catalog = _editable_project(db, caller, project_id)
+    origin = copies.origin_of(db, project)
+    if origin.head:
+        project = copies.open_change(db, origin, origin.head)
     f = _readme_file(db, project)
     text = ""
     if f is not None and f.size_bytes <= README_MAX_BYTES:
@@ -298,7 +305,7 @@ def get_readme(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Readme
         fields=ReadmeFields.model_validate(fields),
         other_yaml=other,
         body=body,
-        version=project.version,
+        change=project.shown_change,
     )
 
 
@@ -307,20 +314,18 @@ def save_readme(
 ) -> Project:
     """Write the README from the editor's parts. Member, editable projects."""
     project, catalog = _editable_project(db, caller, project_id)
-    current = history.lock(db, project)
-    if body.version is not None and body.version != current:
-        raise OutOfDateError(current or 0)
     fields = body.fields.model_dump()
     fields["date"] = body.fields.date.isoformat() if body.fields.date else None
     try:
         text = readme_text.join_readme(fields, body.other_yaml, body.body)
     except readme_text.FrontmatterError as exc:
         raise InvalidFrontmatterError(str(exc)) from exc
-    write_readme(db, project, text, caller.user.id)
-    history.record(
+    work = copies.begin(db, project, body.change)
+    write_readme(db, work, text, caller.user.id)
+    made = copies.finish(
         db,
-        project,
-        VersionEvent.README,
+        work,
+        ChangeEvent.README,
         user_id=caller.user.id,
         channel=caller.channel,
     )
@@ -331,22 +336,25 @@ def save_readme(
         catalog_id=catalog.id,
         action="PROJECT_EDITED",
         target_type="project",
-        target_id=project.id,
-        details={"path": project.path},
+        target_id=made.origin_id,
+        details={"path": made.path, "change": made.shown_change},
     )
     db.commit()
-    return project
+    return made
 
 
 def move_project(
     db: Session, caller: CallerInfo, project_id: uuid.UUID, body: ProjectMove
 ) -> Project:
-    """Rename or move; the old path redirects (FR-062). Editable projects."""
+    """Rename or move; the old path redirects (FR-062). Editable projects.
+
+    Where a project is belongs to no change: it moves at once, for all.
+    """
     project, catalog = _editable_project(db, caller, project_id)
+    project = copies.origin_of(db, project)
     path = clean_path(catalog, body.path)
     if path == project.path:
         return project
-    history.lock(db, project)
     check_free(db, catalog, path, moving=project.id)
     previous = project.path
     db.add(
@@ -354,15 +362,10 @@ def move_project(
     )
     project.path = path
     project.content_updated_at = utcnow()
-    if not (project.has_readme and _title_declared(db, project)):
+    released = project.head is None or project.released_change is not None
+    if released and not (project.has_readme and _title_declared(db, project)):
         rederive(db, project)  # a title derived from the folder name follows it
-    history.record(
-        db,
-        project,
-        VersionEvent.MOVE,
-        user_id=caller.user.id,
-        channel=caller.channel,
-    )
+    db.execute(update(Project).where(Project.copy_of == project.id).values(path=path))
     audit_log.record(
         db,
         actor_user_id=caller.user.id,
@@ -389,7 +392,11 @@ def _title_declared(db: Session, project: Project) -> bool:
 def delete_project(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> None:
     """Remove a project the server owns. Its files stay stored (NFR-018)."""
     project, catalog = _editable_project(db, caller, project_id)
+    project = copies.origin_of(db, project)
     project.active = False
+    db.execute(
+        update(Project).where(Project.copy_of == project.id).values(active=False)
+    )
     db.flush()
     refresh_counters(db, catalog)
     audit_log.record(
@@ -420,9 +427,11 @@ def archive_project(
         require_member(db, project.catalog_id, caller.user)
     except CatalogNotFoundError as exc:
         raise ProjectNotFoundError from exc
+    project = copies.origin_of(db, project)
     if archived == (project.archived_at is not None):
         return
     project.archived_at = utcnow() if archived else None
+    copies.share(db, project)
     audit_log.record(
         db,
         actor_user_id=caller.user.id,

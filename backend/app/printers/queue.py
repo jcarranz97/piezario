@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.audit_log import service as audit
 from app.catalogs.exceptions import CatalogNotFoundError
+from app.changes import copies
 from app.customizer.models import CustomizerRun, CustomizerRunFile
 from app.dependencies import CallerInfo
 from app.exceptions import AppExceptionError
@@ -526,7 +527,7 @@ def of_project(
     rows = db.scalars(
         select(PrintJob)
         .where(
-            PrintJob.project_id == project.id,
+            PrintJob.project_id.in_(copies.family(db, project)),
             PrintJob.status.not_in([*RUNNING, PrintStatus.QUEUED]),
         )
         .order_by(PrintJob.finished_at.desc())

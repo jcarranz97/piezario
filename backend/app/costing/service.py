@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.audit_log import service as audit_log
 from app.catalogs.exceptions import CatalogNotFoundError
+from app.changes import copies
+from app.changes.models import ChangeEvent
 from app.costing import engine, kits
 from app.costing.exceptions import (
     KitAddsNothingError,
@@ -142,7 +144,7 @@ def _unsaved(db: Session, project: Project) -> list[engine.PrintFile]:
     """What the Lab has sliced of a project and nobody saved into it."""
     rows = db.scalars(
         select(SliceJob).where(
-            SliceJob.project_id == project.id,
+            SliceJob.project_id.in_(copies.seen_from(db, project)),
             SliceJob.status == JobStatus.DONE,
             SliceJob.expired_at.is_(None),
         )
@@ -647,6 +649,7 @@ def cost_card(
     if any(g.profit is not None and g.profit < 0 for g in cost.groups):
         notes.append("BELOW_COST")
     return CostCard(
+        change=project.shown_change,
         currency=rates.currency,
         filament_key=filament.key if filament else None,
         filament_options=[
@@ -707,14 +710,11 @@ def _write(
     caller: CallerInfo,
     project: Project,
     changes: dict[str, Decimal | None],
-) -> None:
+) -> Project:
     """Into the README where the server owns it; else the web's override."""
     from app.projects.editing import write_readme  # noqa: PLC0415 — avoids a cycle
-    from app.versions import history  # noqa: PLC0415
-    from app.versions.models import VersionEvent  # noqa: PLC0415
 
     if is_editable(db, project):
-        history.lock(db, project)
         files = list(
             db.scalars(
                 select(ProjectFile).where(
@@ -727,14 +727,13 @@ def _write(
             {k: None if v is None else float(v) for k, v in changes.items()},
         )
         write_readme(db, project, text, caller.user.id)
-        history.record(
+        return copies.finish(
             db,
             project,
-            VersionEvent.PRICE,
+            ChangeEvent.PRICE,
             user_id=caller.user.id,
             channel=caller.channel,
         )
-        return
     web = dict(project.web_pricing or {})
     for key, value in changes.items():
         readme = getattr(project, key)
@@ -745,6 +744,7 @@ def _write(
         else:
             web[key] = None if value is None else str(value)
     project.web_pricing = web
+    return project
 
 
 def _target_changes(
@@ -784,7 +784,7 @@ def set_pricing(
     db: Session, caller: CallerInfo, project_id: uuid.UUID, body: PricingIn
 ) -> CostCard | None:
     """Set the markup or discount, or back-solve a target price. Member."""
-    project = _member_project(db, caller, project_id)
+    project = copies.begin(db, _member_project(db, caller, project_id))
     changes: dict[str, Decimal | None] = {}
     if body.reset:
         project.web_pricing = {}
@@ -796,7 +796,16 @@ def set_pricing(
         if "discount_percent" in body.model_fields_set:
             changes["discount_percent"] = _round(body.discount_percent) or None
     if changes:
-        _write(db, caller, project, changes)
+        project = _write(db, caller, project, changes)
+    elif project.copy_of is not None:
+        # Nothing to say in a README: the row that was to be altered goes.
+        project = copies.finish(
+            db,
+            project,
+            ChangeEvent.PRICE,
+            user_id=caller.user.id,
+            channel=caller.channel,
+        )
     audit_log.record(
         db,
         actor_user_id=caller.user.id,
@@ -804,7 +813,7 @@ def set_pricing(
         catalog_id=project.catalog_id,
         action="PROJECT_PRICED",
         target_type="project",
-        target_id=project.id,
+        target_id=project.origin_id,
         details={
             "path": project.path,
             "reset": body.reset,
@@ -829,7 +838,7 @@ def supply_uses(
     out: list[SupplyUse] = []
     for project in db.scalars(
         select(Project)
-        .where(Project.catalog_id == catalog_id, Project.active)
+        .where(Project.catalog_id == catalog_id, Project.listed())
         .order_by(Project.path)
     ):
         extra: dict[str, Any] = project.extra_frontmatter or {}
@@ -858,7 +867,7 @@ def pricing_differences(
         select(Project)
         .where(
             Project.catalog_id == catalog_id,
-            Project.active,
+            Project.listed(),
             Project.web_pricing != {},
         )
         .order_by(Project.path)

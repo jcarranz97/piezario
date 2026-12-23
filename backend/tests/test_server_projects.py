@@ -153,7 +153,7 @@ def test_a_sync_never_removes_a_server_only_project(client, db, gh_catalog, repo
     do_sync(db, gh_catalog, repo)
     p = create(client, db, gh_catalog, "gadgets/clip").json()
     do_sync(db, gh_catalog, repo)
-    row = db.get(Project, p["id"])
+    row = db.get(Project, p["origin_id"])
     assert row is not None
     db.refresh(row)
     assert (row.active, row.server_only) == (True, True)
@@ -181,7 +181,9 @@ def test_a_sync_adopts_the_project_when_its_folder_arrives(
     run = do_sync(db, gh_catalog, repo)
 
     row = live(db, gh_catalog)["gadgets/clip"]
-    assert str(row.id) == p["id"]  # the same project, same URL
+    assert str(row.id) == p["origin_id"]  # the same project, same URL
+    # From here on git is its history.
+    assert (row.head, row.released_change) == (None, None)
     assert (row.server_only, row.title) == (False, "Clip v2")
     assert readme(db, row.id).origin is FileOrigin.GITHUB
     kinds = db.scalars(

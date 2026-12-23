@@ -19,6 +19,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
+from app.changes import copies, push
 from app.config import settings
 from app.customizer import introspect, runs as customizer_runs
 from app.database import SessionLocal, engine
@@ -29,7 +30,6 @@ from app.slicing import service as slicing
 from app.sources import scheduler
 from app.sources.sync import run_sync
 from app.uploads import service as uploads
-from app.versions import push
 
 logger = logging.getLogger("piezario.worker")
 
@@ -176,6 +176,7 @@ def main() -> None:
                 customizer_runs.expire(db)
                 slicing.expire(db)
                 push.drop_unclaimed(db)
+                copies.drop_unused(db)
                 next_tick = time.monotonic() + settings.SCHEDULER_TICK_SECONDS
             worked = run_one(db)
         if not worked:

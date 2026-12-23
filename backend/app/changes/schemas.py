@@ -1,4 +1,4 @@
-"""Versions as the API speaks of them."""
+"""Changes and releases as the API speaks of them."""
 
 import datetime as dt
 import uuid
@@ -19,8 +19,8 @@ class Renamed(BaseModel):
     to_path: str
 
 
-class Changes(BaseModel):
-    """What a version did to the one before it."""
+class Differences(BaseModel):
+    """What a change did to the one before it."""
 
     added: list[str] = []
     changed: list[str] = []
@@ -28,8 +28,8 @@ class Changes(BaseModel):
     removed: list[str] = []
 
 
-class VersionOut(BaseModel):
-    """One version, as the history lists it."""
+class ChangeOut(BaseModel):
+    """One change, as the history lists it."""
 
     number: int
     path: str
@@ -39,24 +39,39 @@ class VersionOut(BaseModel):
     author: str | None
     channel: str
     restored_from: int | None
+    # The releases it is, the latest first; usually none or one.
+    releases: list[int]
     kept: bool
     purged_at: dt.datetime | None
     created_at: dt.datetime
     files: int
     size_bytes: int
-    changes: Changes
+    differences: Differences
 
 
-class VersionPage(BaseModel):
+class ReleaseOut(BaseModel):
+    """A change everybody uses, or used."""
+
+    number: int
+    change: int
+    notes: str
+    author: str | None
+    channel: str
+    created_at: dt.datetime
+
+
+class ChangePage(BaseModel):
     """A project's history, the latest first."""
 
-    items: list[VersionOut]
+    items: list[ChangeOut]
     total: int
-    current: int
+    head: int
+    released_change: int | None
+    release: int | None
 
 
-class VersionFileOut(BaseModel):
-    """A file of a version."""
+class ChangeFileOut(BaseModel):
+    """A file of a change."""
 
     path: str
     kind: FileKind
@@ -68,14 +83,14 @@ class VersionFileOut(BaseModel):
     purged: bool
 
 
-class VersionDetail(VersionOut):
-    """A version and all its files."""
+class ChangeDetail(ChangeOut):
+    """A change and all its files."""
 
-    listing: list[VersionFileOut]
+    listing: list[ChangeFileOut]
 
 
 class FileDifference(BaseModel):
-    """How one file differs between two versions."""
+    """How one file differs between two changes."""
 
     path: str
     status: Literal["added", "changed", "renamed", "removed"]
@@ -87,15 +102,15 @@ class FileDifference(BaseModel):
 
 
 class Comparison(BaseModel):
-    """What changed from one version to another."""
+    """What is different from one change to another."""
 
-    from_version: int
-    to_version: int
+    from_change: int
+    to_change: int
     files: list[FileDifference]
 
 
-class VersionEdit(BaseModel):
-    """What can be said of a version afterwards (FR-330)."""
+class ChangeEdit(BaseModel):
+    """What can be said of a change afterwards (FR-330)."""
 
     message: Message | None = None
     kept: bool | None = None
@@ -105,6 +120,65 @@ class RestoreIn(BaseModel):
     """Which files to bring back; none named means all of it."""
 
     paths: list[str] | None = Field(default=None, min_length=1, max_length=2000)
+
+
+class Opened(BaseModel):
+    """The project as a change had it, to be used by its id."""
+
+    project_id: uuid.UUID
+    change: int
+
+
+# --- releasing --------------------------------------------------------------------
+
+
+class ReleaseItem(BaseModel):
+    """A project to release, and at which change; its latest if none."""
+
+    project_id: uuid.UUID
+    change: int | None = Field(default=None, ge=1)
+
+
+class ReleaseIn(BaseModel):
+    """One project or several, all or none (FR-342)."""
+
+    projects: list[ReleaseItem] = Field(min_length=1, max_length=200)
+    notes: Message = ""
+
+
+class Released(BaseModel):
+    """A project after its release."""
+
+    project_id: uuid.UUID
+    path: str
+    release: int
+    change: int
+
+
+class Neighbour(BaseModel):
+    """A project the released one reads from, with something unreleased."""
+
+    project_id: uuid.UUID
+    path: str
+    head: int
+    released_change: int | None
+
+
+class ReleasesOut(BaseModel):
+    """What was released."""
+
+    released: list[Released]
+
+
+class ReleasePreview(BaseModel):
+    """What a release would bring to everybody."""
+
+    release: int
+    change: int
+    # Every change since the one released, the latest first.
+    changes: list[ChangeOut]
+    # Whatever the project's generator reads next door and is not out yet.
+    unreleased_neighbours: list[Neighbour]
 
 
 # --- pushing ----------------------------------------------------------------------
@@ -120,13 +194,19 @@ class TreeFile(BaseModel):
 
 
 class TreeProject(BaseModel):
-    """A project, its version and its files."""
+    """A project, where it is, and its files at one of its changes."""
 
     id: uuid.UUID
     path: str
     title: str
-    version: int
     archived: bool
+    # Its latest change, and the one everybody uses, with its release.
+    head: int
+    released_change: int | None
+    release: int | None
+    # Of what is released, or of the latest change if that was asked for or
+    # nothing is released; which one it is.
+    change: int
     files: list[TreeFile]
 
 
@@ -159,7 +239,7 @@ class BlobIn(BaseModel):
 
 
 class PushFile(BaseModel):
-    """A file of the version being made."""
+    """A file of the change being made."""
 
     path: str = Field(min_length=1, max_length=700)
     sha256: Sha
@@ -167,14 +247,16 @@ class PushFile(BaseModel):
 
 
 class PushIn(BaseModel):
-    """A project's next version (FR-332)."""
+    """A project's next change (FR-332)."""
 
     # Its id, or for a new project where it goes.
     project_id: uuid.UUID | None = None
     path: str | None = Field(default=None, min_length=1, max_length=500)
-    # The version it started from; 0 for a new project.
+    # The change it started from; 0 for a new project.
     base: int = Field(ge=0)
     message: Message = Field(min_length=1)
+    # Make it the one everybody uses, at once.
+    release: bool = False
     # Every file it has: one left out is deleted.
     files: list[PushFile] = Field(max_length=2000)
 
@@ -184,17 +266,19 @@ class PushOut(BaseModel):
 
     project_id: uuid.UUID
     path: str
-    version: int
-    # False when nothing was different, and no version was made.
+    change: int
+    # Its release, when the push was one too.
+    release: int | None = None
+    # False when nothing was different, and no change was made.
     created: bool
-    changes: Changes
+    differences: Differences
 
 
 # --- purging ----------------------------------------------------------------------
 
 
 class PurgeIn(BaseModel):
-    """Which old versions to purge (FR-331). Without ``plan``, only a report."""
+    """Which old changes to purge (FR-331). Without ``plan``, only a report."""
 
     before: dt.date | None = None
     keep_last: int | None = Field(default=None, ge=1, le=10_000)
@@ -205,12 +289,12 @@ class PurgeIn(BaseModel):
 
 
 class PurgedProject(BaseModel):
-    """The versions of one project that would go."""
+    """The changes of one project that would go."""
 
     project_id: uuid.UUID
     path: str
     title: str
-    versions: list[int]
+    changes: list[int]
 
 
 class PurgeOut(BaseModel):
@@ -218,7 +302,7 @@ class PurgeOut(BaseModel):
 
     plan: str
     done: bool
-    versions: int
+    changes: int
     files: int
     freed_bytes: int
     projects: list[PurgedProject]

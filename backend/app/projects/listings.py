@@ -94,7 +94,8 @@ def _project(db: Session, caller: CallerInfo, project_id: uuid.UUID) -> Project:
         require_member(db, project.catalog_id, caller.user)
     except CatalogNotFoundError as exc:
         raise ProjectNotFoundError from exc
-    return project
+    # Where it is sold is the project's, whichever change is looked at.
+    return db.get_one(Project, project.origin_id)
 
 
 def _spelled(db: Session, catalog_id: uuid.UUID, place: str) -> str:

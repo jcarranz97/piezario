@@ -2,6 +2,7 @@
 
 import uuid
 from collections import Counter
+from typing import Any
 
 from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session
@@ -76,6 +77,9 @@ def _card(
         content_updated_at=p.content_updated_at,
         server_only=p.server_only,
         archived=p.archived_at is not None,
+        unreleased=p.copy_of is None
+        and p.head is not None
+        and p.released_change is None,
         places=listings.places(sold),
     )
 
@@ -88,10 +92,18 @@ def is_editable(db: Session, project: Project) -> bool:
     return catalog is not None and catalog.source_type is SourceType.HOSTED
 
 
-def _shown(catalog_id: uuid.UUID, *, archived: bool) -> list[ColumnElement[bool]]:
-    """A catalog's projects, those put away only when asked for (FR-325)."""
-    out = [Project.catalog_id == catalog_id, Project.active.is_(True)]
-    return out if archived else [*out, Project.archived_at.is_(None)]
+def _shown(
+    catalog_id: uuid.UUID, *, archived: bool, unreleased: bool
+) -> list[ColumnElement[bool]]:
+    """A catalog's projects.
+
+    Those put away, and those nobody released, only when asked for
+    (FR-325, FR-340).
+    """
+    out = [Project.catalog_id == catalog_id, Project.listed()]
+    if not archived:
+        out.append(Project.archived_at.is_(None))
+    return out if unreleased else [*out, Project.published()]
 
 
 def _facets(db: Session, shown: list[ColumnElement[bool]]) -> ProjectFacets:
@@ -139,12 +151,13 @@ def list_projects(  # noqa: PLR0913
     search: str | None,
     place: str | None = None,
     archived: bool = False,
+    unreleased: bool = False,
     limit: int,
     offset: int,
 ) -> ProjectPage:
     """The grid: filtered, ordered by date then recency then title (FR-075)."""
     require_member(db, catalog_id, caller.user)
-    shown = _shown(catalog_id, archived=archived)
+    shown = _shown(catalog_id, archived=archived, unreleased=unreleased)
     query: Select[Project] = select(Project).where(*shown)
     if category:
         query = query.where(
@@ -190,8 +203,16 @@ def list_projects(  # noqa: PLR0913
         archived_count=db.scalar(
             select(func.count()).where(
                 Project.catalog_id == catalog_id,
-                Project.active,
+                Project.listed(),
                 Project.archived_at.is_not(None),
+            )
+        )
+        or 0,
+        unreleased_count=db.scalar(
+            select(func.count()).where(
+                Project.catalog_id == catalog_id,
+                Project.listed(),
+                ~Project.published(),
             )
         )
         or 0,
@@ -247,13 +268,16 @@ def _slice(s: SliceSummary | None) -> SliceOut | None:
 
 
 def _detail(db: Session, p: Project) -> ProjectDetail:
+    db.refresh(p)  # numbers as the database rounds them
     files = _files(db, p.id)
     printable = {p.id} if any(f.kind in PRINTABLE for f in files) else set()
-    sold = listings.of(db, [p.id])[p.id]
+    sold = listings.of(db, [p.origin_id])[p.origin_id]
     return ProjectDetail(
         **_card(p, printable, sold).model_dump(),
-        editable=is_editable(db, p),
-        version=p.version if is_editable(db, p) else None,
+        # An older change is only to be read, and gone back to.
+        editable=is_editable(db, p) and _is_latest(db, p),
+        origin_id=p.origin_id,
+        **_changes(db, p),
         body=p.body,
         status=p.status,
         materials=p.materials,
@@ -294,26 +318,72 @@ def get_project(
     return _detail(db, project)
 
 
-def lookup_by_path(
-    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, path: str
+def _is_latest(db: Session, p: Project) -> bool:
+    if p.copy_of is None:
+        return True
+    return db.get_one(Project, p.copy_of).head == p.copy_change
+
+
+def _changes(db: Session, p: Project) -> dict[str, Any]:
+    origin = db.get_one(Project, p.copy_of) if p.copy_of else p
+    if not is_editable(db, origin):
+        return {}
+    return {
+        "change": p.shown_change,
+        "head": origin.head,
+        "released_change": origin.released_change,
+        "release": origin.release,
+    }
+
+
+def _picked(
+    db: Session, project: Project, change: int | None, release: int | None
+) -> Project:
+    """The project as asked for: a change, a release, or what everybody uses.
+
+    One that nobody released has nothing for everybody: its latest change.
+    """
+    from app.changes import copies, releases  # noqa: PLC0415 — avoids a cycle
+    from app.changes.exceptions import ChangeNotFoundError  # noqa: PLC0415
+
+    if not is_editable(db, project) or project.head is None:
+        return project
+    if release is not None:
+        found = releases.find(db, project.id, release)
+        if found is None:
+            raise ChangeNotFoundError
+        change = found.change
+    if change is None:
+        change = project.released_change or project.head
+    return copies.open_change(db, project, change)
+
+
+def lookup_by_path(  # noqa: PLR0913, PLR0917 — where, and which of its changes
+    db: Session,
+    caller: CallerInfo,
+    catalog_id: uuid.UUID,
+    path: str,
+    change: int | None = None,
+    release: int | None = None,
 ) -> ProjectLookup:
     """Resolve a path; a superseded one answers with where it went (FR-062)."""
     require_member(db, catalog_id, caller.user)
     path = path.strip("/")
     project = db.scalar(
         select(Project).where(
-            Project.catalog_id == catalog_id, Project.path == path, Project.active
+            Project.catalog_id == catalog_id, Project.path == path, Project.listed()
         )
     )
     if project is not None:
-        return ProjectLookup(project=_detail(db, project), redirect_to=None)
+        shown = _picked(db, project, change, release)
+        return ProjectLookup(project=_detail(db, shown), redirect_to=None)
     moved = db.scalar(
         select(Project.path)
         .join(ProjectPathHistory, ProjectPathHistory.project_id == Project.id)
         .where(
             ProjectPathHistory.catalog_id == catalog_id,
             ProjectPathHistory.path == path,
-            Project.active,
+            Project.listed(),
         )
         .order_by(ProjectPathHistory.created_at.desc())
         .limit(1)
