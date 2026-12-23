@@ -986,6 +986,8 @@ gets it, and can be worked on from a folder on a member's computer; see
   projects it reads files from that have something unreleased. It must
   accept any change, an older one included, and several projects at once,
   all or none.
+- **FR-343**: Each file on a project's page must show the change that last
+  altered it, up to the change shown, and lead to it.
 
 ## 4. Non-Functional Requirements
 

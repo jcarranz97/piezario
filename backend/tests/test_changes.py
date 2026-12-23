@@ -469,6 +469,23 @@ def test_what_was_tried_together_is_generated_together(client, db, world):
     assert reads(gen) == {sha(b"new")}
 
 
+def test_each_file_says_which_change_last_altered_it(client, world):
+    pid = _one(world)
+    world.release(pid)
+    other = {k: v for k, v in FILES.items() if k != "duck.3mf"}
+    world.push(FILES | {"duck.py": b"two"}, 1, pid)
+    world.push(other | {"duck.py": b"two", "new.md": b"n"}, 2, pid)
+    world.push(FILES | {"duck.py": b"two", "new.md": b"n"}, 3, pid)
+
+    def at(**params) -> dict[str, int]:
+        return {f["rel_path"]: f["change"] for f in world.show(**params)["files"]}
+
+    assert set(at().values()) == {1}  # what is released
+    assert at(change=2) == at() | {"duck.py": 2}
+    # Gone in #3 and back in #4, though with the same bytes.
+    assert at(change=4) == at() | {"duck.py": 2, "new.md": 3, "duck.3mf": 4}
+
+
 def test_the_form_of_what_is_being_tried_is_read_first(db, world, monkeypatch):
     monkeypatch.setattr(introspect.settings, "CUSTOMIZER_RUNNER", "local")
     readme = b"---\ncustomize:\n  script: gen.py\n---\n"

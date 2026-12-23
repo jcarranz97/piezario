@@ -417,7 +417,8 @@ the server owns its text: true for a server-only project and for every
 project of a hosted catalog; and false for one of its older changes, which
 are only read. `change` is the one shown, `head` the latest, and
 `released_change` and `release` what everybody uses; `origin_id` is the
-project itself when `id` is that of a change.
+project itself when `id` is that of a change. Each file has a `change` too:
+the one that last altered it, up to the one shown (FR-343).
 
 The grid, `GET /catalogs/{id}/projects`, leaves unreleased projects out and
 counts them in `unreleased_count`; `unreleased=true` includes them.

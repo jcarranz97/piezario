@@ -578,6 +578,7 @@ const en = {
     released: "released",
     unreleased: "unreleased",
     earlier: "earlier",
+    lastTouched: "Last changed in #{n}",
     trying: "Being tried",
     latest: "the latest",
     releases: "Releases",

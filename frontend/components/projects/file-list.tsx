@@ -3,7 +3,7 @@ import { LuDownload, LuFlaskConical, LuUpload } from "react-icons/lu";
 
 import type { Dictionary } from "@/i18n/dictionaries/en";
 import type { ProjectFile, SliceSummary } from "@/lib/types";
-import { fileUrl, formatBytes } from "@/lib/urls";
+import { changesUrl, fileUrl, formatBytes } from "@/lib/urls";
 
 import { RemoveFileButton } from "./remove-file-button";
 
@@ -50,11 +50,14 @@ export function FileList({
   files,
   dict,
   slug,
+  originId,
   readOnly = false,
 }: {
   files: ProjectFile[];
   dict: Dictionary;
   slug?: string;
+  /** The project itself, to link each file's last change. */
+  originId?: string;
   /** An earlier change: nothing is removed from it. */
   readOnly?: boolean;
 }) {
@@ -85,13 +88,25 @@ export function FileList({
                 >
                   <LuDownload className="size-4 shrink-0 text-muted" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{f.rel_path}</span>
-                  {f.origin === "upload" && (
+                  {f.origin === "upload" && f.change === null && (
                     <LuUpload className="size-3.5 shrink-0 text-muted" aria-label={t.uploaded}>
                       <title>{t.uploaded}</title>
                     </LuUpload>
                   )}
-                  <span className="shrink-0 text-xs text-muted">{formatBytes(f.size_bytes)}</span>
                 </a>
+                {slug && originId && f.change !== null && (
+                  <Link
+                    href={changesUrl(slug, originId, f.change)}
+                    className="shrink-0 rounded-md px-1 py-1.5 text-xs tabular-nums text-muted hover:bg-default hover:text-foreground"
+                    title={dict.changes.lastTouched.replace("{n}", String(f.change))}
+                    aria-label={`${f.rel_path}: ${dict.changes.lastTouched.replace("{n}", String(f.change))}`}
+                  >
+                    #{f.change}
+                  </Link>
+                )}
+                <span className="shrink-0 px-1 text-right text-xs tabular-nums text-muted">
+                  {formatBytes(f.size_bytes)}
+                </span>
                 {slug && SLICEABLE.test(f.rel_path) && (
                   <Link
                     href={`/${slug}/lab?kind=project&file=${f.id}`}

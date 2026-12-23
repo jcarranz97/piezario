@@ -410,7 +410,7 @@ purge unless asked to.
 
 ## Related requirements
 
-Changes, releases and the tool: §3.17 (FR-326 – FR-342). Tokens: FR-285, FR-286.
+Changes, releases and the tool: §3.17 (FR-326 – FR-343). Tokens: FR-285, FR-286.
 Content-addressed storage: FR-084. Soft deletes and their exception:
 NFR-018. Tables:
 [`database-schema.md`](database-schema.md#changes-and-releases). Endpoints:

@@ -255,7 +255,13 @@ export default async function ProjectPage({
                     totalBytes={project.files.reduce((sum, f) => sum + f.size_bytes, 0)}
                   />
                 )}
-                <FileList files={project.files} dict={dict} slug={catalog.slug} readOnly={readOnly} />
+                <FileList
+                  files={project.files}
+                  dict={dict}
+                  slug={catalog.slug}
+                  originId={project.origin_id}
+                  readOnly={readOnly}
+                />
               </div>
             </Card.Content>
           </Card>

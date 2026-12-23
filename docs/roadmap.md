@@ -431,6 +431,7 @@ Releases:
 - [x] Release with notes, seeing what goes in; several projects at once;
       an older change, to take a release back (FR-342)
 - [x] What was generated, sliced and printed while trying comes along
+- [x] Each file shows the change that last altered it (FR-343)
 
 Tokens and pushing:
 

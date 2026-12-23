@@ -228,6 +228,8 @@ export type ProjectFile = {
   origin: "upload" | "github" | "generated";
   /** What a `.3mf`'s slicer recorded; null until the worker reads it. */
   slice: SliceSummary | null;
+  /** The change that last altered it; null when git keeps the history. */
+  change: number | null;
 };
 
 export type SliceSummary = {

@@ -407,6 +407,8 @@ to the release.
   it with `useShowChange()`.
 - An earlier change is read, sliced and printed, but not edited: **Go back
   to this change** makes a new one from it.
+- Each file shows the change that last altered it, up to the one shown, as
+  a link to that change (FR-343).
 - An unreleased project is out of the grid, with a checkbox to include
   them, like the archived ones.
 

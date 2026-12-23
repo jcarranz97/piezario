@@ -7,8 +7,8 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.audit_log.models import ActionChannel
 from app.changes.models import ChangeEvent, ProjectChange, ProjectChangeFile
@@ -79,6 +79,34 @@ def change_files(db: Session, change_id: uuid.UUID) -> list[ProjectChangeFile]:
             .order_by(ProjectChangeFile.rel_path)
         )
     )
+
+
+def last_touched(db: Session, project_id: uuid.UUID, upto: int) -> dict[str, int]:
+    """The change that last altered each path, up to one of them (FR-343).
+
+    A path the change before did not have, or had with other bytes.
+    """
+    before, was = aliased(ProjectChange), aliased(ProjectChangeFile)
+    rows = db.execute(
+        select(ProjectChangeFile.rel_path, func.max(ProjectChange.number))
+        .join(ProjectChange, ProjectChange.id == ProjectChangeFile.change_id)
+        .outerjoin(
+            before,
+            (before.project_id == ProjectChange.project_id)
+            & (before.number == ProjectChange.number - 1),
+        )
+        .outerjoin(
+            was,
+            (was.change_id == before.id) & (was.rel_path == ProjectChangeFile.rel_path),
+        )
+        .where(
+            ProjectChange.project_id == project_id,
+            ProjectChange.number <= upto,
+            was.content_hash.is_distinct_from(ProjectChangeFile.content_hash),
+        )
+        .group_by(ProjectChangeFile.rel_path)
+    )
+    return {row[0]: row[1] for row in rows}
 
 
 def find(db: Session, project_id: uuid.UUID, number: int) -> ProjectChange | None:

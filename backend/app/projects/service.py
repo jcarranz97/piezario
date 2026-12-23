@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.catalogs.exceptions import CatalogNotFoundError
 from app.catalogs.models import Catalog, SourceType
+from app.changes import history
 from app.dependencies import CallerInfo
 from app.imports.kinds import KIND_ORDER, FileKind
 from app.permissions import require_member
@@ -270,6 +271,11 @@ def _slice(s: SliceSummary | None) -> SliceOut | None:
 def _detail(db: Session, p: Project) -> ProjectDetail:
     db.refresh(p)  # numbers as the database rounds them
     files = _files(db, p.id)
+    changes = _changes(db, p)
+    if shown := changes.get("change"):
+        touched = history.last_touched(db, p.origin_id, shown)
+        for f in files:
+            f.change = touched.get(f.rel_path)
     printable = {p.id} if any(f.kind in PRINTABLE for f in files) else set()
     sold = listings.of(db, [p.origin_id])[p.origin_id]
     return ProjectDetail(
@@ -277,7 +283,7 @@ def _detail(db: Session, p: Project) -> ProjectDetail:
         # An older change is only to be read, and gone back to.
         editable=is_editable(db, p) and _is_latest(db, p),
         origin_id=p.origin_id,
-        **_changes(db, p),
+        **changes,
         body=p.body,
         status=p.status,
         materials=p.materials,

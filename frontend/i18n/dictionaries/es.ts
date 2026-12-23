@@ -582,6 +582,7 @@ const es: Dictionary = {
     released: "publicada",
     unreleased: "sin publicar",
     earlier: "anterior",
+    lastTouched: "Cambió por última vez en el #{n}",
     trying: "En pruebas",
     latest: "el último",
     releases: "Publicaciones",

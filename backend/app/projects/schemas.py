@@ -144,6 +144,8 @@ class FileOut(BaseModel):
     size_bytes: int
     origin: FileOrigin
     slice: SliceOut | None = None
+    # The change that last altered it; null when a repository keeps its history.
+    change: int | None = None
 
 
 class ProjectDetail(ProjectCard):
