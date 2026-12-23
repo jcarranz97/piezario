@@ -544,6 +544,7 @@ const en = {
       move: "Renamed or moved",
       push: "Pushed from the terminal",
       restore: "Back to version {n}",
+      restore_file: "Files brought back from version {n}",
     } as Record<string, string>,
     added: "new",
     changed: "changed",

@@ -40,6 +40,7 @@ class VersionEvent(enum.StrEnum):
     MOVE = "move"
     PUSH = "push"
     RESTORE = "restore"
+    RESTORE_FILE = "restore_file"  # some of an old version, not all of it
 
 
 class ProjectVersion(Base):

@@ -389,7 +389,7 @@ def test_going_back_makes_a_version(client, world):
     world.push({"README.md": b"# Other", "duck.py": b"x = 1\n"}, 1, pid)
     url = f"/api/v1/projects/{pid}/versions/1/restore"
     one = client.post(url, headers=world.session, json={"paths": ["duck.3mf"]}).json()
-    assert (one["number"], one["restored_from"], one["event"]) == (3, 1, "restore")
+    assert (one["number"], one["restored_from"], one["event"]) == (3, 1, "restore_file")
     assert set(world.files(pid)) == {"README.md", "duck.py", "duck.3mf"}
     gone = client.post(url, headers=world.session, json={"paths": ["nope"]})
     assert gone.status_code == 404

@@ -7,8 +7,8 @@ import type { Version, VersionChanges } from "@/lib/types";
 /** A version in words: its description, or what made it. */
 export function versionTitle(v: Version, dict: Dictionary): string {
   const t = dict.versions;
-  if (v.event === "restore" && !v.message) return t.events.restore.replace("{n}", String(v.restored_from ?? ""));
-  return v.message.split("\n")[0] || t.events[v.event] || v.event;
+  const made = t.events[v.event]?.replace("{n}", String(v.restored_from ?? ""));
+  return v.message.split("\n")[0] || made || v.event;
 }
 
 /** Where it came from, its marks. */

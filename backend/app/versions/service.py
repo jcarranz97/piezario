@@ -355,7 +355,7 @@ def restore(
     made = history.record(
         db,
         project,
-        VersionEvent.RESTORE,
+        VersionEvent.RESTORE if body.paths is None else VersionEvent.RESTORE_FILE,
         user_id=caller.user.id,
         channel=caller.channel,
         restored_from=number,

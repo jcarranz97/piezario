@@ -548,6 +548,7 @@ const es: Dictionary = {
       move: "Cambió de nombre o de lugar",
       push: "Enviado desde la terminal",
       restore: "Vuelta a la versión {n}",
+      restore_file: "Archivos recuperados de la versión {n}",
     } as Record<string, string>,
     added: "nuevo",
     changed: "cambiado",
