@@ -950,7 +950,8 @@ catalog from a folder on their computer; see
   refused, changing nothing, when the project has moved on. It must take
   effect whole or not at all.
 - **FR-333**: A push must send only the content the catalog lacks, and
-  an interrupted transfer must resume.
+  an interrupted transfer must resume. A member must be able to push only
+  some of the files they changed.
 - **FR-334**: A file deleted or renamed must be recorded as such. It must
   stay in the versions that had it.
 - **FR-335**: The platform must ship a command-line tool that clones a

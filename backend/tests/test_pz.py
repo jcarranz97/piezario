@@ -307,6 +307,98 @@ def test_every_change_is_told_and_pushed(world):
     assert "terminal" in world.run("log", "ducks/robot")
 
 
+def test_only_some_files_are_pushed(world):
+    _clone(world)
+    robot = world.clone / "ducks/robot"
+    write(robot, "robot.py", "beak = 2\n")
+    write(robot, "draft.md", "not yet")
+    write(robot, "README.md", README.replace("A robot.", "Changed."))
+    world.run("mv", "robot.3mf", "plate.3mf", cwd=robot)
+    write(robot, "plate.3mf", "edited")
+    (robot / "front.png").unlink()
+    write(world.clone, "tag/README.md", "# Other\n")
+
+    def stored() -> set[str]:
+        return {f["rel_path"] for f in world.project("ducks/robot")["files"]}
+
+    (sent,) = world.ask("push", "robot.py", "-m", "Script", cwd=robot)["projects"]
+    assert (sent["version"], sent["files_sent"]) == (2, 1)
+    assert sent["changes"]["changed"] == ["robot.py"]
+    assert stored() == {"README.md", "robot.py", "robot.3mf", "front.png"}
+    assert "A robot." in world.project("ducks/robot")["body"]
+    rows = {p["path"]: p["changes"] for p in world.ask("status")["projects"]}
+    assert set(rows) == {"ducks/robot", "tag"}
+    left = rows["ducks/robot"]
+    assert (left["added"], left["changed"]) == (["draft.md"], ["README.md"])
+    assert left["deleted"] == ["front.png"]
+    assert left["renamed"][0]["edited"]  # still known, though edited
+
+    # A deletion and a rename are chosen like anything else.
+    world.run("push", "front.png", "-m", "No picture", cwd=robot)
+    assert stored() == {"README.md", "robot.py", "robot.3mf"}
+    world.run("push", "plate.3mf", "-m", "Plate", cwd=robot)
+    assert stored() == {"README.md", "robot.py", "plate.3mf"}
+    p = world.project("ducks/robot")
+    page = world.web.get(f"/projects/{p['id']}/versions").json()
+    assert page["items"][0]["changes"]["renamed"][0]["from_path"] == "robot.3mf"
+
+    # A slip is told, and sends nothing.
+    out = world.run("push", "robot.py", "draft.md", "-m", "x", cwd=robot, code=1)
+    assert "has not changed" in out
+    assert world.project("ducks/robot")["version"] == 4
+    world.run("push", "--pick", "-m", "x", code=5)
+    world.run("push", "-m", "The rest")
+    assert world.ask("status")["projects"] == []
+    assert stored() == {"README.md", "robot.py", "plate.3mf", "draft.md"}
+
+    # Part of a new project: the rest is still to be sent.
+    write(world.clone, "cats/cat.py", "cat")
+    write(world.clone, "cats/later.md", "later")
+    world.run("new", "cats")
+    world.run("push", "cats/cat.py", "-m", "A cat")
+    (cat,) = world.ask("status")["projects"]
+    assert cat["changes"]["added"] == ["later.md"]
+
+
+def test_files_are_picked_from_a_list(world):
+    _clone(world)
+    write(world.clone, "ducks/robot/robot.py", "beak = 2\n")
+    write(world.clone, "ducks/robot/draft.md", "not yet")
+    write(world.clone, "tag/README.md", "# Other\n")
+
+    def answer(typed: str) -> tuple[int, str]:
+        """As a person at a terminal would."""
+        import pty
+
+        ours, theirs = pty.openpty()
+        os.write(ours, typed.encode())
+        done = subprocess.run(  # noqa: S603
+            [PZ, "push", "--pick", "-m", "Picked"],
+            cwd=world.clone,
+            env={"HOME": str(world.home), "PATH": os.environ["PATH"]},
+            stdin=theirs,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        os.close(ours)
+        os.close(theirs)
+        return done.returncode, done.stdout + done.stderr
+
+    code, shown = answer("q\n")
+    assert code == 5
+    assert "1  new       draft.md" in shown
+    assert world.project("ducks/robot")["version"] == 1
+    code, shown = answer("9\n2-3\n")
+    assert (code, "from 1 to 3" in shown) == (0, True)
+    assert world.project("tag")["version"] == 2
+    names = {f["rel_path"] for f in world.project("ducks/robot")["files"]}
+    assert "draft.md" not in names
+    (left,) = world.ask("status")["projects"]
+    assert left["changes"]["added"] == ["draft.md"]
+
+
 def test_deleting(world):
     _clone(world)
     world.run("rm", "ducks/robot/front.png")

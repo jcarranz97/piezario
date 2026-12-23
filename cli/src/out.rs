@@ -45,6 +45,24 @@ impl Out {
         self.progress("");
     }
 
+    /// Whether a person is there to answer.
+    pub fn can_ask(&self) -> bool {
+        !self.json && std::io::stdin().is_terminal()
+    }
+
+    /// What a person types on one line.
+    pub fn ask(&self, question: &str) -> Result<String> {
+        eprint!("{question}");
+        let _ = std::io::stderr().flush();
+        let mut line = String::new();
+        let read = std::io::stdin()
+            .lock()
+            .read_line(&mut line)
+            .map_err(|e| Error::failed(format!("Could not read the answer: {e}")))?;
+        // The end of the input is a no, never an empty answer.
+        Ok(if read == 0 { "q".into() } else { line })
+    }
+
     /// A yes, from `--yes` or from a person. Never asked of a program.
     pub fn confirm(&self, question: &str) -> Result<()> {
         if self.yes {
@@ -57,16 +75,10 @@ impl Out {
                 format!("{question} {why}"),
             )
         };
-        if self.json || !std::io::stdin().is_terminal() {
+        if !self.can_ask() {
             return Err(needed("Add --yes to go ahead."));
         }
-        eprint!("{question} [y/N] ");
-        let _ = std::io::stderr().flush();
-        let mut line = String::new();
-        std::io::stdin()
-            .lock()
-            .read_line(&mut line)
-            .map_err(|e| Error::failed(format!("Could not read the answer: {e}")))?;
+        let line = self.ask(&format!("{question} [y/N] "))?;
         if matches!(
             line.trim().to_lowercase().as_str(),
             "y" | "yes" | "s" | "si" | "sí"

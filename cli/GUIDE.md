@@ -6,7 +6,8 @@ no local commits. Edit files as in any folder, then push.
 
 1. Before starting: `pz pull`.
 2. See what you are about to send: `pz status --json`, `pz diff`.
-3. Send it: `pz push -m "What changed and why"`. Add a path to push one project.
+3. Send it: `pz push -m "What changed and why"`. Add paths to send
+   only those projects, folders or files.
    Each changed project gets a new version with that description.
 4. Exit code 3 means the server moved on. Run `pz pull` and push again. If a
    file changed on both sides, look at both (`pz diff --server <file>`) and ask

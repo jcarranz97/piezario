@@ -91,7 +91,11 @@ enum Command {
     },
     /// Send what changed, as a new version of each project
     Push {
+        /// Only these files, folders or projects; everything if left out
         paths: Vec<String>,
+        /// Show what changed and ask which files to send
+        #[arg(long, short)]
+        pick: bool,
         /// What changed and why
         #[arg(long, short)]
         message: String,
@@ -202,9 +206,10 @@ fn main() -> ExitCode {
         Command::Diff { paths, server } => files::diff(&out, &paths, server),
         Command::Push {
             paths,
+            pick,
             message,
             dry_run,
-        } => sync::push(&out, &paths, &message, dry_run),
+        } => sync::push(&out, &paths, &message, pick, dry_run),
         Command::Pull {
             paths,
             mine,

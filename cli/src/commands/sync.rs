@@ -159,20 +159,29 @@ struct Parcel {
     files: BTreeMap<String, Base>,
 }
 
-/// The whole list of files a push names: what is here, and what the server
-/// has that this clone leaves alone.
+/// The whole list of files a push names: the version it starts from, with
+/// the chosen changes and no other.
 fn listing(
     project: Option<&Project>,
     local: &BTreeMap<String, Local>,
-    left_out: impl Fn(&str) -> bool,
+    changes: &Changes,
 ) -> BTreeMap<String, Base> {
-    let mut out: BTreeMap<String, Base> = project
-        .into_iter()
-        .flat_map(|p| &p.files)
-        .filter(|(path, base)| base.absent || left_out(path))
-        .map(|(path, base)| (path.clone(), base.clone()))
-        .collect();
-    for (path, l) in local {
+    let mut out = project.map(|p| p.files.clone()).unwrap_or_default();
+    for (path, base) in &mut out {
+        // Made here again, just as it was: it is not left behind any more.
+        if local.get(path).is_some_and(|l| l.sha256 == base.sha256) {
+            base.absent = false;
+        }
+    }
+    for path in changes
+        .deleted
+        .iter()
+        .chain(changes.renamed.iter().map(|r| &r.from))
+    {
+        out.remove(path);
+    }
+    for path in sent_files(changes) {
+        let l = &local[path];
         out.insert(
             path.clone(),
             Base {
@@ -187,44 +196,110 @@ fn listing(
     out
 }
 
-pub fn push(out: &Out, paths: &[String], message: &str, dry_run: bool) -> Result<()> {
+/// The files whose content is new to the version.
+fn sent_files(c: &Changes) -> impl Iterator<Item = &String> {
+    c.added
+        .iter()
+        .chain(&c.changed)
+        .chain(c.renamed.iter().map(|r| &r.to))
+}
+
+/// Which of the numbered changes a person typed: "1 3-5", nothing for all.
+fn parse_choice(text: &str, last: usize) -> Option<BTreeSet<usize>> {
+    let text = text.trim();
+    if text.is_empty() || text == "all" {
+        return Some((1..=last).collect());
+    }
+    let mut out = BTreeSet::new();
+    for part in text.split([' ', ',']).filter(|p| !p.is_empty()) {
+        let (a, b) = part.split_once('-').unwrap_or((part, part));
+        let (a, b): (usize, usize) = (a.parse().ok()?, b.parse().ok()?);
+        if a == 0 || a > b || b > last {
+            return None;
+        }
+        out.extend(a..=b);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Show every change with a number, and ask which ones to send.
+fn pick(out: &Out, found: &[Parcel]) -> Result<BTreeSet<String>> {
+    if !out.can_ask() {
+        return Err(Error::new(
+            Kind::Confirm,
+            "NEEDS_CONFIRMATION",
+            "--pick asks, and nobody is there to answer. Name the files instead.",
+        ));
+    }
+    let mut all = Vec::new();
+    for p in found {
+        out.say(&p.path);
+        let words = [
+            ("new", &p.changes.added),
+            ("changed", &p.changes.changed),
+            ("deleted", &p.changes.deleted),
+        ];
+        let mut lines: Vec<(&str, String, &String)> = Vec::new();
+        for (word, files) in words {
+            lines.extend(files.iter().map(|f| (word, f.clone(), f)));
+        }
+        for r in &p.changes.renamed {
+            lines.push(("renamed", format!("{} -> {}", r.from, r.to), &r.to));
+        }
+        for (word, shown, path) in lines {
+            all.push(format!("{}/{path}", p.path));
+            out.say(format!("{:>4}  {word:<8}  {shown}", all.len()));
+        }
+    }
+    loop {
+        let typed = out.ask("Which ones? Numbers such as 1 3-5, Enter for all, q to stop: ")?;
+        if matches!(typed.trim(), "q" | "Q") {
+            return Err(Error::new(
+                Kind::Confirm,
+                "NEEDS_CONFIRMATION",
+                "Nothing was sent.",
+            ));
+        }
+        if let Some(chosen) = parse_choice(&typed, all.len()) {
+            return Ok(chosen.into_iter().map(|n| all[n - 1].clone()).collect());
+        }
+        out.note(format!("Type numbers from 1 to {}.", all.len()));
+    }
+}
+
+pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: bool) -> Result<()> {
     if message.trim().is_empty() {
         return Err(Error::failed("Say what changed: -m \"…\""));
     }
     let (mut ws, api) = connected()?;
     let from = here()?;
-    let mut parcels = Vec::new();
-    for id in ws.choose(&from, paths)? {
-        let Some((local, changes)) = look(&mut ws, &id)? else {
-            continue;
-        };
-        if changes.is_empty() {
-            continue;
-        }
-        let p = &ws.state.projects[&id];
-        parcels.push(Parcel {
-            path: p.path.clone(),
-            base: p.version,
-            files: listing(Some(p), &local, |rel| ws.leaves_out(&p.path, rel)),
-            id: Some(id),
-            local,
-            changes,
-        });
-    }
     let named: BTreeSet<String> = paths
         .iter()
         .map(|p| ws.locate(&from, p))
         .collect::<Result<_>>()?;
+    // What changed in the projects meant, all of it.
+    let mut found = Vec::new();
+    for id in ws.choose(&from, paths)? {
+        if let Some((local, changes)) = look(&mut ws, &id)? {
+            let p = &ws.state.projects[&id];
+            found.push(Parcel {
+                path: p.path.clone(),
+                base: p.version,
+                id: Some(id),
+                files: BTreeMap::new(),
+                local,
+                changes,
+            });
+        }
+    }
+    let inside = |rel: &str, folder: &str| {
+        folder.is_empty() || rel == folder || rel.starts_with(&format!("{folder}/"))
+    };
     let new: Vec<_> = ws
         .state
         .new
         .iter()
-        .filter(|f| {
-            named.is_empty()
-                || named
-                    .iter()
-                    .any(|n| n.is_empty() || *f == n || f.starts_with(&format!("{n}/")))
-        })
+        .filter(|f| named.is_empty() || named.iter().any(|n| inside(f, n) || inside(n, f)))
         .cloned()
         .collect();
     for folder in new {
@@ -232,10 +307,10 @@ pub fn push(out: &Out, paths: &[String], message: &str, dry_run: bool) -> Result
         if local.is_empty() {
             return Err(Error::failed(format!("{folder} has no files to send.")));
         }
-        parcels.push(Parcel {
+        found.push(Parcel {
             id: None,
             base: 0,
-            files: listing(None, &local, |_| false),
+            files: BTreeMap::new(),
             changes: Changes {
                 added: local.keys().cloned().collect(),
                 ..Changes::default()
@@ -244,11 +319,54 @@ pub fn push(out: &Out, paths: &[String], message: &str, dry_run: bool) -> Result
             local,
         });
     }
-    parcels.sort_by(|a, b| a.path.cmp(&b.path));
+    found.sort_by(|a, b| a.path.cmp(&b.path));
+    let total: usize = found.iter().map(|p| p.changes.paths().count()).sum();
+    // Then only the files that were named, or picked from the list.
+    let narrow = |found: &mut Vec<Parcel>, asked: &dyn Fn(&str) -> bool| {
+        for p in found.iter_mut() {
+            p.changes = p.changes.only(|f| asked(&format!("{}/{f}", p.path)));
+        }
+        found.retain(|p| !p.changes.is_empty());
+    };
+    if !named.is_empty() {
+        // A name that brings nothing is a slip, and must not pass in silence.
+        for n in &named {
+            let hit = found.iter().any(|p| {
+                p.path == *n
+                    || !p
+                        .changes
+                        .only(|f| inside(&format!("{}/{f}", p.path), n))
+                        .is_empty()
+            });
+            let a_file = ws.project_of(n).is_some_and(|(_, rest)| !rest.is_empty())
+                || ws.state.new.iter().any(|f| n != f && inside(n, f));
+            if !hit && a_file {
+                return Err(Error::failed(format!("{n} has not changed.")));
+            }
+        }
+        narrow(&mut found, &|f| named.iter().any(|n| inside(f, n)));
+    }
+    found.retain(|p| !p.changes.is_empty());
+    if choose && !found.is_empty() {
+        let chosen = pick(out, &found)?;
+        narrow(&mut found, &|f| chosen.contains(f));
+    }
+    let mut parcels = found;
+    for p in &mut parcels {
+        let project = p.id.as_ref().map(|id| &ws.state.projects[id]);
+        p.files = listing(project, &p.local, &p.changes);
+    }
+    let chosen: usize = parcels.iter().map(|p| p.changes.paths().count()).sum();
     if parcels.is_empty() {
         out.say("Nothing to push.");
         out.answer(&json!({ "projects": [] }));
         return ws.save();
+    }
+    if chosen < total {
+        out.note(format!(
+            "{} left for another push.",
+            count(total - chosen, "change")
+        ));
     }
     if dry_run {
         let mut rows = Vec::new();
@@ -321,10 +439,8 @@ pub fn push(out: &Out, paths: &[String], message: &str, dry_run: bool) -> Result
 
 fn send(out: &Out, api: &Api, ws: &mut Workspace, parcel: &Parcel, message: &str) -> Result<Value> {
     // By content: two files alike go once.
-    let by_hash: BTreeMap<&str, &str> = parcel
-        .local
-        .iter()
-        .map(|(path, l)| (l.sha256.as_str(), path.as_str()))
+    let by_hash: BTreeMap<&str, &str> = sent_files(&parcel.changes)
+        .map(|path| (parcel.local[path].sha256.as_str(), path.as_str()))
         .collect();
     let hashes: Vec<&str> = by_hash.keys().copied().collect();
     let missing = api.missing(&ws.state.catalog_id, &hashes)?;
@@ -379,13 +495,23 @@ fn send(out: &Out, api: &Api, ws: &mut Workspace, parcel: &Parcel, message: &str
     let done: crate::api::Pushed =
         api.post(&format!("/catalogs/{}/push", ws.state.catalog_id), &body)?;
     ws.state.new.remove(&parcel.path);
+    // Renames told of and not sent this time are still to be sent.
+    let renames = parcel
+        .id
+        .as_ref()
+        .and_then(|id| ws.state.projects.get(id))
+        .map(|p| p.renames.clone())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(to, old)| parcel.files.contains_key(old) && !parcel.files.contains_key(to))
+        .collect();
     ws.state.projects.insert(
         done.project_id.clone(),
         Project {
             path: done.path.clone(),
             version: done.version,
             files: parcel.files.clone(),
-            renames: BTreeMap::new(),
+            renames,
         },
     );
     let what = if done.created {
@@ -658,4 +784,20 @@ fn pull_one(
         },
     );
     Ok(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_is_numbers_and_ranges() {
+        let set = |v: &[usize]| Some(v.iter().copied().collect());
+        assert_eq!(parse_choice("", 3), set(&[1, 2, 3]));
+        assert_eq!(parse_choice("1 3-5", 5), set(&[1, 3, 4, 5]));
+        assert_eq!(parse_choice("2,1", 5), set(&[1, 2]));
+        for bad in ["0", "6", "4-2", "x", "1-", ","] {
+            assert_eq!(parse_choice(bad, 5), None, "{bad}");
+        }
+    }
 }

@@ -104,6 +104,11 @@ sequenceDiagram
   projects makes one version in each, with the same description. One
   refused does not stop the others.
 - **An identical push makes no version.**
+- **Part of the changes can be sent.** There is no staging area: the files
+  are named, or picked from a list, at the push itself. The version made
+  is the one before with those changes and no other, and the rest stays
+  as a local change for a later push. A name that has not changed is an
+  error, not a silence.
 - Bytes uploaded and never pushed are cleared after seven days.
 
 ### Deletions and renames
@@ -224,7 +229,7 @@ my-catalog/
 | `pz new <folder>` | Treat a folder of the clone as a new project; the first push creates it |
 | `pz status [path…]` | What changed here, which projects moved on the server, and folders that are in no project. `--offline` does not ask the server |
 | `pz diff [path…]` | The changes in text files. `--server` compares with the current version |
-| `pz push -m "…" [path…]` | Send every changed project, or those named |
+| `pz push -m "…" [path…]` | Send everything that changed, or only the projects, folders or files named. `--pick` shows the changes with numbers and asks which to send |
 | `pz pull [path…]` | Bring newer versions. `--mine`, `--theirs` |
 | `pz mv <from> <to>` · `pz rm <file…>` | Rename or delete files, on disk and in the next version. Given a project, `mv` moves it on the server at once |
 | `pz revert <path…>` | Undo what was not pushed: files go back to the version the clone has. It lists them and asks first. New files stay, as the server has no copy of them, unless `--new` says to delete them |

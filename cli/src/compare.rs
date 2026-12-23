@@ -23,6 +23,31 @@ pub struct Changes {
 }
 
 impl Changes {
+    /// Every path it speaks of; a rename by its new name.
+    pub fn paths(&self) -> impl Iterator<Item = &String> {
+        self.added
+            .iter()
+            .chain(&self.changed)
+            .chain(self.renamed.iter().map(|r| &r.to))
+            .chain(&self.deleted)
+    }
+
+    /// Only those asked for. A rename is one thing: either name brings it.
+    pub fn only(&self, asked: impl Fn(&str) -> bool) -> Self {
+        let pick = |v: &[String]| v.iter().filter(|p| asked(p)).cloned().collect();
+        Self {
+            added: pick(&self.added),
+            changed: pick(&self.changed),
+            renamed: self
+                .renamed
+                .iter()
+                .filter(|r| asked(&r.from) || asked(&r.to))
+                .cloned()
+                .collect(),
+            deleted: pick(&self.deleted),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.added.is_empty()
             && self.changed.is_empty()

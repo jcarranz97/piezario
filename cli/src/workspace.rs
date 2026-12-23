@@ -487,11 +487,9 @@ impl Workspace {
                 .filter(|(_, p)| rel.is_empty() || p.path.starts_with(&format!("{rel}/")))
                 .map(|(id, _)| id.clone())
                 .collect();
-            let new = self
-                .state
-                .new
-                .iter()
-                .any(|f| *f == rel || f.starts_with(&format!("{rel}/")));
+            let new = self.state.new.iter().any(|f| {
+                *f == rel || f.starts_with(&format!("{rel}/")) || rel.starts_with(&format!("{f}/"))
+            });
             if under.is_empty() && !new {
                 return Err(Error::failed(format!("There is no project at {text}.")));
             }
