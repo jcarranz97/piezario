@@ -823,6 +823,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#317-changes-releases-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.17 Changes, Releases &amp; Command Line
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -994,6 +1005,17 @@
     <span class="md-ellipsis">
       
         6.6 Project File Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#66a-project-change-and-release-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.6a Project Change and Release Schema
       
     </span>
   </a>
@@ -1468,6 +1490,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../architecture/changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../architecture/cost-model/" class="md-nav__link">
         
   
@@ -1657,6 +1707,9 @@ same catalog. It does four jobs:</p>
   catalog's own slicer presets, preview the G-code in the browser, and
   queue it on a printer in the house (§3.15, §3.16).</li>
 </ul>
+<p>A member works on it in the browser, or from a terminal with <strong><code>pz</code></strong>,
+which clones a catalog into a folder and pushes changes back as numbered
+versions (§3.17).</p>
 <p>Customers never use Piezario. They order and pay on a separate
 storefront; Piezario is where the order is then fulfilled. There are
 therefore no buyers, no paid access, no public pages and no social
@@ -1817,6 +1870,13 @@ the same piece.</p>
 <td>—</td>
 </tr>
 <tr>
+<td>Read a project's versions, go back to one, push</td>
+<td>—</td>
+<td>✓</td>
+<td>✓</td>
+<td>—</td>
+</tr>
+<tr>
 <td>Edit inventory and cost settings</td>
 <td>—</td>
 <td>✓</td>
@@ -1832,6 +1892,13 @@ the same piece.</p>
 </tr>
 <tr>
 <td>Add or remove members</td>
+<td>—</td>
+<td>—</td>
+<td>✓</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Purge old versions</td>
 <td>—</td>
 <td>—</td>
 <td>✓</td>
@@ -2423,13 +2490,14 @@ backend's own API, not a second implementation; see
 <ul>
 <li><strong>FR-284</strong>: The platform must ship an MCP server, deployed beside the
   backend, speaking the MCP streamable HTTP transport.</li>
-<li><strong>FR-285</strong>: Every MCP request must authenticate with a <strong>personal API
-  token</strong> belonging to a user, and must act as that user, with exactly
-  that user's catalog memberships. There must be no token that bypasses
+<li><strong>FR-285</strong>: Every request from the MCP server or from <code>pz</code> must
+  authenticate with a <strong>personal API token</strong> belonging to a user, and
+  must act as that user, with exactly that user's catalog memberships. There must be no token that bypasses
   membership.</li>
 <li><strong>FR-286</strong>: A user must be able to create, name, list and revoke their
-  own API tokens in the web UI. A token must be shown in full exactly
-  once, at creation, and stored hashed.</li>
+  own API tokens in the web UI, saying whether each is for the terminal
+  or for the bot. A token must be shown in full exactly once, at
+  creation, and stored hashed.</li>
 <li><strong>FR-287</strong>: The MCP server must offer read tools for: listing the
   user's catalogs; searching projects; reading a project's facts, files
   and cost card; listing filaments and supplies with their unit prices;
@@ -2567,6 +2635,77 @@ can take, and never onto a bed nobody has cleared.</p>
   from the Printers tab, where the printer has one. Pictures are fetched
   only while somebody watches and none is kept afterwards.</li>
 </ul>
+<h3 id="317-changes-releases-command-line">3.17 Changes, Releases &amp; Command Line</h3>
+<p>A project the server owns keeps its history, is tried before everybody
+gets it, and can be worked on from a folder on a member's computer; see
+<a href="../architecture/changes-releases-and-cli/"><code>architecture/changes-releases-and-cli.md</code></a>.</p>
+<ul>
+<li><strong>FR-326</strong>: Whatever alters the files of a project the server owns must
+  make a new <strong>change</strong>, wherever it comes from: a push, a README or a
+  price saved, an upload, a deletion, a slice saved into the project. A
+  project whose text a repository owns must have none: git is its history.</li>
+<li><strong>FR-327</strong>: A change must hold the project's complete list of files,
+  its number within the project, its author, its time, where it came
+  from and a description. What the web makes must be described
+  automatically. A file that did not change must not take more space.</li>
+<li><strong>FR-328</strong>: The project page must lead to its changes and releases, with
+  what each change added, changed, renamed and removed, and must let a
+  member read a text file of any change, compare it with another's, and
+  download a file or the whole change.</li>
+<li><strong>FR-329</strong>: A member must be able to go back to a change, or bring
+  back one of its files. It must make a new change and discard none.</li>
+<li><strong>FR-330</strong>: A member must be able to edit a change's description, and
+  mark a change to be <strong>kept</strong>.</li>
+<li><strong>FR-331</strong>: An owner must be able to <strong>purge</strong> old changes, chosen by
+  date, by how many to leave, and by project. It must report what would
+  go and the space freed before doing it. It must delete the heavy files
+  and, only when asked, scripts and documents; the change's record and
+  file list must stay. It must never touch the latest change, one that is
+  or was released, a kept one, or content anything else still uses.</li>
+<li><strong>FR-332</strong>: A push must name the change it started from, and must be
+  refused, changing nothing, when there is a newer one. It must take
+  effect whole or not at all.</li>
+<li><strong>FR-333</strong>: A push must send only the content the catalog lacks, and
+  an interrupted transfer must resume. A member must be able to push only
+  some of the files they changed.</li>
+<li><strong>FR-334</strong>: A file deleted or renamed must be recorded as such. It must
+  stay in the changes that had it.</li>
+<li><strong>FR-335</strong>: The platform must ship a command-line tool that clones a
+  catalog the server owns, whole or in part, into a folder; creates
+  projects; pushes and pulls; undoes what was not pushed; and reads,
+  compares, restores and releases changes.</li>
+<li><strong>FR-336</strong>: The tool must never overwrite work silently: a file changed
+  on both sides must stop a pull until the member chooses a side. A file
+  that was not downloaded must not be taken for a deleted one.</li>
+<li><strong>FR-337</strong>: The tool must leave out files matching the clone's
+  <code>.pzignore</code>. An ignored file must be neither sent nor deleted on the
+  server.</li>
+<li><strong>FR-338</strong>: The tool must be usable by an AI agent: machine-readable
+  output, a dry run, documented exit codes, no question when nobody is
+  there to answer, and a confirmation before a push that deletes most of
+  a project.</li>
+<li><strong>FR-339</strong>: An API token must not manage accounts, passwords or tokens,
+  and must not start, pause, resume or cancel a print, nor confirm that a
+  bed is clear.</li>
+<li><strong>FR-340</strong>: A change must reach nobody but those who ask for it until a
+  member makes a <strong>release</strong> of it, with its own number and notes. The
+  grid, the project page, prices, kits, generators, the Lab and the
+  command line must use the latest release by default. A project never
+  released must stay out of the grid unless asked for. Moving, archiving
+  and deleting a project, its shop links and its saved defaults must take
+  effect at once.</li>
+<li><strong>FR-341</strong>: A member must be able to pick any change or release of a
+  project and use it in full: its page, price, generator, slicing and
+  printing. Its page must say that it is not what the others have. It
+  must appear in no listing. What was generated, sliced and printed with
+  it must be the project's once it is released.</li>
+<li><strong>FR-342</strong>: Releasing must show every change that goes in, and the
+  projects it reads files from that have something unreleased. It must
+  accept any change, an older one included, and several projects at once,
+  all or none.</li>
+<li><strong>FR-343</strong>: Each file on a project's page must show the change that last
+  altered it, up to the change shown, and lead to it.</li>
+</ul>
 <h2 id="4-non-functional-requirements">4. Non-Functional Requirements</h2>
 <h3 id="41-performance">4.1 Performance</h3>
 <ul>
@@ -2643,7 +2782,9 @@ away, a leaked token — not against hostile tenants.</p>
 <ul>
 <li><strong>NFR-017</strong>: A failed sync, a failed upload or a failed job must never
   leave a catalog in a partially imported state.</li>
-<li><strong>NFR-018</strong>: Deletes must be soft throughout.</li>
+<li><strong>NFR-018</strong>: Deletes must be soft throughout, with two exceptions:
+  generated output that expires or that a member deletes (FR-279,
+  FR-307), and an owner's purge of old changes (FR-331).</li>
 <li><strong>NFR-019</strong>: The database must be the single source of truth for what
   a catalog contains. File storage holds bytes; it is never scanned to
   answer a question.</li>
@@ -2812,29 +2953,66 @@ away, a leaked token — not against hostile tenants.</p>
 <li><code>(project_id, rel_path)</code> unique among active rows.</li>
 <li>Rows with the same <code>content_hash</code> share one stored object (FR-084).</li>
 </ul>
-<h3 id="67-slice-summary-schema">6.7 Slice Summary Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>- id: UUID
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>- project_file_id: UUID (FK ProjectFile, required)
+<h3 id="66a-project-change-and-release-schema">6.6a Project Change and Release Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>change:
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>- id: UUID
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>- project_id: UUID (FK Project, required)
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>- rel_path: String
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>- grams: Numeric (nullable)
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>- seconds: Integer (nullable)
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>- filaments: JSONB  [{ type, grams, color }]
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>- printer: String (nullable)
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>- nozzle: String (nullable)
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>- active: Boolean
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>- number: Integer (from 1, unique per project)
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>- path: String (the project's path then)
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>- event: String (what made it)
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>- message: Text
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>- author_user_id: UUID (FK User, nullable)
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>- channel: Enum (web, cli, mcp, sync, system)
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>- restored_from: Integer (nullable)
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>- kept: Boolean
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>- purged_at: DateTime (nullable)
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>- created_at: DateTime
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>files, one per file of the project:
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>- rel_path: String (unique per change)
+<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>- kind, is_output, size_bytes, content_hash, storage_key: as Project File
+<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a>- renamed_from: String (nullable)
+<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a>- purged: Boolean
+<a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>
+<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>release:
+<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>- id: UUID
+<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>- project_id: UUID (FK Project, required)
+<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>- number: Integer (from 1, unique per project)
+<a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a>- change: Integer (a number of the same project)
+<a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a>- notes: Text
+<a id="__codelineno-6-27" name="__codelineno-6-27" href="#__codelineno-6-27"></a>- author_user_id, channel, created_at: as a change
+</code></pre></div>
+<p>Invariants:</p>
+<ul>
+<li>A project's <code>head</code> is the highest change it has. Its active files are
+  exactly those of its <code>released_change</code>, and it has none while that is
+  null.</li>
+<li>Only a change's <code>message</code>, <code>kept</code> and the purge marks ever change. A
+  release never does.</li>
+</ul>
+<h3 id="67-slice-summary-schema">6.7 Slice Summary Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>- id: UUID
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>- project_file_id: UUID (FK ProjectFile, required)
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>- project_id: UUID (FK Project, required)
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>- rel_path: String
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>- grams: Numeric (nullable)
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>- seconds: Integer (nullable)
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>- filaments: JSONB  [{ type, grams, color }]
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>- printer: String (nullable)
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>- nozzle: String (nullable)
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>- active: Boolean
 </code></pre></div>
 <p>Invariants:</p>
 <ul>
 <li>At most one active row per <code>(project_id, rel_path)</code>.</li>
 </ul>
 <h3 id="68-project-component-schema">6.8 Project Component Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>- id: UUID
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>- parent_project_id: UUID (FK Project, required)
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>- component_project_id: UUID (FK Project, required)
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>- quantity: Integer (&gt;= 1)
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>- include_parts: String[] (subset of supplies, labor, packaging, shipping)
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>- active: Boolean
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>- id: UUID
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>- parent_project_id: UUID (FK Project, required)
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>- component_project_id: UUID (FK Project, required)
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>- quantity: Integer (&gt;= 1)
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>- include_parts: String[] (subset of supplies, labor, packaging, shipping)
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>- active: Boolean
 </code></pre></div>
 <p>Invariants:</p>
 <ul>
@@ -2844,12 +3022,12 @@ away, a leaked token — not against hostile tenants.</p>
 <li>Both projects belong to the same catalog (FR-101).</li>
 </ul>
 <h3 id="69-project-supply-line-schema">6.9 Project Supply Line Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>- id: UUID
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>- project_id: UUID (FK Project, required)
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>- supply_key: String (the identifier, resolved against the catalog)
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>- quantity: Numeric (&gt; 0)
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>- line_kind: Enum (supply, packaging)
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>- active: Boolean
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>- id: UUID
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>- project_id: UUID (FK Project, required)
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>- supply_key: String (the identifier, resolved against the catalog)
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>- quantity: Numeric (&gt; 0)
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>- line_kind: Enum (supply, packaging)
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>- active: Boolean
 </code></pre></div>
 <p>Invariants:</p>
 <ul>
@@ -2859,45 +3037,45 @@ away, a leaked token — not against hostile tenants.</p>
   must degrade to an unresolved line, not fail (FR-128).</li>
 </ul>
 <h3 id="610-cost-settings-schema">6.10 Cost Settings Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>- id: UUID
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>- catalog_id: UUID (FK Catalog, unique)
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>- currency: String (default '$')
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>- filament_per_kg: Numeric (nullable)
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>- filament_per_kg_by_type: JSONB (uppercased material -&gt; rate)
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>- failure_risk_low / _medium / _high: Numeric (1.1 / 1.3 / 1.7)
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>- printer_price: Numeric (nullable)
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>- maintenance_cost: Numeric (nullable)
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>- lifespan_hours: Numeric (nullable)
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>- power_watts: Numeric (nullable)
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>- electricity_per_kwh: Numeric (nullable)
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>- labor_per_hour: Numeric (nullable; falls back to 20 at use)
-<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>- shipping_cost: Numeric (nullable)
-<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>- markup_percent: Numeric (nullable)
-<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a>- tax_percent: Numeric (nullable)
-<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>- updated_at: DateTime
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>- id: UUID
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>- catalog_id: UUID (FK Catalog, unique)
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>- currency: String (default '$')
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>- filament_per_kg: Numeric (nullable)
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>- filament_per_kg_by_type: JSONB (uppercased material -&gt; rate)
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>- failure_risk_low / _medium / _high: Numeric (1.1 / 1.3 / 1.7)
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>- printer_price: Numeric (nullable)
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>- maintenance_cost: Numeric (nullable)
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>- lifespan_hours: Numeric (nullable)
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>- power_watts: Numeric (nullable)
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>- electricity_per_kwh: Numeric (nullable)
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>- labor_per_hour: Numeric (nullable; falls back to 20 at use)
+<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>- shipping_cost: Numeric (nullable)
+<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a>- markup_percent: Numeric (nullable)
+<a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a>- tax_percent: Numeric (nullable)
+<a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a>- updated_at: DateTime
 </code></pre></div>
 <h3 id="611-filament-schema">6.11 Filament Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>- id: UUID
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>- catalog_id: UUID (FK Catalog, required)
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>- key: String (lower-kebab, unique per catalog)
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>- name: String
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>- material: String (nullable)
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>- brand: String (nullable)
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>- price_per_kg: Numeric (nullable)
-<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>- notes: Text (nullable)
-<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>- colors: JSONB  [{ name, hex }]
-<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>- active: Boolean
-</code></pre></div>
-<h3 id="612-supply-schema">6.12 Supply Schema</h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>- id: UUID
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>- catalog_id: UUID (FK Catalog, required)
 <a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>- key: String (lower-kebab, unique per catalog)
 <a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>- name: String
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>- unit: String (default 'piece')
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>- category: String (nullable)
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>- description: Text (nullable)
-<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>- image_asset_id: UUID (nullable)
-<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>- active: Boolean
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>- material: String (nullable)
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>- brand: String (nullable)
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>- price_per_kg: Numeric (nullable)
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>- notes: Text (nullable)
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>- colors: JSONB  [{ name, hex }]
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a>- active: Boolean
+</code></pre></div>
+<h3 id="612-supply-schema">6.12 Supply Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>- id: UUID
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>- catalog_id: UUID (FK Catalog, required)
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>- key: String (lower-kebab, unique per catalog)
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>- name: String
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>- unit: String (default 'piece')
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>- category: String (nullable)
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>- description: Text (nullable)
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>- image_asset_id: UUID (nullable)
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>- active: Boolean
 </code></pre></div>
 <p>Invariants:</p>
 <ul>
@@ -2905,51 +3083,52 @@ away, a leaked token — not against hostile tenants.</p>
   (FR-118).</li>
 </ul>
 <h3 id="613-supply-purchase-schema">6.13 Supply Purchase Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>- id: UUID
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>- supply_id: UUID (FK Supply, required)
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>- purchased_on: Date (nullable)
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>- url: String (nullable; http/https only)
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>- notes: Text (nullable)
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>- package_price: Numeric (nullable)
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>- package_quantity: Numeric (nullable, &gt; 0)
-<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>- counts_toward_price: Boolean (default true)
-<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>- active: Boolean
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>- id: UUID
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>- supply_id: UUID (FK Supply, required)
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>- purchased_on: Date (nullable)
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>- url: String (nullable; http/https only)
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>- notes: Text (nullable)
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>- package_price: Numeric (nullable)
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>- package_quantity: Numeric (nullable, &gt; 0)
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>- counts_toward_price: Boolean (default true)
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>- active: Boolean
 </code></pre></div>
 <h3 id="614-audit-log-schema">6.14 Audit Log Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>- id: UUID
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>- actor_user_id: UUID (FK User, nullable)
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>- catalog_id: UUID (FK Catalog, nullable)
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>- channel: Enum (web, mcp, sync, system)
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>- action: String
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>- target_type: String
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>- target_id: UUID
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>- details: JSONB
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>- created_at: DateTime
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>- id: UUID
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>- actor_user_id: UUID (FK User, nullable)
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>- catalog_id: UUID (FK Catalog, nullable)
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>- channel: Enum (web, cli, mcp, sync, system)
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>- action: String
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>- target_type: String
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>- target_id: UUID
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>- details: JSONB
+<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a>- created_at: DateTime
 </code></pre></div>
 <p>Append-only. No <code>active</code>, no <code>updated_at</code>, never edited or deleted.</p>
 <h3 id="615-api-token-schema">6.15 API Token Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>- id: UUID
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>- user_id: UUID (FK User, required)
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>- name: String
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>- token_hash: String (sha256; the token itself is shown once)
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>- prefix: String (first characters, for recognizing it in a list)
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>- last_used_at: DateTime (nullable)
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>- revoked_at: DateTime (nullable)
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>- created_at: DateTime
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>- id: UUID
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>- user_id: UUID (FK User, required)
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>- name: String
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>- token_hash: String (sha256; the token itself is shown once)
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>- prefix: String (first characters, for recognizing it in a list)
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>- channel: Enum (cli, mcp): what it is for, and how its writes are audited
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>- last_used_at: DateTime (nullable)
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a>- revoked_at: DateTime (nullable)
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a>- created_at: DateTime
 </code></pre></div>
 <h3 id="616-customizer-run-schema">6.16 Customizer Run Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>- id: UUID
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>- project_id: UUID (FK Project, required)
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>- requested_by: UUID (FK User, required)
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>- channel: Enum (web, mcp)
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>- cache_key: String (sha256 of revision, input hashes, runtime, argv)
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a>- params: JSONB
-<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>- status: Enum (queued, running, done, failed)
-<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a>- error: Text (nullable)
-<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a>- started_at: DateTime (nullable)
-<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a>- finished_at: DateTime (nullable)
-<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a>- last_downloaded_at: DateTime (nullable)
-<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a>- created_at: DateTime
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>- id: UUID
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>- project_id: UUID (FK Project, required)
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>- requested_by: UUID (FK User, required)
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>- channel: Enum (web, mcp)
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>- cache_key: String (sha256 of revision, input hashes, runtime, argv)
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>- params: JSONB
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>- status: Enum (queued, running, done, failed)
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>- error: Text (nullable)
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a>- started_at: DateTime (nullable)
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a>- finished_at: DateTime (nullable)
+<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a>- last_downloaded_at: DateTime (nullable)
+<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a>- created_at: DateTime
 </code></pre></div>
 <p>Invariants:</p>
 <ul>
@@ -2958,73 +3137,73 @@ away, a leaked token — not against hostile tenants.</p>
 <li>One <code>done</code> run per <code>cache_key</code>; later requests reuse it.</li>
 </ul>
 <h3 id="617-slicer-preset-schema">6.17 Slicer Preset Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>- id: UUID
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>- catalog_id: UUID (FK Catalog, required)
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>- family: Enum (snapmaker-orca, bambu-studio)
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>- kind: Enum (machine, process, filament)
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>- name: String
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>- scope: String (the folder under the family: default, account)
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>- inherits: String (nullable)
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>- asset_id: UUID (FK CatalogAsset in the profiles tree; null for a slicer's system preset)
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a>- resolved: JSONB (nullable; printer model, nozzle, layer height, filament type, colour)
-<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a>- resolve_error: Text (nullable)
-<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a>- active: Boolean
-</code></pre></div>
-<h3 id="618-slice-job-schema">6.18 Slice Job Schema</h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>- id: UUID
 <a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>- catalog_id: UUID (FK Catalog, required)
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>- input: project file or customizer run file (one of, required)
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>- slicer_version_id: UUID (FK SlicerVersion, required)
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>- requested_by: UUID (FK User, required)
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>- family: Enum
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>- presets: JSONB (machine, process, filament per slot, spool per slot)
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>- plate: Integer (0 = all)
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>- cache_key: String
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>- status: Enum (queued, running, done, failed)
-<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>- error: Text (nullable)
-<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a>- log_tail: Text (nullable)
-<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>- summary_id: UUID (FK SliceSummary, nullable)
-<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a>- started_at, finished_at, last_used_at, expired_at: DateTime (nullable)
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>- family: Enum (snapmaker-orca, bambu-studio)
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>- kind: Enum (machine, process, filament)
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>- name: String
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>- scope: String (the folder under the family: default, account)
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>- inherits: String (nullable)
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>- asset_id: UUID (FK CatalogAsset in the profiles tree; null for a slicer's system preset)
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>- resolved: JSONB (nullable; printer model, nozzle, layer height, filament type, colour)
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>- resolve_error: Text (nullable)
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>- active: Boolean
+</code></pre></div>
+<h3 id="618-slice-job-schema">6.18 Slice Job Schema</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>- id: UUID
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>- catalog_id: UUID (FK Catalog, required)
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>- input: project file or customizer run file (one of, required)
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>- slicer_version_id: UUID (FK SlicerVersion, required)
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>- requested_by: UUID (FK User, required)
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>- family: Enum
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>- presets: JSONB (machine, process, filament per slot, spool per slot)
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>- plate: Integer (0 = all)
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>- cache_key: String
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a>- status: Enum (queued, running, done, failed)
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a>- error: Text (nullable)
+<a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a>- log_tail: Text (nullable)
+<a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a>- summary_id: UUID (FK SliceSummary, nullable)
+<a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a>- started_at, finished_at, last_used_at, expired_at: DateTime (nullable)
 </code></pre></div>
 <h3 id="618a-slicer-version-schema">6.18a Slicer Version Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>- id: UUID
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>- family: Enum (snapmaker-orca, bambu-studio)
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>- version: String
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>- source_url: String (the upstream release asset)
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>- sha256: String (computed; checked against upstream's when published)
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>- status: Enum (installing, testing, installed, active, failed, removed)
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>- test_result: JSONB (nullable; time, grams, unresolved presets)
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>- error: Text (nullable)
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>- installed_by: UUID (FK User), installed_at, activated_at: DateTime (nullable)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>- id: UUID
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>- family: Enum (snapmaker-orca, bambu-studio)
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>- version: String
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>- source_url: String (the upstream release asset)
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>- sha256: String (computed; checked against upstream's when published)
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>- status: Enum (installing, testing, installed, active, failed, removed)
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>- test_result: JSONB (nullable; time, grams, unresolved presets)
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>- error: Text (nullable)
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>- installed_by: UUID (FK User), installed_at, activated_at: DateTime (nullable)
 </code></pre></div>
 <p>Invariant: at most one <code>active</code> version per family.</p>
 <h3 id="619-printer-schema">6.19 Printer Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>- id: UUID
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>- catalog_id: UUID (FK Catalog, required)
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>- name: String
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>- kind: Enum (bambu, moonraker)
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>- model: String
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>- nozzle_mm: Numeric
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>- address: String
-<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>- serial: String (nullable)
-<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>- credentials: Bytes (encrypted, nullable)
-<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>- status: JSONB (state, job, progress, layer, remaining, temperatures, filaments, error)
-<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>- status_at: DateTime (nullable)
-<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>- bed_clear: Boolean (false after every finished, failed or cancelled print)
-<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a>- active: Boolean
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>- id: UUID
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>- catalog_id: UUID (FK Catalog, required)
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>- name: String
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>- kind: Enum (bambu, moonraker)
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>- model: String
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>- nozzle_mm: Numeric
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>- address: String
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a>- serial: String (nullable)
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a>- credentials: Bytes (encrypted, nullable)
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a>- status: JSONB (state, job, progress, layer, remaining, temperatures, filaments, error)
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a>- status_at: DateTime (nullable)
+<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a>- bed_clear: Boolean (false after every finished, failed or cancelled print)
+<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a>- active: Boolean
 </code></pre></div>
 <h3 id="620-print-job-schema">6.20 Print Job Schema</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>- id: UUID
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>- printer_id: UUID (FK Printer, required)
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>- slice_job_id: UUID (FK SliceJob, required)
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>- plate: Integer
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>- slot_mapping: JSONB
-<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>- position: Integer (queue order)
-<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>- status: Enum (queued, waiting_bed, uploading, printing, paused, finished, failed, cancelled)
-<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a>- requested_by: UUID (FK User, required)
-<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a>- error: Text (nullable)
-<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a>- started_at, finished_at: DateTime (nullable)
-<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a>- reported_seconds: Integer (nullable)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>- id: UUID
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>- printer_id: UUID (FK Printer, required)
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>- slice_job_id: UUID (FK SliceJob, required)
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>- plate: Integer
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>- slot_mapping: JSONB
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a>- position: Integer (queue order)
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a>- status: Enum (queued, waiting_bed, uploading, printing, paused, finished, failed, cancelled)
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a>- requested_by: UUID (FK User, required)
+<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a>- error: Text (nullable)
+<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a>- started_at, finished_at: DateTime (nullable)
+<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a>- reported_seconds: Integer (nullable)
 </code></pre></div>
 <p>Invariants:</p>
 <ul>
@@ -3045,6 +3224,8 @@ away, a leaked token — not against hostile tenants.</p>
 <li><strong>IR-006</strong>: The platform must expose its MCP server (§3.14) at an
   in-cluster service address and a <code>.dev.lan</code> hostname, so a bot running
   on the same cluster or network can reach it with a bearer token.</li>
+<li><strong>IR-009</strong>: The command-line tool must need nothing but the backend's
+  API over HTTP: no database, no share, no cluster access.</li>
 </ul>
 <h3 id="73-printers">7.3 Printers</h3>
 <ul>

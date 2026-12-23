@@ -14,7 +14,7 @@
         <link rel="prev" href="../api-specification/">
       
       
-        <link rel="next" href="../cost-model/">
+        <link rel="next" href="../changes-releases-and-cli/">
       
       
         
@@ -1002,6 +1002,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cost-model/" class="md-nav__link">
         
   
@@ -1205,6 +1233,16 @@ cannot change afterwards without being re-imported (FR-023).</p>
 <td>Text edits in the UI</td>
 <td>Rejected — <code>CATALOG_IS_READ_ONLY</code></td>
 <td>Allowed</td>
+</tr>
+<tr>
+<td>Work from a terminal</td>
+<td>git, and a sync</td>
+<td><a href="../changes-releases-and-cli/"><code>pz</code></a>: clone and push</td>
+</tr>
+<tr>
+<td>History</td>
+<td>The repository's</td>
+<td>Numbered changes of each project, and releases</td>
 </tr>
 <tr>
 <td>Typical use</td>
@@ -1706,6 +1744,21 @@ stored once (FR-084).</p>
 <td>Rename a project without breaking kits</td>
 <td>Rename the folder in git</td>
 <td>The sync detects the move (FR-220)</td>
+</tr>
+<tr>
+<td>Edit a hosted catalog in a folder, with any tool</td>
+<td>A terminal</td>
+<td><code>pz clone</code>, then <code>pz push -m "…"</code></td>
+</tr>
+<tr>
+<td>Undo a change in a hosted catalog</td>
+<td>Project → <strong>Changes and releases</strong></td>
+<td><strong>Go back to this change</strong>, then <strong>Release</strong></td>
+</tr>
+<tr>
+<td>Try something before the others get it</td>
+<td>Project → the selector beside its title</td>
+<td>Pick the change; <strong>Release</strong> when it is right</td>
 </tr>
 <tr>
 <td>Add a font or icon without a commit</td>

@@ -661,6 +661,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cost-model/" class="md-nav__link">
         
   
@@ -1439,7 +1467,12 @@ generated file (FR-279) — 30 days after it was last opened, downloaded or
 printed. What is kept is the <code>.gcode.3mf</code> and each plate's G-code on its
 own, for the Lab's preview. "Save to project" uploads it into the project's <code>out/</code> like any
 hosted upload, after which it is the project's slice data and drives its
-cost card (FR-307).</p>
+cost card (FR-307). It makes a change of the project (FR-326),
+so the slice it replaces can be brought back, and the new price is
+everybody's once that change is released.</p>
+<p>A change being tried is sliced and printed like any project (FR-341). Its
+slices and prints are the project's once it is released: they are found by
+the content of the file, so nothing is sliced again.</p>
 <hr />
 <h2 id="the-lab">The Lab</h2>
 <p>A new top-level tab, <strong>Lab</strong>, next to Models, Fonts and Icons. Its
@@ -1665,12 +1698,11 @@ Slicers page links to that release and its source.</p>
 <h2 id="open-questions">Open questions</h2>
 <p>Each is the first task of its part of the phase.</p>
 <ul>
-<li><strong>The Snapmaker U1's API.</strong> Confirm it exposes Moonraker on the LAN as
-  Snapmaker Orca's upload uses it, and what it reports about its
-  toolheads' filaments.</li>
-<li><strong>Bambu firmware.</strong> Which models and firmware versions in the house
-  need Developer mode for LAN control, and whether the A1's MQTT
-  differs from the P1S's.</li>
+<li>~~<strong>The Snapmaker U1's API.</strong>~~ It exposes Moonraker on the LAN, and
+  reports the material and colour in each toolhead.</li>
+<li><strong>Bambu firmware.</strong> A P1S on 01.11 gives its status in any mode, and
+  takes prints with LAN Only and Developer mode on. Whether an A1's MQTT
+  differs is still not known: none has been tried.</li>
 </ul>
 
 

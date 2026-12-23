@@ -1,0 +1,1723 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Hosted catalog platform for makers — organize, share and price your projects">
+      
+      
+      
+      
+        <link rel="prev" href="../catalog-sources/">
+      
+      
+        <link rel="next" href="../cost-model/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Changes, Releases & pz - Piezario Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#changes-releases-and-pz" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Piezario Documentation" class="md-header__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Piezario Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Changes, Releases & pz
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="deep-orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../requirements/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Requirements
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../repository-layout/" class="md-tabs__link">
+          
+  
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Piezario Documentation" class="md-nav__button md-logo" aria-label="Piezario Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Piezario Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jcarranz97/piezario" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jcarranz97/piezario
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../requirements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Requirements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository Layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../backend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Frontend
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../database-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-specification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../catalog-sources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Catalog Sources & Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The problem
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-is-not-part-of-a-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is not part of a change
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-each-one-lives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where each one lives
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-was-tried-comes-along" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What was tried comes along
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#projects-that-use-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects that use each other
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-a-change-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a change costs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#why-not-git-underneath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why not git underneath
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-push" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A push
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A push">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#deletions-and-renames" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deletions and renames
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#files-the-push-does-not-mention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Files the push does not mention
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-pull" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A pull
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#going-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Going back
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#freeing-space" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Freeing space
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Freeing space">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-keeps-a-stored-file-alive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What keeps a stored file alive
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The tool
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The tool">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#setting-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setting up
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-ignored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is ignored
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-it-remembers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it remembers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#for-an-ai-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For an AI agent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-in-this-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not in this phase
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#related-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Related requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cost-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cost Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../customizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Customizer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../slicing-and-printing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slicing, Lab & Printing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="changes-releases-and-pz">Changes, releases and <code>pz</code></h1>
+<p>How a project keeps its history, how something is tried before everybody
+gets it, and how a member works on a catalog from a terminal: clone it
+into a folder, change it with any tool, and push the result back.</p>
+<p>This page is written for <strong>catalog members and the people implementing
+it</strong>.</p>
+<div class="admonition note">
+<p class="admonition-title">Status</p>
+<p>Built, as <a href="../../roadmap/#phase-9-changes-releases-and-pz">Phase 9</a>.
+Production has not been cloned yet.</p>
+</div>
+<hr />
+<h2 id="the-problem">The problem</h2>
+<p>A catalog whose text lives on the server (<em>hosted</em>,
+<a href="../catalog-sources/#the-two-source-types"><code>catalog-sources.md</code></a>) has no
+history. Replacing a file loses the way back to the old one. Keeping the
+scripts in git as well solves half of it: the <code>.3mf</code> files are too heavy
+for git, so the two halves of one project live in two places and drift.</p>
+<p>Most changes are made on a member's computer, often by an AI agent that
+edits a generator and runs it. The way back to the server should be one
+command, not a page of uploads.</p>
+<p>And testing often happens <strong>on the server</strong>: a generator is run there,
+its result sliced in the Lab and printed. Work has to reach the server to
+be tried, without reaching the other members until it is right.</p>
+<h2 id="the-model">The model</h2>
+<p><strong>The server keeps the history; the computer does not.</strong> This is
+Perforce's model rather than git's. There are no local commits: a member
+has a copy of the catalog at known changes, edits it, and submits.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Change</th>
+<th>Release</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Made by</td>
+<td>Every push, README, price, upload, deletion or restore (FR-326)</td>
+<td>A member who decides to (FR-340)</td>
+</tr>
+<tr>
+<td>Named</td>
+<td><code>#14</code>: one series per project, like a changelist</td>
+<td><code>v2</code>, with its own notes</td>
+</tr>
+<tr>
+<td>Holds</td>
+<td>The project's complete list of files, who, when, from where, a description</td>
+<td>Points at one change</td>
+</tr>
+<tr>
+<td>Who gets it</td>
+<td>Whoever asks for it</td>
+<td>Everybody</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Everything uses the latest release by default</strong>: the grid, the page,
+  the price, the generator, the Lab, kits, <code>pz clone</code> and <code>pz pull</code>.</li>
+<li><strong>Any member can pick any change</strong> (FR-341), and it works in full: its
+  form, its price, slicing and printing. The page says that it is not
+  what the others have.</li>
+<li><strong>Any member can release</strong> (FR-342), after seeing every change that
+  goes in. A bad release is taken back by releasing the change before it,
+  which makes a new release; nothing is erased.</li>
+<li>A <strong>new project is unreleased</strong>: out of the grid, except for who asks to
+  include those.</li>
+<li>What the web makes is described automatically ("README edited"): the
+  change keeps what made it, its <code>event</code>, and each reader puts it into its
+  own words.</li>
+<li>When the history began, each project got a <code>#1</code> out of what it held that
+  day, and that was its <code>v1</code>.</li>
+</ul>
+<p>A project in a catalog <strong>synced from GitHub</strong> has neither here: git is its
+history, and a second one would disagree with it. Projects the server owns
+inside such a catalog (<code>server_only</code>) do have them. When a sync adopts one
+of those, it continues from its latest change.</p>
+<h3 id="what-is-not-part-of-a-change">What is not part of a change</h3>
+<p>Some things are about the project and not about what it is made of. They
+are one for all its changes, and take effect at once for everybody:
+moving, archiving or deleting it, its shop links, and the saved defaults
+of its form and of its slicing.</p>
+<h3 id="where-each-one-lives">Where each one lives</h3>
+<div class="mermaid">flowchart LR
+    C["project_changes&lt;br/&gt;every change, full list of files"]
+    R["project_releases&lt;br/&gt;v1, v2… → a change"]
+    P["projects + project_files&lt;br/&gt;the latest release"]
+    W["working copy&lt;br/&gt;a hidden projects row"]
+    C --&gt; R --&gt; P
+    C --&gt;|"opened by somebody"| W
+    P --&gt; U["page · price · form · Lab · printing"]
+    W --&gt; U</div>
+<p>Everything that reads a project works from a <code>projects</code> row and its files.
+Rather than teach each reader to read an old list, <strong>opening a change makes
+a working copy</strong>: a hidden row whose files point at the bytes already
+stored. So a change is used by the same code as a release, and takes no
+space in the store.</p>
+<ul>
+<li>The same change always gives the same copy, and a copy is never edited.</li>
+<li><strong>It appears in no listing.</strong> Whatever looks for projects starts from
+  <code>Project.listed()</code>, which leaves copies out; a test goes through every
+  listing with one open.</li>
+<li>It goes away 30 days after its last use, unless a slice, a run or a
+  print hangs from it, and is made again when asked for.</li>
+<li>Every edit works on a new copy of the latest change, which is then
+  written down as the next one. The project itself moves only with a
+  release.</li>
+</ul>
+<p>Editing always starts from the latest change; an older one is only read.
+To go on from it, go back to it, which makes a new change.</p>
+<h3 id="what-was-tried-comes-along">What was tried comes along</h3>
+<p>What was generated, sliced and printed while trying a change is the
+project's as soon as that change is released: its price and its "Printed"
+marks are there from the start. Nothing is moved. The released project
+looks for them in its working copies up to the released change, and by
+content where a file is concerned. What was made with a later change stays
+out until that one is released.</p>
+<h3 id="projects-that-use-each-other">Projects that use each other</h3>
+<p>A generator may read the files of the project next door
+(<a href="../customizer/"><code>customizer.md</code></a>). The released one gets its neighbours'
+release. While a change is being tried it gets their <strong>latest change</strong>, or
+two projects changed together could not be tried together. Releasing one
+points out the neighbours with something unreleased, and several projects
+can be released in one step, all or none.</p>
+<h3 id="what-a-change-costs">What a change costs</h3>
+<p>Nothing for a file that did not change. The store is content-addressed
+(FR-084), so fifty changes that share a script share one stored copy; a
+change adds only its rows and the files that are really new.</p>
+<h3 id="why-not-git-underneath">Why not git underneath</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Git on the server</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same file in many changes</td>
+<td>Stored once</td>
+<td>Stored once, already</td>
+</tr>
+<tr>
+<td>Deltas between changes</td>
+<td>Yes, for text</td>
+<td>No. Text is a thousandth of a catalog's bytes; <code>.3mf</code>, <code>.blend</code> and PNG are compressed already and barely delta</td>
+</tr>
+<tr>
+<td>Large files</td>
+<td>Needs LFS and its own store</td>
+<td>The store we have</td>
+</tr>
+<tr>
+<td>Sources of truth</td>
+<td>Two: repository and database</td>
+<td>One (NFR-019)</td>
+</tr>
+<tr>
+<td>Deleting old bytes</td>
+<td>Rewriting history</td>
+<td>Drop them, keep the record</td>
+</tr>
+</tbody>
+</table>
+<p>Git remains useful next to it: <code>pz</code> ignores <code>.git</code>, and <code>.piezario/</code>
+keeps itself out of a repository, so a member may version the scripts of
+a clone in git too.</p>
+<hr />
+<h2 id="a-push">A push</h2>
+<div class="mermaid">sequenceDiagram
+    autonumber
+    participant W as Folder
+    participant P as pz
+    participant A as API
+    participant S as File store
+
+    P-&gt;&gt;W: hash what changed since the last look
+    P-&gt;&gt;A: which of these hashes do you lack?
+    A--&gt;&gt;P: two of them
+    P-&gt;&gt;A: upload the two, in chunks that resume
+    A-&gt;&gt;S: check each hash, store by content
+    P-&gt;&gt;A: push: base #3, message, the full list of files
+    A-&gt;&gt;A: lock the project, check that #3 is still the latest
+    A--&gt;&gt;P: #4</div>
+<ul>
+<li><strong>All or nothing.</strong> Bytes travel first and belong to nothing. The last
+  step is one transaction: the files, the README's derived fields, the
+  cover, the counters and the change appear together, or none does
+  (NFR-017).</li>
+<li><strong>A push names the change it started from</strong>, which has to be the latest,
+  released or not. If there is a newer one, the answer is
+  <code>409 OUT_OF_DATE</code> and nothing changes (FR-332). A clone at the release,
+  while somebody is trying something newer, is told so: bring that with
+  <code>pz pull --latest</code>, or wait for the release.</li>
+<li><strong>One change per project.</strong> <code>pz push</code> in a clone with three changed
+  projects makes one in each, with the same description. One refused does
+  not stop the others.</li>
+<li><strong>An identical push makes no change.</strong></li>
+<li><strong><code>--release</code> does both at once</strong>, in the same transaction.</li>
+<li><strong>Part of the changes can be sent.</strong> There is no staging area: the files
+  are named, or picked from a list, at the push itself. The change made
+  is the one before with those edits and no other, and the rest stays
+  as a local change for a later push. A name that has not changed is an
+  error, not a silence.</li>
+<li>Bytes uploaded and never pushed are cleared after seven days.</li>
+</ul>
+<h3 id="deletions-and-renames">Deletions and renames</h3>
+<p>A deleted file is gone from the new change and still in the older ones
+(FR-334). <code>status</code> and <code>push</code> list deletions by name, and a push that
+would delete more than half of a project's files asks first.</p>
+<p>A file that disappears while another with the <strong>same content</strong> appears is
+recorded as a rename. When it was edited at the same time, that cannot be
+known: <code>pz mv old new</code> says so.</p>
+<h3 id="files-the-push-does-not-mention">Files the push does not mention</h3>
+<p>A project whose whole folder is gone is not pushed: that is somebody
+tidying up, and <code>pz get</code> brings it back. Two more kinds of file are on
+the server and not in the folder without having been deleted: those <strong>not downloaded</strong> (<code>clone --no-binaries</code>) and those
+<strong>ignored</strong>. <code>pz</code> knows both, and a push carries them over from the
+change it started from.</p>
+<h2 id="a-pull">A pull</h2>
+<p><code>pz pull</code> brings the latest <strong>release</strong>; <code>--latest</code> brings the latest
+change instead, and <code>pz pull ducks/robot@16</code> or <code>@v2</code> exactly that one.</p>
+<p>After a push the clone stays at the change it made. A plain pull moves it
+only when a newer release exists, and never back from what is being tried.
+A clone that was at a release follows the next one wherever it points, so
+it also follows a release that was taken back.</p>
+<p>Files that changed on one side only are settled silently. A file that
+changed on <strong>both</strong> is a conflict: <code>pz</code> writes nothing in that project,
+names the files, and stops. The member chooses:</p>
+<ul>
+<li><code>pz pull --theirs [file…]</code>: take the server's.</li>
+<li><code>pz pull --mine [file…]</code>: keep the local ones. The next push replaces
+  the server's, which stays in the history.</li>
+</ul>
+<p>There is no line-by-line merge in this phase.</p>
+<p>A project moved on the server moves here too, with what was changed in
+it. One deleted there keeps its folder here, in no project: <code>pz</code> never
+deletes a folder for somebody else.</p>
+<h2 id="going-back">Going back</h2>
+<p>Restoring <code>#3</code> of a project that is at <code>#7</code> makes <strong><code>#8</code></strong>, with the files
+of <code>#3</code> (FR-329). Nothing after <code>#3</code> is lost. One file can be restored
+alone. Like any change, it reaches the others when it is released.</p>
+<p>To undo a <strong>release</strong> there is no need for that: release the change that
+was released before. Those who had the bad one get it with their next
+pull.</p>
+<hr />
+<h2 id="freeing-space">Freeing space</h2>
+<p>Everything is kept until an owner says otherwise. A <strong>purge</strong> chooses
+changes: those before a date, all but the latest <em>n</em>, of one project or
+of the catalog (FR-331). It always reports first what would go and how
+much space that frees.</p>
+<ul>
+<li>It drops the changes' <strong>heavy files</strong>: everything but scripts and
+  documents. <code>--all-files</code> drops those too.</li>
+<li>The change stays: number, date, author, description and the list of
+  its files, marked as purged. It can no longer be restored whole.</li>
+<li><strong>Never touched:</strong> the latest change, any change that is or was a
+  release, those marked <strong>keep</strong>, and any content still used by a change
+  that was not chosen, a slice or a customizer run.</li>
+<li>A change purged once counts as chosen in every later purge, so bytes it
+  shared with a newer one go when that one does.</li>
+</ul>
+<p>This is the only operation in the platform that destroys a member's
+files, and the one exception to NFR-018. Only an owner can do it. It has
+to name the report it was shown: if the changes it would touch are
+not the same any more, it is refused (<code>PURGE_CHANGED</code>) and reports again. It is
+audited with the space it freed.</p>
+<h3 id="what-keeps-a-stored-file-alive">What keeps a stored file alive</h3>
+<p>One function answers this for every caller that deletes bytes (slice and
+customizer expiry, deleting a slice or a run, a purge). A stored file
+stays while any of these refers to it:</p>
+<ul>
+<li>a change's file that was not purged;</li>
+<li>an active project file, or an inactive one in a project without
+  a history here (a GitHub-backed project's uploads outlive a removed folder,
+  FR-045);</li>
+<li>a font or an icon;</li>
+<li>a slice or a customizer run that has not expired.</li>
+</ul>
+<hr />
+<h2 id="the-tool">The tool</h2>
+<p><code>pz</code> is one program with nothing to install under it, written in Rust, in
+<a href="../repository-layout/"><code>cli/</code></a>. <code>scripts/install-cli.sh</code> builds it and puts
+it in <code>~/.local/bin</code>. It holds no rules of its own about what a project is: the API refuses
+what the web would refuse, with the same codes.</p>
+<h3 id="setting-up">Setting up</h3>
+<ol>
+<li>On the web: <strong>Account → Access tokens</strong>, for the terminal. It is shown
+   once, with the line to sign in with.</li>
+<li><code>pz login http://api.&lt;host&gt;</code>, and paste it. A program can give it on
+   the standard input, or in <code>PIEZARIO_TOKEN</code>.</li>
+<li><code>pz clone &lt;catalog&gt;</code>: a new folder named after the catalog.</li>
+</ol>
+<p>The folders of a clone are the catalog's own paths:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>my-catalog/
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── .piezario/                  # what pz knows; never edit it
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── .pzignore
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── ducks/robot/
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── README.md
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── duck_robot.py
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   └── 1_complete.3mf
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>└── keychains/links/
+</code></pre></div>
+<h3 id="commands">Commands</h3>
+<p>A change is written <code>16</code> and a release <code>v2</code>. The <code>#</code> is only shown, never
+typed: the shell takes it for a comment.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pz login &lt;url&gt;</code> · <code>logout</code></td>
+<td>Connect this computer to a server, or forget it</td>
+</tr>
+<tr>
+<td><code>pz clone &lt;catalog&gt; [folder]</code></td>
+<td>Download a catalog's releases into a new or empty folder. <code>--latest</code>, <code>--only &lt;project&gt;</code> (repeatable), <code>--no-binaries</code></td>
+</tr>
+<tr>
+<td><code>pz list</code></td>
+<td>The catalog's projects, each one's latest change and release, and which are here</td>
+</tr>
+<tr>
+<td><code>pz get &lt;project…&gt;</code></td>
+<td>Bring projects, or the heavy files, that were left out</td>
+</tr>
+<tr>
+<td><code>pz new &lt;folder&gt;</code></td>
+<td>Treat a folder of the clone as a new project; the first push creates it</td>
+</tr>
+<tr>
+<td><code>pz status [path…]</code></td>
+<td>What was edited here, what there is to pull or to try, and folders that are in no project. <code>--offline</code> does not ask the server</td>
+</tr>
+<tr>
+<td><code>pz diff [path…]</code></td>
+<td>The edits in text files. <code>--server</code> compares with the latest change, <code>--with 16</code> or <code>--with v2</code> with that one</td>
+</tr>
+<tr>
+<td><code>pz push -m "…" [path…]</code></td>
+<td>Send everything edited, or only the projects, folders or files named, as a new change. <code>--pick</code> shows the edits with numbers and asks which to send. <code>--release</code> also releases it</td>
+</tr>
+<tr>
+<td><code>pz release &lt;project…&gt; -m "…"</code></td>
+<td>Make the latest change everybody's; <code>--change 16</code> or <code>--change v1</code>, another one. Several go together or not at all</td>
+</tr>
+<tr>
+<td><code>pz pull [path…]</code></td>
+<td>Bring newer releases. <code>--latest</code>, <code>project@16</code>, <code>--mine</code>, <code>--theirs</code></td>
+</tr>
+<tr>
+<td><code>pz mv &lt;from&gt; &lt;to&gt;</code> · <code>pz rm &lt;file…&gt;</code></td>
+<td>Rename or delete files, on disk and in the next push. Given a project, <code>mv</code> moves it on the server at once, for everybody</td>
+</tr>
+<tr>
+<td><code>pz revert &lt;path…&gt;</code></td>
+<td>Undo what was not pushed: files go back to the change the clone has. It lists them and asks first. New files stay, as the server has no copy of them, unless <code>--new</code> says to delete them</td>
+</tr>
+<tr>
+<td><code>pz log [project]</code></td>
+<td>Its changes, with the releases marked. <code>pz log &lt;project&gt; 16</code> lists that change's files</td>
+</tr>
+<tr>
+<td><code>pz restore &lt;project&gt; 16 [file…]</code></td>
+<td>Go back, as a new change; refused while the project has local edits</td>
+</tr>
+<tr>
+<td><code>pz purge</code></td>
+<td>Free space: <code>--before &lt;date&gt;</code>, <code>--keep-last &lt;n&gt;</code>, <code>--project</code>, <code>--all-files</code></td>
+</tr>
+<tr>
+<td><code>pz guide</code></td>
+<td>How an agent should use it, to put in its instructions</td>
+</tr>
+</tbody>
+</table>
+<p><code>pz release</code> lists every change that goes in, and points out neighbours
+with something unreleased. When some of those changes are <strong>another
+member's</strong>, it asks first, and so does <code>push --release</code>: nobody publishes
+somebody else's tests by accident.</p>
+<p>Every command takes <code>--json</code>; <code>push</code>, <code>release</code>, <code>pull</code>, <code>revert</code>,
+<code>restore</code> and <code>purge</code> take <code>--dry-run</code>. A question is never asked when the input is not a terminal:
+the command stops with code 5, and <code>--yes</code> answers it.</p>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Done, or nothing to do</td>
+</tr>
+<tr>
+<td>1</td>
+<td>It failed; the message says why</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The command was written wrong</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Out of date, or a conflict: pull, or choose a side</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Not signed in, or the token was revoked</td>
+</tr>
+<tr>
+<td>5</td>
+<td>It needs a confirmation</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-is-ignored">What is ignored</h3>
+<p><code>.pzignore</code> uses <code>.gitignore</code>'s syntax. A clone starts with:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>*.blend
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>*.blend1
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>__pycache__/
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>cache/
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>frames/
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>*.log
+</code></pre></div>
+<p>It is not <code>.gitignore</code> itself because the two disagree on purpose: git
+must leave the <code>.3mf</code> files out, and <code>pz</code> exists to send them. <code>.git/</code>,
+<code>.piezario/</code>, <code>.venv/</code>, <code>node_modules/</code> and symbolic links are always
+ignored.</p>
+<p>An ignored file is not downloaded, not sent and not deleted: whatever
+the server has at that path stays.</p>
+<h3 id="what-it-remembers">What it remembers</h3>
+<p><code>.piezario/</code> holds the server's address, the catalog, and for each
+project its change, its release and each file's hash, size and
+modification time.
+A file whose size and time have not changed is not read again, so
+<code>status</code> does not go through gigabytes. Downloads are written aside and
+renamed when whole, so an interrupted command is finished by running it
+again. It carries a <code>.gitignore</code> of its own that hides it from git. A clone
+made by a <code>pz</code> from before releases is read and converted.</p>
+<p>The token is kept in <code>~/.config/piezario/</code>, readable only by its user,
+never inside the clone and never on the command line.</p>
+<h3 id="for-an-ai-agent">For an AI agent</h3>
+<p>An agent in a clone edits files as in any folder, and then:</p>
+<ol>
+<li><code>pz status --json</code> to see what it is about to send;</li>
+<li><code>pz push -m "what changed and why"</code>;</li>
+<li>tell which changes it made, and <strong>never release unless asked to</strong>;</li>
+<li>on code 3, <code>pz pull --latest</code> and look at the conflict; never choose a
+   side that discards somebody's work without asking.</li>
+</ol>
+<p>Its token acts as the member who made it, with less reach (FR-339): it
+cannot manage accounts or tokens, and it cannot start, pause, resume or
+cancel a print, nor say that a bed is clear. <code>pz guide</code> prints these
+rules, for the clone's <code>CLAUDE.md</code> or <code>AGENTS.md</code>. It also says never to
+purge unless asked to.</p>
+<hr />
+<h2 id="not-in-this-phase">Not in this phase</h2>
+<ul>
+<li>Tying a folder that already exists somewhere else to a project.</li>
+<li>Cloning a catalog synced from GitHub: clone its repository.</li>
+<li>Several lines of work at once on one project: its changes are one series.</li>
+<li>Branches, file locks and line-by-line merging.</li>
+<li>Fonts, icons, filaments, supplies and rates through <code>pz</code>.</li>
+<li>Windows and macOS builds.</li>
+</ul>
+<h2 id="related-requirements">Related requirements</h2>
+<p>Changes, releases and the tool: §3.17 (FR-326 – FR-343). Tokens: FR-285, FR-286.
+Content-addressed storage: FR-084. Soft deletes and their exception:
+NFR-018. Tables:
+<a href="../database-schema/#changes-and-releases"><code>database-schema.md</code></a>. Endpoints:
+<a href="../api-specification/#7a-changes-releases-and-pushing"><code>api-specification.md</code></a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.highlight", "search.share", "toc.integrate", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+      
+        <script src="../../javascripts/mermaid-init.js"></script>
+      
+    
+  </body>
+</html>

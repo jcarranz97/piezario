@@ -575,6 +575,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#why-the-command-line-is-in-rust" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why the command line is in Rust
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-happens-to-web" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -796,6 +807,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cost-model/" class="md-nav__link">
         
   
@@ -961,8 +1000,8 @@
 replacing it, and the one duplication this decision creates that has to
 be managed deliberately.</p>
 <h2 id="the-short-answer">The short answer</h2>
-<p>Four <strong>new</strong> top-level folders: <code>backend/</code>, <code>frontend/</code>, <code>mcp-server/</code>
-and <code>helm/</code>. Nothing in <code>web/</code> or <code>desktop/</code> moves, is renamed, or is
+<p>Five <strong>new</strong> top-level folders: <code>backend/</code>, <code>frontend/</code>, <code>mcp-server/</code>,
+<code>cli/</code> and <code>helm/</code>. Nothing in <code>web/</code> or <code>desktop/</code> moves, is renamed, or is
 edited to accommodate them. The hosted platform is a new product in
 the same repository, not a rewrite of the existing one.</p>
 <div class="mermaid">flowchart TB
@@ -976,6 +1015,7 @@ the same repository, not a rewrite of the existing one.</p>
             B["backend/&lt;br/&gt;FastAPI + PostgreSQL"]
             F["frontend/&lt;br/&gt;Next.js web app"]
             M["mcp-server/&lt;br/&gt;MCP over HTTP"]
+            C["cli/&lt;br/&gt;pz, in Rust"]
             H["helm/piezario&lt;br/&gt;k3s deployment"]
         end
         DOC["docs/ · mkdocs.yml&lt;br/&gt;design docs for the hosted platform"]
@@ -985,11 +1025,12 @@ the same repository, not a rewrite of the existing one.</p>
     D -- "spawns" --&gt; W
     F -- "HTTP" --&gt; B
     M -- "HTTP" --&gt; B
+    C -- "HTTP" --&gt; B
 
     classDef old fill:#57534e,stroke:#44403c,color:#fff
     classDef new fill:#c2410c,stroke:#9a3412,color:#fff
     class W,D old
-    class B,F,M,H new</div>
+    class B,F,M,C,H new</div>
 <table>
 <thead>
 <tr>
@@ -1028,6 +1069,11 @@ the same repository, not a rewrite of the existing one.</p>
 <td><code>mcp-server/</code></td>
 <td>MCP server, a thin client of <code>backend/</code></td>
 <td>New, Phase 6</td>
+</tr>
+<tr>
+<td><code>cli/</code></td>
+<td><code>pz</code>, the command line: a client of <code>backend/</code> like the MCP server (<a href="../changes-releases-and-cli/"><code>changes-releases-and-cli.md</code></a>)</td>
+<td>New, Phase 9</td>
 </tr>
 <tr>
 <td><code>helm/piezario/</code></td>
@@ -1071,6 +1117,16 @@ tempting because the two products share no code today.</p>
 <p>The deciding argument is the invariant: the desktop reader and the
 hosted importer must agree on what a project is, and one repository lets
 one CI job prove it.</p>
+<h2 id="why-the-command-line-is-in-rust">Why the command line is in Rust</h2>
+<p>It is the one part that runs on a member's computer, beside whatever
+Python or Node they have, so it ships as <strong>one file with nothing to
+install under it</strong>. It also hashes gigabytes and walks large folders,
+where a compiled program is felt. The cost is a third language in the
+repository, kept small by giving it no rules of its own: what a project
+is, what may be uploaded and who may do it stay in the backend.</p>
+<p>Its libraries follow the same licence rule as everything else (NFR-029).
+CI runs <code>cargo fmt --check</code>, <code>cargo clippy</code> and <code>cargo test</code> on changes
+under <code>cli/</code>, in the workflow the rest of the hosted platform uses.</p>
 <h2 id="what-happens-to-web">What happens to <code>web/</code></h2>
 <p><strong>It stays. Indefinitely.</strong></p>
 <p>This is worth stating plainly because the instinct is to assume the

@@ -766,6 +766,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Storage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-keeps-a-stored-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What keeps a stored file
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -926,6 +943,34 @@
     
   
     Catalog Sources & Sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
   
 
     
@@ -1132,7 +1177,17 @@ see <a href="../mcp-server/"><code>mcp-server.md</code></a>.</p>
   into the standard <code>{success, error}</code> envelope.</li>
 <li><strong>Soft deletes only</strong> — the shared <code>BaseModel</code> supplies <code>id</code>,
   <code>created_at</code>, <code>updated_at</code> and <code>active</code>. Nothing user-created is ever
-  passed to <code>db.delete()</code> (NFR-018).</li>
+  passed to <code>db.delete()</code>; NFR-018 lists the two exceptions.</li>
+<li><strong>Whatever alters a project makes a change, and never the release</strong>
+  (FR-326, FR-340) — <code>copies.begin()</code> gives a copy of the latest change to
+  alter, and <code>copies.finish()</code> writes it down as the next one. A writer
+  that goes around them would publish at once, so the test suite goes
+  through all of them.</li>
+<li><strong>Listings leave working copies out</strong> — a change that somebody opened is
+  a row of <code>projects</code> too (FR-341). A query that looks for projects starts
+  from <code>Project.listed()</code>, never from <code>active</code> alone; one that shows them
+  to members adds <code>Project.published()</code>. What is shared by all the changes
+  of a project hangs from its <code>origin_id</code>.</li>
 <li><strong>The database is the catalog</strong> — the file store holds bytes and is
   never scanned to answer a question. Every field a page renders comes
   from a row (NFR-019, NFR-004).</li>
@@ -1160,7 +1215,7 @@ see <a href="../mcp-server/"><code>mcp-server.md</code></a>.</p>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── bootstrap.py            # default admin, dev seed — run in lifespan
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   ├── auth/                   # JWT issuance, login, password change
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   ├── users/                  # admin: create, reset, deactivate, roles
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── tokens/                 # personal API tokens for MCP
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── tokens/                 # personal API tokens for pz and MCP
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── catalogs/               # catalog CRUD, members
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── sources/                # GitHub link, token, sync orchestration
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   │   ├── git.py              # ls-remote + capped clone; the token stays out of argv
@@ -1177,17 +1232,18 @@ see <a href="../mcp-server/"><code>mcp-server.md</code></a>.</p>
 <a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   │   └── threemf.py          # slice-summary extraction
 <a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   ├── projects/               # Project, ProjectFile, components, path history
 <a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   ├── uploads/                # multipart + zip ingest
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│   ├── downloads/              # signed URLs, archives
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   ├── inventory/              # filaments, supplies, purchases (per catalog)
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── costing/                # the pricing engine — pure functions, no I/O
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── customizer/             # introspection, argv validation, runs
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   │   ├── spec.py             # the README's customize: block
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   │   ├── argv.py             # toArgv port — the trust boundary
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>│   │   ├── rundir.py           # assembles the run directory
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>│   │   └── runner.py           # launches the sandbox (Docker or k8s Job)
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   ├── audit_log/              # append-only; no router
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>│   └── jobs/                   # queue table, worker loop, scheduled jobs
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>└── tests/                      # mirrors app/, one package per domain
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>│   ├── changes/                # history, working copies, releases, push, purge
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   ├── downloads/              # signed URLs, archives
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── inventory/              # filaments, supplies, purchases (per catalog)
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── costing/                # the pricing engine — pure functions, no I/O
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   ├── customizer/             # introspection, argv validation, runs
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   │   ├── spec.py             # the README's customize: block
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>│   │   ├── argv.py             # toArgv port — the trust boundary
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>│   │   ├── rundir.py           # assembles the run directory
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   │   └── runner.py           # launches the sandbox (Docker or k8s Job)
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>│   ├── audit_log/              # append-only; no router
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>│   └── jobs/                   # queue table, worker loop, scheduled jobs
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>└── tests/                      # mirrors app/, one package per domain
 </code></pre></div>
 <h2 id="domain-module-layout">Domain Module Layout</h2>
 <p>Every domain has the same files. Copy a folder, swap the names, write
@@ -1359,10 +1415,11 @@ and have no <code>active</code> or <code>updated_at</code>.</p>
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">Caller</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">Caller</span><span class="p">,</span> <span class="n">Depends</span><span class="p">(</span><span class="n">get_caller</span><span class="p">)]</span>  <span class="c1"># cookie JWT or API token</span>
 </code></pre></div>
 <p><code>get_caller</code> accepts either the session cookie (channel <code>web</code>) or an
-<code>Authorization: Bearer pz_…</code> API token (channel <code>mcp</code>), looks the token
-up by its hash, refuses revoked tokens and deactivated users, and
-touches <code>last_used_at</code>. Every route that the MCP server may call takes a
-<code>Caller</code>; admin routes take <code>AdminUser</code> and are cookie-only.</p>
+<code>Authorization: Bearer pz_…</code> API token (channel <code>cli</code> or <code>mcp</code>, as the
+token says), looks the token up by its hash, refuses revoked tokens and
+deactivated users, and touches <code>last_used_at</code>. Every route that <code>pz</code> or
+the MCP server may call takes a <code>Caller</code>. Admin routes, token routes and
+those that move a printer take a session only (FR-339).</p>
 <h3 id="apppermissionspy-the-membership-gate"><code>app/permissions.py</code> — the membership gate</h3>
 <p>Authorization in this product is one question: is the caller a member
 of this catalog?</p>
@@ -1459,6 +1516,13 @@ the key, the filename and the expiry; the <code>/files/signed/…</code> route
 verifies it and streams the file. For <code>S3</code> it is a presigned URL. A
 download is always: membership check → mint a short-lived signed URL for
 that one key → redirect (FR-167 – FR-169).</p>
+<h3 id="what-keeps-a-stored-file">What keeps a stored file</h3>
+<p>Because many rows share one object, nothing deletes bytes without asking
+<code>referenced(key)</code>, the one function that knows every table pointing at
+the store. The changes of a project count too, so an expiry
+or a deleted slice cannot take a file that an old change needs. The
+whole rule is in
+<a href="../changes-releases-and-cli/#what-keeps-a-stored-file-alive"><code>changes-releases-and-cli.md</code></a>.</p>
 <h2 id="background-jobs">Background Jobs</h2>
 <p>Every expensive operation is a job, never a request (NFR-003). The
 queue is a PostgreSQL table drained by the worker with
@@ -1509,6 +1573,11 @@ by a worker that died, so a catalog never sticks at "Syncing…".</p>
 <td><code>expire_generated</code></td>
 <td>daily</td>
 <td>Delete generated files past 30 days (FR-279)</td>
+</tr>
+<tr>
+<td><code>drop_unclaimed</code></td>
+<td>daily</td>
+<td>Delete bytes sent for a push that never came, after seven days</td>
 </tr>
 <tr>
 <td><code>reconcile_counters</code></td>

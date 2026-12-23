@@ -659,6 +659,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cost-model/" class="md-nav__link">
         
   
@@ -999,6 +1027,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Releasing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The command line
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1417,6 +1462,13 @@ after the first run a night costs seconds.</p>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>├── files/catalogs/…/blobs/…            # the store, added to, never pruned
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>└── last-success                        # the stamp of the last good run
 </code></pre></div>
+<p><strong>The history makes the store grow</strong>: a project's old files stay
+until an owner purges them (<a href="../changes-releases-and-cli/#freeing-space"><code>changes-releases-and-cli.md</code></a>).
+Watch the volume; a regenerated model adds tens of megabytes. Since the
+copy only ever adds, a purge frees the cluster's disk and not the
+remote's: what was purged can still be fetched from there by its hash,
+until someone prunes the remote by hand. For the same reason, purging
+without a backup is final.</p>
 <h3 id="choosing-a-remote">Choosing a remote</h3>
 <p>Anything rclone speaks works — Google Drive, Backblaze B2, S3, a NAS
 over SFTP. Off the house beats off the node: the point is surviving the
@@ -1532,6 +1584,12 @@ images are built and pushed from a machine on the network.
 <li>Open a project page and a cost card, then generate one customizer run.
    A green deploy with a broken detail page is the failure this catches.</li>
 </ol>
+<h3 id="the-command-line">The command line</h3>
+<p><code>pz</code> is not deployed: each member installs it on their own
+computer with <code>scripts/install-cli.sh</code>, which builds <code>cli/</code> and puts the
+program in <code>~/.local/bin</code>. It talks to <code>api.&lt;host&gt;</code>, so the computer must
+be on the local network. A change to the API that an older <code>pz</code> cannot
+follow must be refused with a message that says to update it.</p>
 <h2 id="related-requirements">Related requirements</h2>
 <p>Technical constraints: §5. Sandbox: NFR-011. Reachability: NFR-023,
 IR-006. Backups: NFR-024. Secrets: NFR-013. The MCP server:

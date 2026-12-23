@@ -661,6 +661,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cost-model/" class="md-nav__link">
         
   
@@ -1075,6 +1103,10 @@ string (<code>HERE.parent / "multi-color" / "Pencil.3mf"</code>) comes whole, no
 just its scripts. Files in a category folder
 itself are not imported, so a module kept there has to move into a
 project and be named in <code>inputs</code>.</p>
+<p>What it gets of those neighbours is their latest <strong>release</strong>. When the
+project itself is a change being tried (FR-341), it gets their latest
+<strong>change</strong>, so that two projects edited together can be tried together; its
+release points out the neighbours still to be released.</p>
 <table>
 <thead>
 <tr>
@@ -1149,7 +1181,9 @@ nothing.</p>
   member of the catalog, with who asked for them and with which
   parameters;</li>
 <li>they are kept 30 days after their last download, then deleted; the
-  run's parameters stay, so it can be regenerated (FR-279).</li>
+  run's parameters stay, so it can be regenerated (FR-279). A file saved
+  into the project, or needed by one of its changes (FR-326), outlives
+  the run.</li>
 </ul>
 <p>A generated <code>.3mf</code> is not sliced, so it has no grams or seconds of its
 own, and no cost card is shown for it. Its real cost comes from slicing

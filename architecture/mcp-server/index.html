@@ -661,6 +661,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../cost-model/" class="md-nav__link">
         
   
@@ -1163,8 +1191,8 @@ member downloads it when back at a machine that can slice it.</p>
 </table>
 <h2 id="wiring-the-bot">Wiring the bot</h2>
 <ol>
-<li>In the web UI, <strong>Settings → API tokens → New</strong>, name it after the bot,
-   and copy the <code>pz_…</code> token.</li>
+<li>In the web UI, <strong>Account → Access tokens</strong>, make one for the bot, named
+   after it, and copy the <code>pz_…</code> token.</li>
 <li>Put it in the bot's Kubernetes Secret.</li>
 <li>Point the bot at the in-cluster Service:</li>
 </ol>
@@ -1180,6 +1208,13 @@ member downloads it when back at a machine that can slice it.</p>
    selector, not the ingress IP: the ingress address is DNATed to the
    Traefik pod, so an <code>ipBlock</code> on it never matches.</li>
 </ol>
+<p>Tokens are shared with the <code>pz</code> command line and are made
+in the same place. One made for the bot is audited as <code>mcp</code>, one for a terminal as
+<code>cli</code>. Neither can manage accounts or tokens, or move a printer (FR-339),
+so the limits of FR-289 and FR-317 hold even if a tool here were wrong.</p>
+<p>The tools read the latest <strong>release</strong> of each project (FR-340). A change
+being tried has an id of its own, and is reached only by asking for it.
+Releasing is not a tool: it is a member's decision, on the web or with <code>pz</code>.</p>
 <p>The token acts as the user who created it. A bot shared by several members
 can hold one token per person, or one shared token from an account made for
 the bot and added to the catalog as an editor; the second keeps the

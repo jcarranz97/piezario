@@ -736,6 +736,34 @@
   
   
     <li class="md-nav__item">
+      <a href="architecture/changes-releases-and-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changes, Releases & pz
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="architecture/cost-model/" class="md-nav__link">
         
   
@@ -913,16 +941,17 @@ build: printed parts, purchased hardware, electronics, firmware and
 assembly notes. Nothing declares which kind it is; the platform derives
 that from what the project contains.</p>
 <div class="admonition info">
-<p class="admonition-title">Early stage</p>
-<p>The hosted platform is at Phase 0 — design documents only. No
-backend or frontend code exists yet. The existing Electron desktop
-app in <code>desktop/</code> and the Next.js reader in <code>web/</code> continue to work
-against a local catalog folder and are unaffected.</p>
+<p class="admonition-title">Where it stands</p>
+<p>The hosted platform is in use; what is built and what is next is in
+the <a href="roadmap/">roadmap</a>. The Electron desktop app in <code>desktop/</code> and
+the Next.js reader in <code>web/</code> continue to work against a local catalog
+folder and are unaffected.</p>
 </div>
 <h2 id="how-it-fits-together">How it fits together</h2>
 <div class="mermaid">graph LR
     Members["Members&lt;br/&gt;on the local network"]
     Bot["Chat bot&lt;br/&gt;remote access"]
+    PZ["pz&lt;br/&gt;a member's terminal"]
 
     subgraph Cluster["Self-hosted k3s cluster — LAN only"]
         Web["Next.js&lt;br/&gt;frontend"]
@@ -937,6 +966,7 @@ against a local catalog folder and are unaffected.</p>
 
     Members --&gt; Web --&gt; API
     Bot --&gt; MCP --&gt; API
+    PZ -- "clone, push" --&gt; API
     API --&gt; DB
     API -- "signed URLs only" --&gt; FS
     API -- "read-only clone" --&gt; GH
@@ -960,6 +990,9 @@ against a local catalog folder and are unaffected.</p>
 <li><strong>Lab and printers</strong> — slice any file on the server with the
   catalog's own presets, watch the G-code layer by layer in the browser,
   and queue it on a printer in the house.</li>
+<li><strong>Versions and <code>pz</code></strong> — clone a catalog into a folder, push
+  changes from a terminal as numbered versions, and go back to any of
+  them.</li>
 <li><strong>MCP server</strong> — search, prices, inventory updates, customizer runs
   and printer status for an assistant on the local network.</li>
 </ul>
@@ -990,7 +1023,7 @@ against a local catalog folder and are unaffected.</p>
 </tr>
 <tr>
 <td>Auth</td>
-<td>JWT (HS256) + Argon2ID; personal API tokens for MCP</td>
+<td>JWT (HS256) + Argon2ID; personal API tokens for <code>pz</code> and MCP</td>
 </tr>
 <tr>
 <td>File storage</td>
@@ -999,6 +1032,10 @@ against a local catalog folder and are unaffected.</p>
 <tr>
 <td>MCP server</td>
 <td>Python, streamable HTTP</td>
+</tr>
+<tr>
+<td>Command line</td>
+<td>Rust, one static program</td>
 </tr>
 <tr>
 <td>Deployment</td>
