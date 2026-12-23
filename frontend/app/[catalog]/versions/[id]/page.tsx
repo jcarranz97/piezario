@@ -50,7 +50,7 @@ export default async function VersionsPage({
         {page.items.map((v) => (
           <li key={v.number}>
             <Card>
-              <Card.Content className="flex gap-4">
+              <Card.Content className="flex flex-row gap-4">
                 <span className="w-10 shrink-0 text-lg font-semibold tabular-nums text-muted">v{v.number}</span>
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <div>

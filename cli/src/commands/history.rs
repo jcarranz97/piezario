@@ -37,6 +37,7 @@ fn words(v: &Version) -> String {
     }
     match (v.event.as_str(), v.restored_from) {
         ("restore", Some(n)) => format!("back to v{n}"),
+        ("restore_file", Some(n)) => format!("files brought back from v{n}"),
         ("first", _) => "what was there when versions began".into(),
         ("import", _) => "copied from GitHub".into(),
         ("create", _) => "project created".into(),
@@ -169,10 +170,12 @@ pub fn restore(
         for f in seen["files"].as_array().into_iter().flatten() {
             let path = f["path"].as_str().unwrap_or("?");
             if inside.is_empty() || inside.iter().any(|i| i == path) {
-                out.say(format!(
-                    "  {:<8}  {path}",
-                    f["status"].as_str().unwrap_or("?")
-                ));
+                let from = f["from_path"]
+                    .as_str()
+                    .map(|old| format!("{old} -> "))
+                    .unwrap_or_default();
+                let status = f["status"].as_str().unwrap_or("?");
+                out.say(format!("  {status:<8}  {from}{path}"));
             }
         }
         out.answer(&json!({"dry_run": true, "version": number, "files": seen["files"]}));
@@ -199,7 +202,14 @@ pub fn restore(
         out.answer(&json!({"path": rel, "version": now, "created": false}));
         return ws.save();
     }
-    out.say(format!("{rel}: v{now} is v{number} again."));
+    out.say(if inside.is_empty() {
+        format!("{rel}: v{now} is v{number} again.")
+    } else {
+        format!(
+            "{rel}: v{now} has {} back from v{number}.",
+            inside.join(", ")
+        )
+    });
     let root = ws.root.join(&rel).to_string_lossy().into_owned();
     ws.save()?;
     drop(ws); // pull takes the clone for itself
@@ -267,7 +277,7 @@ pub fn purge(
         out.say(format!("  {}: {}", p.path, numbers.join(", ")));
     }
     let sum = format!(
-        "{} of {}, {} freed",
+        "{} of {}, freeing {}",
         count(report.files, "file"),
         count(report.versions, "version"),
         size(report.freed_bytes)
