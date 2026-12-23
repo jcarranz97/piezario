@@ -15,7 +15,7 @@ from app import storage
 from app.audit_log.models import ActionChannel, AuditLog
 from app.changes import copies, history, push as pushing
 from app.changes.models import ProjectChange, ProjectChangeFile
-from app.customizer import rundir
+from app.customizer import introspect, rundir
 from app.inventory.models import CostSettings
 from app.jobs.models import JobStatus
 from app.models import utcnow
@@ -467,6 +467,30 @@ def test_what_was_tried_together_is_generated_together(client, db, world):
     assert [n["path"] for n in seen["unreleased_neighbours"]] == ["pencil/model"]
     world.release(gen, model)
     assert reads(gen) == {sha(b"new")}
+
+
+def test_the_form_of_what_is_being_tried_is_read_first(db, world, monkeypatch):
+    monkeypatch.setattr(introspect.settings, "CUSTOMIZER_RUNNER", "local")
+    readme = b"---\ncustomize:\n  script: gen.py\n---\n"
+    files = {"README.md": readme, "gen.py": b"import helper"}
+    gen = world.push(files, path="z/gen", release=True).json()["project_id"]
+    for name in "abc":
+        other = {"README.md": readme, "gen.py": name.encode()}
+        world.push(other, path=f"z/{name}", release=True)
+    world.push(files | {"gen.py": b"import helper  # 2"}, 1, gen)
+    tried = uuid.UUID(world.show("z/gen", change=2)["id"])
+    db.expire_all()
+    assert introspect.pending(db)[0].id == tried
+
+    # In whatever order the neighbours come, the form is the same.
+    row = db.get(Project, tried)
+    before = introspect.revision(db, row)
+    found, missing = rundir.resolve_inputs(db, row)
+    assert len(found) > 1
+    monkeypatch.setattr(
+        rundir, "resolve_inputs", lambda _db, _p: (found[::-1], missing)
+    )
+    assert introspect.revision(db, row) == before
 
 
 def test_what_was_made_while_testing_comes_along(client, db, world):

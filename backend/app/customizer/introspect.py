@@ -67,8 +67,9 @@ def revision(db: Session, project: Project) -> str:
     inputs, missing = rundir.resolve_inputs(db, project)
     runtime = runtime_of(db, project)
     data = {
-        "files": [(f.rel_path, f.content_hash) for f in files],
-        "inputs": [(i.rel, i.content_hash) for i in inputs],
+        # Sorted: the order rows come in is not a change.
+        "files": sorted((f.rel_path, f.content_hash) for f in files),
+        "inputs": sorted((i.rel, i.content_hash) for i in inputs),
         "missing": missing,
         "customize": project.customize,
         "runtime": runtime,
@@ -92,7 +93,8 @@ def _candidates(db: Session) -> list[Project]:
                 Project.copy_of.is_(None)
                 | (Project.copy_used_at > utcnow() - dt.timedelta(days=1)),
             )
-            .order_by(Project.path)
+            # Somebody has a copy open and waits; the rest can.
+            .order_by(Project.copy_used_at.desc().nulls_last(), Project.path)
         )
     )
 

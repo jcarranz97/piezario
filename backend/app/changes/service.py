@@ -494,6 +494,18 @@ def release(
 ) -> ReleasesOut:
     """Release one project or several, all or none. Member (FR-342)."""
     require_member(db, catalog_id, caller.user)
+    try:
+        out = _release_all(db, caller, catalog_id, body)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    return ReleasesOut(released=sorted(out, key=lambda r: r.path))
+
+
+def _release_all(
+    db: Session, caller: CallerInfo, catalog_id: uuid.UUID, body: ReleaseIn
+) -> list[Released]:
     out: list[Released] = []
     # Always in the same order, so two at once wait instead of blocking.
     for item in sorted(body.projects, key=lambda i: str(i.project_id)):
@@ -516,5 +528,4 @@ def release(
                 change=made.change,
             )
         )
-    db.commit()
-    return ReleasesOut(released=sorted(out, key=lambda r: r.path))
+    return out
