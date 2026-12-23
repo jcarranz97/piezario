@@ -28,10 +28,16 @@ see [`mcp-server.md`](mcp-server.md).
 - **Soft deletes only** — the shared `BaseModel` supplies `id`,
   `created_at`, `updated_at` and `active`. Nothing user-created is ever
   passed to `db.delete()`; NFR-018 lists the two exceptions.
-- **Every change to a project's files records a version** (FR-326) — whatever writes `project_files` or moves a project the server
-  owns calls `versions.record()` in the same transaction. A new way of
-  changing a project that forgets it leaves a hole in the history, so the
-  test suite goes through all of them.
+- **Whatever alters a project makes a change, and never the release**
+  (FR-326, FR-340) — `copies.begin()` gives a copy of the latest change to
+  alter, and `copies.finish()` writes it down as the next one. A writer
+  that goes around them would publish at once, so the test suite goes
+  through all of them.
+- **Listings leave working copies out** — a change that somebody opened is
+  a row of `projects` too (FR-341). A query that looks for projects starts
+  from `Project.listed()`, never from `active` alone; one that shows them
+  to members adds `Project.published()`. What is shared by all the changes
+  of a project hangs from its `origin_id`.
 - **The database is the catalog** — the file store holds bytes and is
   never scanned to answer a question. Every field a page renders comes
   from a row (NFR-019, NFR-004).
@@ -78,7 +84,7 @@ backend/
 │   │   └── threemf.py          # slice-summary extraction
 │   ├── projects/               # Project, ProjectFile, components, path history
 │   ├── uploads/                # multipart + zip ingest
-│   ├── versions/               # history, push, restore, purge
+│   ├── changes/                # history, working copies, releases, push, purge
 │   ├── downloads/              # signed URLs, archives
 │   ├── inventory/              # filaments, supplies, purchases (per catalog)
 │   ├── costing/                # the pricing engine — pure functions, no I/O
@@ -429,10 +435,10 @@ that one key → redirect (FR-167 – FR-169).
 
 Because many rows share one object, nothing deletes bytes without asking
 `referenced(key)`, the one function that knows every table pointing at
-the store. The versions of a project count too, so an expiry
-or a deleted slice cannot take a file that an old version needs. The
+the store. The changes of a project count too, so an expiry
+or a deleted slice cannot take a file that an old change needs. The
 whole rule is in
-[`versions-and-cli.md`](versions-and-cli.md#what-keeps-a-stored-file-alive).
+[`changes-releases-and-cli.md`](changes-releases-and-cli.md#what-keeps-a-stored-file-alive).
 
 ## Background Jobs
 

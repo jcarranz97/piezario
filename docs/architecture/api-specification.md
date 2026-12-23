@@ -403,7 +403,9 @@ the projects it may show — for the filter controls, and
 `?path=keychains/ysisi` → `{ "project": {…}, "redirect_to": null }`, or
 `{ "project": null, "redirect_to": "keychains/ysisi-v2" }` for a path a
 project has since left (FR-062). **Member.** `404 PROJECT_NOT_FOUND` for
-a path no project ever had.
+a path no project ever had. With `change=16` or `release=2`, the project as
+it was then; without either, its release, or its latest change if it was
+never released.
 
 #### GET /projects/{id}
 
@@ -412,7 +414,13 @@ components, supply lines, files grouped by kind (each with `origin`:
 `github`, `upload` or `generated`), and, for a parametric project, the
 `customize_schema` and `customize_enabled` flag. `editable` says whether
 the server owns its text: true for a server-only project and for every
-project of a hosted catalog.
+project of a hosted catalog; and false for one of its older changes, which
+are only read. `change` is the one shown, `head` the latest, and
+`released_change` and `release` what everybody uses; `origin_id` is the
+project itself when `id` is that of a change.
+
+The grid, `GET /catalogs/{id}/projects`, leaves unreleased projects out and
+counts them in `unreleased_count`; `unreleased=true` includes them.
 
 #### PUT /projects/{id}/archived
 
@@ -431,8 +439,8 @@ importer's own parser after every write.
 |---|---|---|
 | `POST`   | `/catalogs/{id}/projects` | `{ "path": "keychains/clip", "title": "Clip" }` → `201` with the project detail. Writes a README with the title. **Member.** |
 | `GET`    | `/projects/{id}/readme` | The README in three parts: `fields` (title, description, status, source, license, date, tags, materials, printers, profiles), `other_yaml` (every other frontmatter key, verbatim) and `body`. **Member; editable projects.** |
-| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** It takes the `version` it was read at, and answers `409 OUT_OF_DATE` when the project has moved on. |
-| `PATCH`  | `/projects/{id}` | `{ "path": "tools/big-clip" }`: rename or move, leaving a redirect (FR-062). **Member; editable projects.** |
+| `PUT`    | `/projects/{id}/readme` | The same three parts; writes the README and returns the project detail. **Member; editable projects.** It takes the `change` it was read at, and answers `409 OUT_OF_DATE` when the project has moved on. |
+| `PATCH`  | `/projects/{id}` | `{ "path": "tools/big-clip" }`: rename or move, at once and for every change of it, leaving a redirect (FR-062). **Member; editable projects.** |
 | `DELETE` | `/projects/{id}` | Soft delete; its files stay stored. **Member; editable projects.** |
 
 `POST /projects/{id}/archive/link` on a server-only project produces the
@@ -553,27 +561,56 @@ answers `410 DOWNLOAD_LINK_INVALID`.
 An archive over the ceiling is refused when its link is asked for, not
 after the click: `413 ARCHIVE_TOO_LARGE` (FR-175).
 
-### 7a. Versions and Pushing
+### 7a. Changes, Releases and Pushing
 
-The model is in [`versions-and-cli.md`](versions-and-cli.md).
-Only projects the server owns have versions; on any other these answer
-`409 PROJECT_IS_READ_ONLY`.
+The model is in [`changes-releases-and-cli.md`](changes-releases-and-cli.md).
+Only projects the server owns have changes; on any other these answer
+`409 PROJECT_IS_READ_ONLY`. All of them are for a **member**, but the
+purge.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`   | `/projects/{id}/versions` | The history, latest first, a page at a time (`limit`, `offset`): number, description, what made it (`event`), author, channel, time, the files added, changed, renamed and removed, `kept`, `purged_at`. **Member.** |
-| `GET`   | `/projects/{id}/versions/{n}` | One version: its files, and what changed from the one before. **Member.** |
-| `GET`   | `/projects/{id}/versions/{n}/compare?to={m}` | The files that differ, with a unified diff for text. **Member.** |
-| `GET`   | `/projects/{id}/versions/{n}/content?path=…` | One file's bytes, served as `/files/{id}/content` serves them. **Member.** |
-| `POST`  | `/projects/{id}/versions/{n}/link?path=…` | A signed link to one file of it, followed at `/versions/signed/{token}`. **Member.** |
-| `POST`  | `/projects/{id}/versions/{n}/archive/link` | A signed link to the version as a `.zip`, followed at `/versions/archive/{token}`. **Member.** |
-| `PATCH` | `/projects/{id}/versions/{n}` | `{ "message", "kept" }` (FR-330). **Member.** |
-| `POST`  | `/projects/{id}/versions/{n}/restore` | `{ "paths": […] }`, or nothing for all of it: makes a new version (FR-329). **Member.** |
-| `GET`   | `/catalogs/{id}/tree` | Every project the server owns with its version and files (path, hash, size, kind): what a clone or a pull compares with. **Member.** |
-| `POST`  | `/catalogs/{id}/blobs/missing` | `{ "hashes": […] }` → those the catalog lacks. **Member.** |
-| `POST`  | `/catalogs/{id}/blobs` | `{ "sha256", "size_bytes" }`: open an upload that belongs to no project; its bytes go to `PUT /uploads/{id}/content`. **Member.** |
-| `POST`  | `/catalogs/{id}/push` | Make a version (FR-332). **Member.** |
-| `POST`  | `/catalogs/{id}/purge` | Report or purge old versions (FR-331). **Owner.** |
+| `GET`   | `/projects/{id}/changes` | The history, latest first, a page at a time (`limit`, `offset`), with `head`, `released_change` and `release`. Of each change: number, description, what made it (`event`), author, channel, time, its `releases`, its `differences` (files added, changed, renamed and removed), `kept`, `purged_at`. |
+| `GET`   | `/projects/{id}/changes/{n}` | One change: its files, and what changed from the one before. |
+| `POST`  | `/projects/{id}/changes/{n}/open` | `{ "project_id", "change" }`: the project as that change had it. Its id works wherever a project's does (FR-341). |
+| `GET`   | `/projects/{id}/changes/{n}/compare?to={m}` | The files that differ, with a unified diff for text. |
+| `GET`   | `/projects/{id}/changes/{n}/content?path=…` | One file's bytes, served as `/files/{id}/content` serves them. |
+| `POST`  | `/projects/{id}/changes/{n}/link?path=…` | A signed link to one file of it, followed at `/changes/signed/{token}`. |
+| `POST`  | `/projects/{id}/changes/{n}/archive/link` | A signed link to the change as a `.zip`, followed at `/changes/archive/{token}`. |
+| `PATCH` | `/projects/{id}/changes/{n}` | `{ "message", "kept" }` (FR-330). |
+| `POST`  | `/projects/{id}/changes/{n}/restore` | `{ "paths": […] }`, or nothing for all of it: makes a new change (FR-329). |
+| `GET`   | `/projects/{id}/releases` | Its releases, latest first: number, change, notes, author, time. |
+| `GET`   | `/projects/{id}/release-preview?change={n}` | What a release would bring: its number, every change that goes in, and `unreleased_neighbours`. |
+| `POST`  | `/catalogs/{id}/release` | Release one project or several (FR-342). |
+| `GET`   | `/catalogs/{id}/tree?latest=false` | Every project the server owns with its latest change, its release and its files (path, hash, size, kind): those released, or with `latest=true` those of the latest change. What a clone or a pull compares with. |
+| `POST`  | `/catalogs/{id}/blobs/missing` | `{ "hashes": […] }` → those the catalog lacks. |
+| `POST`  | `/catalogs/{id}/blobs` | `{ "sha256", "size_bytes" }`: open an upload that belongs to no project; its bytes go to `PUT /uploads/{id}/content`. |
+| `POST`  | `/catalogs/{id}/push` | Make a change (FR-332). |
+| `POST`  | `/catalogs/{id}/purge` | Report or purge old changes (FR-331). **Owner.** |
+
+**Every write to a project the server owns makes a change and leaves the
+release as it was.** Its answer says which: `change` in the project detail
+of a README, in the cost card of a price, in the `result` of an upload and
+in the answer of a deleted file; `saved_change` in a slice saved into its
+project. A write through the id of an older change answers
+`409 OUT_OF_DATE`.
+
+#### POST /catalogs/{id}/release
+
+```json
+{
+  "notes": "Wider beak",
+  "projects": [
+    { "project_id": "prj1-…", "change": 17 },
+    { "project_id": "prj2-…" }
+  ]
+}
+```
+
+Without a `change`, the latest one. **Response:** `201 Created` with each
+project's `release` and `change`. All of them or none:
+`409 ALREADY_RELEASED` when one is what everybody uses already, and
+`410 CHANGE_PURGED` when its files are gone.
 
 #### POST /catalogs/{id}/push
 
@@ -590,11 +627,12 @@ Only projects the server owns have versions; on any other these answer
 ```
 
 `files` is the project's whole list: a file left out is deleted. `base`
-is the version it started from. A project that does not exist yet has no
-`project_id`, but a `path` and base `0`, and is created. **Response:** `201 Created` with the version,
-or `200 OK` with the current one when nothing changed.
+is the change it started from, and `"release": true` releases it in the same
+step. A project that does not exist yet has no
+`project_id`, but a `path` and base `0`, and is created. **Response:** `201 Created` with the change,
+or `200 OK` with the latest one when nothing was different.
 
-**Errors:** `409 OUT_OF_DATE` with `details.version`, the current number;
+**Errors:** `409 OUT_OF_DATE` with `details.change`, the latest number;
 `409 CONTENT_MISSING` with the hashes that were never uploaded;
 `422 INVALID_PUSH` for a list that contradicts itself;
 `409 PROJECT_PATH_TAKEN`, `415 EXTENSION_NOT_ALLOWED` and
@@ -608,9 +646,9 @@ as it was.
 ```
 
 At least one of `before` and `keep_last` is required. Without `plan` it
-only reports: the versions it would purge, the bytes it would free, and a
-`plan`. The same body with that `plan` does it; if the versions it covers
-have changed since, `409 PURGE_CHANGED` and nothing is deleted.
+only reports: the changes it would purge, the bytes it would free, and a
+`plan`. The same body with that `plan` does it; if the changes it covers
+are not the same any more, `409 PURGE_CHANGED` and nothing is deleted.
 
 ### 8. Inventory & Cost
 
@@ -980,12 +1018,13 @@ for anything else), `502 ICON_SOURCE_FAILED`.
 | `CUSTOMIZER_UNAVAILABLE` | 409 | Introspection failed; `details.error` says why |
 | `CUSTOMIZER_INPUT_MISSING` | 422 | (FR-274) |
 | `TOKEN_NOT_ALLOWED` | 403 | An API token on a route that takes a session only (FR-339) |
-| `OUT_OF_DATE` | 409 | The project moved on since the push's base; `details.version` |
+| `OUT_OF_DATE` | 409 | The project moved on since what was read or pushed from; `details.change` |
 | `CONTENT_MISSING` | 409 | A push names bytes the catalog does not have; `details.hashes` |
 | `INVALID_PUSH` | 422 | A file listed twice, or neither a project nor a new path |
-| `VERSION_NOT_FOUND` | 404 | |
+| `CHANGE_NOT_FOUND` | 404 | |
+| `ALREADY_RELEASED` | 409 | That change is the latest release already |
 | `TOKEN_NOT_FOUND` | 404 | Not one of the caller's, or revoked already |
-| `VERSION_PURGED` | 410 | The version, or that file of it, was purged |
+| `CHANGE_PURGED` | 410 | The change, or that file of it, was purged |
 | `PURGE_CHANGED` | 409 | What the purge would touch is not what was reported |
 | `RATE_LIMITED` | 429 | |
 | `INTERNAL_SERVER_ERROR` | 500 | |

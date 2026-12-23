@@ -21,8 +21,8 @@ cannot change afterwards without being re-imported (FR-023).
 | Access | Public: anonymous clone. Private: a read-only token | Ours already |
 | Who edits text | Members, via git | Members, in the browser |
 | Text edits in the UI | Rejected — `CATALOG_IS_READ_ONLY` | Allowed |
-| Work from a terminal | git, and a sync | [`pz`](versions-and-cli.md): clone and push |
-| History | The repository's | Numbered versions of each project |
+| Work from a terminal | git, and a sync | [`pz`](changes-releases-and-cli.md): clone and push |
+| History | The repository's | Numbered changes of each project, and releases |
 | Typical use | The catalog already lives in a repository | A catalog of downloaded STLs with no scripts |
 
 A **hosted** catalog may also **start from a copy** of a repository
@@ -502,7 +502,8 @@ stored once (FR-084).
 | Pull a commit in now | Catalog → **Sync** | **Sync now** |
 | Rename a project without breaking kits | Rename the folder in git | The sync detects the move (FR-220) |
 | Edit a hosted catalog in a folder, with any tool | A terminal | `pz clone`, then `pz push -m "…"` |
-| Undo a change in a hosted catalog | Project → **Versions** | **Go back to this version** |
+| Undo a change in a hosted catalog | Project → **Changes and releases** | **Go back to this change**, then **Release** |
+| Try something before the others get it | Project → the selector beside its title | Pick the change; **Release** when it is right |
 | Add a font or icon without a commit | Catalog → **Fonts** / **Icons** | **Add fonts** / **Add icons**, or **Search online** and **Save** |
 
 ### Everyday problems

@@ -269,8 +269,8 @@ On the remote:
 └── last-success                        # the stamp of the last good run
 ```
 
-**Versions make the store grow**: a project's old files stay
-until an owner purges them ([`versions-and-cli.md`](versions-and-cli.md#freeing-space)).
+**The history makes the store grow**: a project's old files stay
+until an owner purges them ([`changes-releases-and-cli.md`](changes-releases-and-cli.md#freeing-space)).
 Watch the volume; a regenerated model adds tens of megabytes. Since the
 copy only ever adds, a purge frees the cluster's disk and not the
 remote's: what was purged can still be fetched from there by its hash,

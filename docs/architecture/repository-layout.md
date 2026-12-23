@@ -49,7 +49,7 @@ flowchart TB
 | `frontend/` | Next.js app that talks to `backend/` over HTTP | New, Phase 0 scaffold |
 | `runtimes/` | Sandbox images: generator runtimes, and slicer runtimes from Phase 5 | New, Phase 4 |
 | `mcp-server/` | MCP server, a thin client of `backend/` | New, Phase 6 |
-| `cli/` | `pz`, the command line: a client of `backend/` like the MCP server ([`versions-and-cli.md`](versions-and-cli.md)) | New, Phase 9 |
+| `cli/` | `pz`, the command line: a client of `backend/` like the MCP server ([`changes-releases-and-cli.md`](changes-releases-and-cli.md)) | New, Phase 9 |
 | `helm/piezario/` | Helm chart for a self-hosted k3s cluster | New, Phase 1 |
 | `docs/` | These documents | Exists |
 

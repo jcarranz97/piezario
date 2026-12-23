@@ -362,8 +362,13 @@ generated file (FR-279) — 30 days after it was last opened, downloaded or
 printed. What is kept is the `.gcode.3mf` and each plate's G-code on its
 own, for the Lab's preview. "Save to project" uploads it into the project's `out/` like any
 hosted upload, after which it is the project's slice data and drives its
-cost card (FR-307). It makes a version of the project (FR-326),
-so the slice it replaces can be brought back.
+cost card (FR-307). It makes a change of the project (FR-326),
+so the slice it replaces can be brought back, and the new price is
+everybody's once that change is released.
+
+A change being tried is sliced and printed like any project (FR-341). Its
+slices and prints are the project's once it is released: they are found by
+the content of the file, so nothing is sliced again.
 
 ---
 

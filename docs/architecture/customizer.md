@@ -145,6 +145,11 @@ just its scripts. Files in a category folder
 itself are not imported, so a module kept there has to move into a
 project and be named in `inputs`.
 
+What it gets of those neighbours is their latest **release**. When the
+project itself is a change being tried (FR-341), it gets their latest
+**change**, so that two projects edited together can be tried together; its
+release points out the neighbours still to be released.
+
 | Runtime | Carries |
 |---|---|
 | `cad-py312` (default) | Python 3.12, build123d, bd_warehouse, trimesh, manifold3d, numpy, scipy, shapely, lib3mf, ezdxf, fonttools, svgpathtools, svgelements, click, rich |
@@ -189,7 +194,7 @@ Generated files are an **artifact of a request, never catalog content**
   parameters;
 - they are kept 30 days after their last download, then deleted; the
   run's parameters stay, so it can be regenerated (FR-279). A file saved
-  into the project, or needed by one of its versions (FR-326), outlives
+  into the project, or needed by one of its changes (FR-326), outlives
   the run.
 
 A generated `.3mf` is not sliced, so it has no grams or seconds of its

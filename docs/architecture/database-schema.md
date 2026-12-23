@@ -25,8 +25,10 @@ erDiagram
     catalogs ||--o{ supplies : "stocks"
 
     projects ||--o{ project_files : "holds"
-    projects ||--o{ project_versions : "was"
-    project_versions ||--o{ project_version_files : "listed"
+    projects ||--o{ project_changes : "was"
+    project_changes ||--o{ project_change_files : "listed"
+    projects ||--o{ project_releases : "gave everybody"
+    projects ||--o{ projects : "is opened as a copy"
     projects ||--o{ slice_summaries : "priced from"
     projects ||--o{ project_path_history : "was at"
     projects ||--o{ project_components : "assembles"
@@ -407,7 +409,7 @@ CREATE TABLE projects (
 );
 
 CREATE UNIQUE INDEX model_catalog_path_active
-    ON projects(catalog_id, path) WHERE active;
+    ON projects(catalog_id, path) WHERE active AND copy_of IS NULL;
 CREATE INDEX idx_models_catalog ON projects(catalog_id) WHERE active;
 CREATE INDEX idx_models_tags ON projects USING GIN (tags);
 CREATE INDEX idx_projects_capabilities ON projects USING GIN (capabilities);
@@ -478,15 +480,26 @@ ALTER TABLE projects ADD CONSTRAINT models_cover_file_fk
     FOREIGN KEY (cover_file_id) REFERENCES project_files(id);
 ```
 
-### Project Versions
+### Changes and Releases
 
-The history of a project the server owns (FR-326, FR-327). The reasons
-are in [`versions-and-cli.md`](versions-and-cli.md).
+The history of a project the server owns, and which part of it everybody
+uses (FR-326, FR-340). The reasons are in
+[`changes-releases-and-cli.md`](changes-releases-and-cli.md).
 
 ```sql
-ALTER TABLE projects ADD COLUMN version INTEGER;  -- NULL: git is its history
+ALTER TABLE projects
+    ADD COLUMN head INTEGER,             -- its latest change; NULL: git is its history
+    ADD COLUMN released_change INTEGER,  -- the one everybody uses; NULL: never released
+    ADD COLUMN release INTEGER,          -- the number of that release
+    -- A working copy of one change of another project (FR-341).
+    ADD COLUMN copy_of UUID REFERENCES projects(id),
+    ADD COLUMN copy_change INTEGER,
+    ADD COLUMN copy_used_at TIMESTAMP WITH TIME ZONE;
 
-CREATE TABLE project_versions (
+-- The same change always gives the same copy.
+CREATE UNIQUE INDEX project_copy_of_change ON projects(copy_of, copy_change);
+
+CREATE TABLE project_changes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL REFERENCES projects(id),
     number INTEGER NOT NULL CHECK (number >= 1),
@@ -502,8 +515,8 @@ CREATE TABLE project_versions (
     UNIQUE (project_id, number)
 );
 
-CREATE TABLE project_version_files (
-    version_id UUID NOT NULL REFERENCES project_versions(id),
+CREATE TABLE project_change_files (
+    change_id UUID NOT NULL REFERENCES project_changes(id),
     rel_path VARCHAR(700) NOT NULL,
     kind file_kind NOT NULL,
     is_output BOOLEAN NOT NULL,
@@ -512,19 +525,34 @@ CREATE TABLE project_version_files (
     storage_key VARCHAR(500) NOT NULL,
     renamed_from VARCHAR(700),
     purged BOOLEAN NOT NULL DEFAULT FALSE,
-    PRIMARY KEY (version_id, rel_path)
+    PRIMARY KEY (change_id, rel_path)
 );
 
--- "Does any version still need these bytes?"
-CREATE INDEX idx_version_files_key
-    ON project_version_files(storage_key) WHERE NOT purged;
+-- "Does any change still need these bytes?"
+CREATE INDEX idx_change_files_key
+    ON project_change_files(storage_key) WHERE NOT purged;
+
+CREATE TABLE project_releases (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id),
+    number INTEGER NOT NULL,
+    change INTEGER NOT NULL,             -- a number of project_changes
+    notes TEXT NOT NULL,
+    author_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    channel action_channel NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    UNIQUE (project_id, number)
+);
 ```
 
-> `projects.version` is the current number, and the files of that version
-> are exactly the project's active `project_files`. Both are written in
-> the transaction that makes the change, with the project's row locked,
-> so two writers cannot make the same number. A push compares its base
-> with it (FR-332).
+> A project's active `project_files` are exactly those of its
+> `released_change`. A change alters nothing of that; it is written with
+> the project's row locked, so two writers cannot make the same number,
+> and a push compares its base with `head` (FR-332).
+
+> **A working copy is a row of `projects`** with `copy_of` set, and shares
+> its project's path. Every query that looks for projects has to leave
+> them out: use `Project.listed()`, never `active` alone.
 
 ### Slice Summaries
 
@@ -928,7 +956,8 @@ Append-only: no `active`, no `updated_at`, never edited or deleted
 `COST_SETTINGS_CHANGED`, `FILAMENT_CHANGED`, `SUPPLY_CHANGED`,
 `PURCHASE_RECORDED`, `CUSTOMIZER_RUN`, `CUSTOMIZER_TOGGLED`,
 `API_TOKEN_CREATED`, `API_TOKEN_REVOKED`, `PROJECT_PUSHED`,
-`PROJECT_RESTORED`, `VERSION_EDITED`, `VERSIONS_PURGED`.
+`PROJECT_RELEASED`, `PROJECT_RESTORED`, `CHANGE_EDITED`,
+`CHANGES_PURGED`.
 
 ## Key Design Decisions
 

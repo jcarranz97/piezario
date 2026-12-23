@@ -917,47 +917,46 @@ can take, and never onto a bed nobody has cleared.
   from the Printers tab, where the printer has one. Pictures are fetched
   only while somebody watches and none is kept afterwards.
 
-### 3.17 Versions & Command Line
+### 3.17 Changes, Releases & Command Line
 
-A project the server owns keeps its history, and a member can work on a
-catalog from a folder on their computer; see
-[`architecture/versions-and-cli.md`](architecture/versions-and-cli.md).
+A project the server owns keeps its history, is tried before everybody
+gets it, and can be worked on from a folder on a member's computer; see
+[`architecture/changes-releases-and-cli.md`](architecture/changes-releases-and-cli.md).
 
-- **FR-326**: Every change to the files or the path of a project the
-  server owns must make a new **version**, whatever it comes from: a
-  push, a README saved, an upload, a deletion, a slice saved into the
-  project, a rename. A project whose text a repository owns must have
-  none: git is its history.
-- **FR-327**: A version must hold the project's complete list of files,
+- **FR-326**: Whatever alters the files of a project the server owns must
+  make a new **change**, wherever it comes from: a push, a README or a
+  price saved, an upload, a deletion, a slice saved into the project. A
+  project whose text a repository owns must have none: git is its history.
+- **FR-327**: A change must hold the project's complete list of files,
   its number within the project, its author, its time, where it came
   from and a description. What the web makes must be described
   automatically. A file that did not change must not take more space.
-- **FR-328**: The project page must list its versions with what each
-  added, changed, renamed and removed, and must let a member read a text
-  file of any version, compare it with another version's, and download a
-  file or the whole version.
-- **FR-329**: A member must be able to go back to a version, or bring
-  back one of its files. It must make a new version and discard none.
-- **FR-330**: A member must be able to edit a version's description, and
-  mark a version to be **kept**.
-- **FR-331**: An owner must be able to **purge** old versions, chosen by
+- **FR-328**: The project page must lead to its changes and releases, with
+  what each change added, changed, renamed and removed, and must let a
+  member read a text file of any change, compare it with another's, and
+  download a file or the whole change.
+- **FR-329**: A member must be able to go back to a change, or bring
+  back one of its files. It must make a new change and discard none.
+- **FR-330**: A member must be able to edit a change's description, and
+  mark a change to be **kept**.
+- **FR-331**: An owner must be able to **purge** old changes, chosen by
   date, by how many to leave, and by project. It must report what would
   go and the space freed before doing it. It must delete the heavy files
-  and, only when asked, scripts and documents; the version's record and
-  file list must stay. It must never touch the current version, a kept
-  one, or content anything else still uses.
-- **FR-332**: A push must name the version it started from, and must be
-  refused, changing nothing, when the project has moved on. It must take
+  and, only when asked, scripts and documents; the change's record and
+  file list must stay. It must never touch the latest change, one that is
+  or was released, a kept one, or content anything else still uses.
+- **FR-332**: A push must name the change it started from, and must be
+  refused, changing nothing, when there is a newer one. It must take
   effect whole or not at all.
 - **FR-333**: A push must send only the content the catalog lacks, and
   an interrupted transfer must resume. A member must be able to push only
   some of the files they changed.
 - **FR-334**: A file deleted or renamed must be recorded as such. It must
-  stay in the versions that had it.
+  stay in the changes that had it.
 - **FR-335**: The platform must ship a command-line tool that clones a
   catalog the server owns, whole or in part, into a folder; creates
   projects; pushes and pulls; undoes what was not pushed; and reads,
-  compares and restores versions.
+  compares, restores and releases changes.
 - **FR-336**: The tool must never overwrite work silently: a file changed
   on both sides must stop a pull until the member chooses a side. A file
   that was not downloaded must not be taken for a deleted one.
@@ -971,6 +970,22 @@ catalog from a folder on their computer; see
 - **FR-339**: An API token must not manage accounts, passwords or tokens,
   and must not start, pause, resume or cancel a print, nor confirm that a
   bed is clear.
+- **FR-340**: A change must reach nobody but those who ask for it until a
+  member makes a **release** of it, with its own number and notes. The
+  grid, the project page, prices, kits, generators, the Lab and the
+  command line must use the latest release by default. A project never
+  released must stay out of the grid unless asked for. Moving, archiving
+  and deleting a project, its shop links and its saved defaults must take
+  effect at once.
+- **FR-341**: A member must be able to pick any change or release of a
+  project and use it in full: its page, price, generator, slicing and
+  printing. Its page must say that it is not what the others have. It
+  must appear in no listing. What was generated, sliced and printed with
+  it must be the project's once it is released.
+- **FR-342**: Releasing must show every change that goes in, and the
+  projects it reads files from that have something unreleased. It must
+  accept any change, an older one included, and several projects at once,
+  all or none.
 
 ## 4. Non-Functional Requirements
 
@@ -1052,7 +1067,7 @@ away, a leaked token — not against hostile tenants.
   leave a catalog in a partially imported state.
 - **NFR-018**: Deletes must be soft throughout, with two exceptions:
   generated output that expires or that a member deletes (FR-279,
-  FR-307), and an owner's purge of old versions (FR-331).
+  FR-307), and an owner's purge of old changes (FR-331).
 - **NFR-019**: The database must be the single source of truth for what
   a catalog contains. File storage holds bytes; it is never scanned to
   answer a question.
@@ -1240,13 +1255,15 @@ Invariants:
 - `(project_id, rel_path)` unique among active rows.
 - Rows with the same `content_hash` share one stored object (FR-084).
 
-### 6.6a Project Version Schema
+### 6.6a Project Change and Release Schema
 
 ```text
+change:
 - id: UUID
 - project_id: UUID (FK Project, required)
 - number: Integer (from 1, unique per project)
 - path: String (the project's path then)
+- event: String (what made it)
 - message: Text
 - author_user_id: UUID (FK User, nullable)
 - channel: Enum (web, cli, mcp, sync, system)
@@ -1256,17 +1273,27 @@ Invariants:
 - created_at: DateTime
 
 files, one per file of the project:
-- rel_path: String (unique per version)
+- rel_path: String (unique per change)
 - kind, is_output, size_bytes, content_hash, storage_key: as Project File
 - renamed_from: String (nullable)
 - purged: Boolean
+
+release:
+- id: UUID
+- project_id: UUID (FK Project, required)
+- number: Integer (from 1, unique per project)
+- change: Integer (a number of the same project)
+- notes: Text
+- author_user_id, channel, created_at: as a change
 ```
 
 Invariants:
 
-- A project's `version` is the highest `number` it has, and that
-  version's files are exactly its active files.
-- Only `message`, `kept` and the purge marks ever change.
+- A project's `head` is the highest change it has. Its active files are
+  exactly those of its `released_change`, and it has none while that is
+  null.
+- Only a change's `message`, `kept` and the purge marks ever change. A
+  release never does.
 
 ### 6.7 Slice Summary Schema
 

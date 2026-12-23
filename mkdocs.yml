@@ -40,7 +40,7 @@ nav:
     - Database: architecture/database-schema.md
     - API: architecture/api-specification.md
     - Catalog Sources & Sync: architecture/catalog-sources.md
-    - Versions & pz: architecture/versions-and-cli.md
+    - Changes, Releases & pz: architecture/changes-releases-and-cli.md
     - Cost Model: architecture/cost-model.md
     - Customizer: architecture/customizer.md
     - Slicing, Lab & Printing: architecture/slicing-and-printing.md
