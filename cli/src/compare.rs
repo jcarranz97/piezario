@@ -1,4 +1,4 @@
-//! What differs: the folder from its version, and that from the server's.
+//! What differs: the folder from its change, and that from the server's.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,7 +56,7 @@ impl Changes {
     }
 }
 
-/// What was done in a project's folder since its version.
+/// What was done in a project's folder since its change.
 ///
 /// `left_out` says whether a path is ignored: such a file is the server's
 /// business alone, as is one that was never downloaded.
@@ -177,7 +177,8 @@ mod tests {
     fn project(files: &[(&str, &str)]) -> Project {
         Project {
             path: "p".into(),
-            version: 1,
+            change: 1,
+            release: None,
             files: files
                 .iter()
                 .map(|(p, s)| (p.to_string(), base(s)))

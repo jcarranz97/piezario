@@ -8,8 +8,8 @@ use serde_json::json;
 use similar::TextDiff;
 
 use super::setup::is_dir;
-use super::sync::look;
-use super::{connected, here, workspace};
+use super::sync::{at_change, look};
+use super::{At, connected, here, workspace};
 use crate::api::{Api, TreeProject};
 use crate::error::{Error, Kind, Result, io};
 use crate::out::Out;
@@ -107,16 +107,14 @@ fn move_project(out: &Out, old: &str, new: &str) -> Result<()> {
             "There is something at {new} already."
         )));
     }
-    let tree = api.tree(&ws.state.catalog_id)?;
-    let there = tree.projects.iter().find(|p| p.id == id);
-    let at = ws.state.projects[&id].version;
-    match there {
+    let tree = api.tree(&ws.state.catalog_id, false)?;
+    match tree.projects.iter().find(|p| p.id == id) {
         None => return Err(Error::failed(format!("{old} was deleted on the server."))),
-        Some(p) if p.version != at => {
+        Some(p) if p.path != old => {
             return Err(Error::new(
                 Kind::Behind,
                 "OUT_OF_DATE",
-                format!("{old} is at v{} on the server. Pull first.", p.version),
+                format!("{old} moved to {} on the server. Pull first.", p.path),
             ));
         }
         Some(_) => {}
@@ -124,17 +122,14 @@ fn move_project(out: &Out, old: &str, new: &str) -> Result<()> {
     #[derive(serde::Deserialize)]
     struct Moved {
         path: String,
-        version: Option<u32>,
     }
     let moved: Moved = api.patch(&format!("/projects/{id}"), &json!({ "path": new }))?;
     ws.move_folder(old, &moved.path)?;
     let p = ws.state.projects.get_mut(&id).expect("found above");
     p.path = moved.path.clone();
-    p.version = moved.version.unwrap_or(at + 1);
-    let version = p.version;
     ws.save()?;
-    out.say(format!("{old} -> {}   v{version}", moved.path));
-    out.answer(&json!({"from": old, "to": moved.path, "version": version}));
+    out.say(format!("{old} -> {}, for everybody", moved.path));
+    out.answer(&json!({"from": old, "to": moved.path}));
     Ok(())
 }
 
@@ -164,7 +159,7 @@ pub fn rm(out: &Out, files: &[String]) -> Result<()> {
     ws.save()?;
     let gone: Vec<_> = found.iter().map(|f| &f.2).collect();
     for f in &gone {
-        out.say(format!("deleted {f}; it stays in earlier versions"));
+        out.say(format!("deleted {f}; it stays in earlier changes"));
     }
     out.answer(&json!({ "deleted": gone }));
     Ok(())
@@ -173,9 +168,9 @@ pub fn rm(out: &Out, files: &[String]) -> Result<()> {
 /// Longest text compared.
 const TEXT_BYTES: u64 = 2 * 1024 * 1024;
 
-fn fetch_text(api: &Api, id: &str, version: u32, path: &str) -> Result<Option<String>> {
+fn fetch_text(api: &Api, id: &str, change: u32, path: &str) -> Result<Option<String>> {
     let mut bytes = Vec::new();
-    api.content(id, version, path)?
+    api.content(id, change, path)?
         .take(TEXT_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| Error::failed(format!("Could not download {path}: {e}")))?;
@@ -184,15 +179,27 @@ fn fetch_text(api: &Api, id: &str, version: u32, path: &str) -> Result<Option<St
         .flatten())
 }
 
-pub fn diff(out: &Out, paths: &[String], server: bool) -> Result<()> {
+pub fn diff(out: &Out, paths: &[String], server: bool, with: Option<&str>) -> Result<()> {
     let (mut ws, api) = connected()?;
     let cwd = here()?;
     let named: Vec<String> = paths
         .iter()
         .map(|p| ws.locate(&cwd, p))
         .collect::<Result<_>>()?;
-    let tree = if server {
-        Some(api.tree(&ws.state.catalog_id)?)
+    let chosen = ws.choose(&cwd, paths)?;
+    let tree = if let Some(text) = with {
+        let [id] = chosen.as_slice() else {
+            return Err(Error::failed(
+                "--with is for one project. Name it, or a file in it.",
+            ));
+        };
+        let change = At::parse(text)?.change(&api, id)?;
+        let path = ws.state.projects[id].path.clone();
+        Some(crate::api::Tree {
+            projects: vec![at_change(&api, id, &path, change)?],
+        })
+    } else if server {
+        Some(api.tree(&ws.state.catalog_id, true)?)
     } else {
         None
     };
@@ -202,13 +209,13 @@ pub fn diff(out: &Out, paths: &[String], server: bool) -> Result<()> {
         .map(|p| (p.id.as_str(), p))
         .collect();
     let mut rows = Vec::new();
-    for id in ws.choose(&cwd, paths)? {
+    for id in chosen {
         let Some((local, changes)) = look(&mut ws, &id)? else {
             continue;
         };
         let p = &ws.state.projects[&id];
-        // What to compare with: old name, kind, and version, by new name.
-        let (version, pairs): (u32, Vec<(String, Option<String>)>) = if server {
+        // What to compare with: old name, kind, and change, by new name.
+        let (change, pairs): (u32, Vec<(String, Option<String>)>) = if tree.is_some() {
             let Some(t) = there.get(id.as_str()) else {
                 continue;
             };
@@ -235,7 +242,7 @@ pub fn diff(out: &Out, paths: &[String], server: bool) -> Result<()> {
                     })
                     .map(|f| (String::new(), Some(f.path.clone()))),
             );
-            (t.version, pairs)
+            (t.change, pairs)
         } else {
             let mut pairs: Vec<_> = changes.added.iter().map(|a| (a.clone(), None)).collect();
             pairs.extend(changes.changed.iter().map(|c| (c.clone(), Some(c.clone()))));
@@ -251,7 +258,7 @@ pub fn diff(out: &Out, paths: &[String], server: bool) -> Result<()> {
                     .iter()
                     .map(|d| (String::new(), Some(d.clone()))),
             );
-            (p.version, pairs)
+            (p.change, pairs)
         };
         for (new, old) in pairs {
             let shown = if new.is_empty() {
@@ -270,7 +277,7 @@ pub fn diff(out: &Out, paths: &[String], server: bool) -> Result<()> {
             let before = match &old {
                 None => Some(String::new()),
                 Some(old) if heavy(p, old) => None,
-                Some(old) => fetch_text(&api, &id, version, old)?,
+                Some(old) => fetch_text(&api, &id, change, old)?,
             };
             let after = if new.is_empty() {
                 Some(String::new())
@@ -284,7 +291,7 @@ pub fn diff(out: &Out, paths: &[String], server: bool) -> Result<()> {
                     .unified_diff()
                     .header(
                         &old.as_ref()
-                            .map_or("/dev/null".into(), |o| format!("v{version}/{}/{o}", p.path)),
+                            .map_or("/dev/null".into(), |o| format!("#{change}/{}/{o}", p.path)),
                         &if new.is_empty() {
                             "/dev/null".to_string()
                         } else {

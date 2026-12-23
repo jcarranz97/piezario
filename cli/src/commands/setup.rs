@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use super::{connected, here};
+use super::{connected, here, standing};
 use crate::api::{self, Api, Tree, TreeProject};
 use crate::error::{Error, Result, io};
 use crate::out::{Out, count, size};
@@ -77,6 +77,7 @@ pub fn clone(
     folder: Option<&str>,
     only: &[String],
     no_binaries: bool,
+    latest: bool,
     server: Option<&str>,
 ) -> Result<()> {
     let server = match server {
@@ -91,7 +92,7 @@ pub fn clone(
             me.username
         )));
     };
-    let tree = api.tree(&found.catalog_id)?;
+    let tree = api.tree(&found.catalog_id, latest)?;
     check_all_exist(&tree, only)?;
 
     let root = here()?.join(folder.unwrap_or(catalog));
@@ -124,11 +125,11 @@ pub fn clone(
         );
         Workspace::create(&root, state)?
     };
-    let chosen: Vec<_> = tree
+    let (chosen, unreleased): (Vec<_>, Vec<_>) = tree
         .projects
         .iter()
         .filter(|p| asked_for(&p.path, only))
-        .collect();
+        .partition(|p| p.change > 0);
     let no_binaries = ws.state.no_binaries;
     let got = bring(out, &api, &mut ws, &chosen, no_binaries)?;
     ws.state.cloning = false;
@@ -140,6 +141,12 @@ pub fn clone(
         count(got.files, "file"),
         size(got.bytes)
     ));
+    if !unreleased.is_empty() {
+        out.note(format!(
+            "{} never released, left out. To bring them: pz pull --latest",
+            count(unreleased.len(), "project")
+        ));
+    }
     if tree.projects.is_empty() {
         out.note(
             "The catalog has no project of its own on the server. One synced from GitHub is \
@@ -147,7 +154,8 @@ pub fn clone(
         );
     }
     out.answer(&json!({
-        "folder": root, "projects": chosen.len(), "files": got.files, "bytes": got.bytes
+        "folder": root, "projects": chosen.len(), "files": got.files, "bytes": got.bytes,
+        "unreleased": unreleased.len()
     }));
     Ok(())
 }
@@ -158,7 +166,7 @@ pub struct Got {
     pub bytes: u64,
 }
 
-/// Download projects at their current version, but for what is here.
+/// Download projects at the change they are at here, but for what is here.
 pub fn bring(
     out: &Out,
     api: &Api,
@@ -180,7 +188,7 @@ pub fn bring(
             ws.adopt(p);
         }
         let local = ws.scan(&p.path)?;
-        let version = ws.state.projects[&p.id].version;
+        let change = ws.state.projects[&p.id].change;
         let wanted: Vec<_> = ws.state.projects[&p.id]
             .files
             .iter()
@@ -195,7 +203,7 @@ pub fn bring(
             // Something is there: the same, from before an interruption, or
             // somebody's own, which is left for status to tell.
             if !local.contains_key(&path) {
-                let mut source = api.content(&p.id, version, &path)?;
+                let mut source = api.content(&p.id, change, &path)?;
                 let mut show = |n: u64| {
                     out.progress(&format!(
                         "{} of {}  {}/{path}",
@@ -220,26 +228,27 @@ pub fn bring(
 
 pub fn list(out: &Out) -> Result<()> {
     let (ws, api) = connected()?;
-    let tree = api.tree(&ws.state.catalog_id)?;
+    let tree = api.tree(&ws.state.catalog_id, true)?;
     let mut rows = Vec::new();
     for p in &tree.projects {
         let mine = ws.state.projects.get(&p.id);
         let bytes: u64 = p.files.iter().map(|f| f.size_bytes).sum();
         let state = match mine {
             None => "not here".to_string(),
-            Some(m) if m.version < p.version => format!("here at v{}", m.version),
+            Some(m) if m.change < p.head => format!("here at #{}", m.change),
             Some(_) => "here".to_string(),
         };
         out.say(format!(
-            "{:<44} v{:<4} {:>9}  {state}{}",
+            "{:<44} {:<18} {:>9}  {state}{}",
             p.path,
-            p.version,
+            standing(p),
             size(bytes),
             if p.archived { ", archived" } else { "" }
         ));
         rows.push(json!({
-            "path": p.path, "title": p.title, "version": p.version, "archived": p.archived,
-            "files": p.files.len(), "bytes": bytes, "here": mine.map(|m| m.version)
+            "path": p.path, "title": p.title, "change": p.head, "release": p.release,
+            "released_change": p.released_change, "archived": p.archived,
+            "files": p.files.len(), "bytes": bytes, "here": mine.map(|m| m.change)
         }));
     }
     out.answer(&json!({ "projects": rows }));
@@ -248,7 +257,7 @@ pub fn list(out: &Out) -> Result<()> {
 
 pub fn get(out: &Out, projects: &[String], no_binaries: bool) -> Result<()> {
     let (mut ws, api) = connected()?;
-    let tree = api.tree(&ws.state.catalog_id)?;
+    let mut tree = api.tree(&ws.state.catalog_id, false)?;
     let from = here()?;
     let wanted: Vec<String> = projects
         .iter()
@@ -261,10 +270,24 @@ pub fn get(out: &Out, projects: &[String], no_binaries: bool) -> Result<()> {
         wanted
     };
     check_all_exist(&tree, &wanted)?;
+    // One named that nobody released comes as it is being tried.
+    if !wanted.is_empty()
+        && tree
+            .projects
+            .iter()
+            .any(|p| p.change == 0 && asked_for(&p.path, &wanted))
+    {
+        let mut latest = api.tree(&ws.state.catalog_id, true)?.projects;
+        for p in tree.projects.iter_mut().filter(|p| p.change == 0) {
+            if let Some(n) = latest.iter().position(|l| l.id == p.id) {
+                *p = latest.swap_remove(n);
+            }
+        }
+    }
     let chosen: Vec<_> = tree
         .projects
         .iter()
-        .filter(|p| asked_for(&p.path, &wanted))
+        .filter(|p| p.change > 0 && asked_for(&p.path, &wanted))
         .collect();
     for p in &chosen {
         // A project whose folder was deleted whole comes back whole.

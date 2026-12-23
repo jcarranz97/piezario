@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use super::release::confirm_others;
 use super::setup::bring;
-use super::{connected, here, workspace};
-use crate::api::{Api, Push, PushFile, TreeProject};
+use super::{At, connected, here, named, standing, workspace};
+use crate::api::{Api, Push, PushFile, TreeFile, TreeProject};
 use crate::compare::{Changes, Step, local_changes, pull_steps};
 use crate::error::{Error, Kind, Result};
 use crate::out::{Out, count, size};
@@ -54,7 +55,7 @@ pub fn status(out: &Out, paths: &[String], offline: bool) -> Result<()> {
         None
     } else {
         let api = session::open(&ws.state.server)?;
-        match api.tree(&ws.state.catalog_id) {
+        match api.tree(&ws.state.catalog_id, false) {
             Ok(tree) => Some(tree),
             // What was done here can be told all the same.
             Err(e) if e.code == "UNREACHABLE" => {
@@ -77,10 +78,21 @@ pub fn status(out: &Out, paths: &[String], offline: bool) -> Result<()> {
         let there = remote.as_ref().map(|r| r.get(id.as_str()));
         let server = match there {
             Some(None) => Some("deleted on the server".to_string()),
-            Some(Some(t)) if t.version != p.version => {
-                Some(format!("v{} on the server: pz pull", t.version))
+            Some(Some(t)) if pulls(p, t) => Some(match t.release {
+                Some(r) if r != p.release.unwrap_or(0) => {
+                    format!("v{r} is released, #{}: pz pull", t.change)
+                }
+                _ => format!("now at {}: pz pull", t.path),
+            }),
+            Some(Some(t)) if t.head > p.change => {
+                Some(format!("#{} is there to try: pz pull --latest", t.head))
             }
             _ => None,
+        };
+        // Released since, perhaps from the web.
+        let release = match there.flatten() {
+            Some(t) if t.released_change == Some(p.change) => t.release,
+            _ => p.release,
         };
         let changed = looked.as_ref().is_none_or(|(_, c)| !c.is_empty());
         if changed || server.is_some() {
@@ -89,14 +101,16 @@ pub fn status(out: &Out, paths: &[String], offline: bool) -> Result<()> {
                 .as_ref()
                 .map(|s| format!("   ({s})"))
                 .unwrap_or_default();
-            out.say(format!("{}   v{}{note}", p.path, p.version));
+            out.say(format!("{}   {}{note}", p.path, named(p.change, release)));
             match &looked {
                 Some((local, c)) => show(out, local, c),
                 None => out.say("  its folder is gone; pz get brings it back"),
             }
             rows.push(json!({
-                "path": p.path, "version": p.version,
-                "server_version": there.flatten().map(|t| t.version),
+                "path": p.path, "change": p.change, "release": release,
+                "latest_change": there.flatten().map(|t| t.head),
+                "latest_release": there.flatten().and_then(|t| t.release),
+                "to_pull": there.flatten().is_some_and(|t| pulls(p, t)),
                 "deleted_on_server": matches!(there, Some(None)),
                 "folder_missing": looked.is_none(),
                 "changes": looked.map(|(_, c)| c)
@@ -123,16 +137,24 @@ pub fn status(out: &Out, paths: &[String], offline: bool) -> Result<()> {
             out.say(format!("  {s}"));
         }
     }
-    let elsewhere: Vec<_> = tree
+    let (elsewhere, untold): (Vec<_>, Vec<_>) = tree
         .iter()
         .flat_map(|t| &t.projects)
         .filter(|p| ws.state.whole && !ws.state.projects.contains_key(&p.id))
-        .map(|p| p.path.clone())
-        .collect();
+        .partition(|p| p.release.is_some());
+    let paths_of = |v: Vec<&TreeProject>| v.iter().map(|p| p.path.clone()).collect::<Vec<_>>();
+    let (elsewhere, untold) = (paths_of(elsewhere), paths_of(untold));
     if !elsewhere.is_empty() && paths.is_empty() {
         quiet = false;
         out.say("New on the server (pz pull brings them):");
         for p in &elsewhere {
+            out.say(format!("  {p}"));
+        }
+    }
+    if !untold.is_empty() && paths.is_empty() {
+        quiet = false;
+        out.say("Unreleased on the server (pz pull --latest brings them):");
+        for p in &untold {
             out.say(format!("  {p}"));
         }
     }
@@ -142,7 +164,7 @@ pub fn status(out: &Out, paths: &[String], offline: bool) -> Result<()> {
     ws.save()?; // what was read need not be read again
     out.answer(&json!({
         "projects": rows, "new_projects": new, "in_no_project": strays,
-        "new_on_server": elsewhere, "asked_server": tree.is_some()
+        "new_on_server": elsewhere, "unreleased_on_server": untold, "asked_server": tree.is_some()
     }));
     Ok(())
 }
@@ -159,7 +181,7 @@ struct Parcel {
     files: BTreeMap<String, Base>,
 }
 
-/// The whole list of files a push names: the version it starts from, with
+/// The whole list of files a push names: the change it starts from, with
 /// the chosen changes and no other.
 fn listing(
     project: Option<&Project>,
@@ -196,7 +218,7 @@ fn listing(
     out
 }
 
-/// The files whose content is new to the version.
+/// The files whose content is new to the change.
 fn sent_files(c: &Changes) -> impl Iterator<Item = &String> {
     c.added
         .iter()
@@ -267,7 +289,18 @@ fn pick(out: &Out, found: &[Parcel]) -> Result<BTreeSet<String>> {
     }
 }
 
-pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: bool) -> Result<()> {
+pub struct Pushing {
+    pub choose: bool,
+    pub release: bool,
+    pub dry_run: bool,
+}
+
+pub fn push(out: &Out, paths: &[String], message: &str, how: &Pushing) -> Result<()> {
+    let &Pushing {
+        choose,
+        release,
+        dry_run,
+    } = how;
     if message.trim().is_empty() {
         return Err(Error::failed("Say what changed: -m \"…\""));
     }
@@ -284,7 +317,7 @@ pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: b
             let p = &ws.state.projects[&id];
             found.push(Parcel {
                 path: p.path.clone(),
-                base: p.version,
+                base: p.change,
                 id: Some(id),
                 files: BTreeMap::new(),
                 local,
@@ -358,7 +391,11 @@ pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: b
     }
     let chosen: usize = parcels.iter().map(|p| p.changes.paths().count()).sum();
     if parcels.is_empty() {
-        out.say("Nothing to push.");
+        out.say(if release {
+            "Nothing to push. What was pushed already is released with: pz release"
+        } else {
+            "Nothing to push."
+        });
         out.answer(&json!({ "projects": [] }));
         return ws.save();
     }
@@ -372,7 +409,7 @@ pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: b
         let mut rows = Vec::new();
         for p in &parcels {
             let state = if p.id.is_some() {
-                format!("v{} -> v{}", p.base, p.base + 1)
+                format!("#{} -> #{}", p.base, p.base + 1)
             } else {
                 "new project".into()
             };
@@ -393,22 +430,30 @@ pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: b
         .collect();
     if !emptied.is_empty() {
         out.confirm(&format!(
-            "This deletes most of: {}. They stay in earlier versions.",
+            "This deletes most of: {}. They stay in earlier changes.",
             emptied.join(", ")
         ))?;
     }
 
+    if release {
+        // Releasing takes along whatever was waiting, of whoever it is.
+        let mut waiting = Vec::new();
+        for id in parcels.iter().filter_map(|p| p.id.as_ref()) {
+            waiting.push(api.preview(id, None)?);
+        }
+        confirm_others(out, &api, &waiting)?;
+    }
     let mut rows = Vec::new();
     let mut trouble: Option<Error> = None;
     for parcel in parcels {
-        match send(out, &api, &mut ws, &parcel, message) {
+        match send(out, &api, &mut ws, &parcel, message, release) {
             Ok(row) => rows.push(row),
             // The others are not to blame for this one.
             Err(e) if e.kind == Kind::SignedOut => return Err(e),
             Err(mut e) => {
                 out.progress_end();
                 if e.kind == Kind::Behind {
-                    e.message = format!("{} Run: pz pull {}", e.message, parcel.path);
+                    e.message = behind(&e, &parcel.path);
                 }
                 out.note(format!("{}: {e}", parcel.path));
                 rows.push(json!({"path": parcel.path, "error": e.to_json()}));
@@ -421,6 +466,9 @@ pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: b
     }
     match trouble {
         None => {
+            if !release {
+                out.say("To try, for now. Everybody gets it with: pz release");
+            }
             out.answer(&json!({ "projects": rows }));
             Ok(())
         }
@@ -437,7 +485,24 @@ pub fn push(out: &Out, paths: &[String], message: &str, choose: bool, dry_run: b
     }
 }
 
-fn send(out: &Out, api: &Api, ws: &mut Workspace, parcel: &Parcel, message: &str) -> Result<Value> {
+/// Why a push was refused, and what to do.
+fn behind(e: &Error, path: &str) -> String {
+    match e.details.get("change").and_then(Value::as_u64) {
+        Some(n) if n > 0 => {
+            format!("There is a newer change, #{n}. Bring it with: pz pull --latest {path}")
+        }
+        _ => format!("{} Run: pz pull --latest {path}", e.message),
+    }
+}
+
+fn send(
+    out: &Out,
+    api: &Api,
+    ws: &mut Workspace,
+    parcel: &Parcel,
+    message: &str,
+    release: bool,
+) -> Result<Value> {
     // By content: two files alike go once.
     let by_hash: BTreeMap<&str, &str> = sent_files(&parcel.changes)
         .map(|path| (parcel.local[path].sha256.as_str(), path.as_str()))
@@ -482,6 +547,7 @@ fn send(out: &Out, api: &Api, ws: &mut Workspace, parcel: &Parcel, message: &str
         path: parcel.id.is_none().then(|| parcel.path.clone()),
         base: parcel.base,
         message: message.into(),
+        release,
         files: parcel
             .files
             .iter()
@@ -509,7 +575,8 @@ fn send(out: &Out, api: &Api, ws: &mut Workspace, parcel: &Parcel, message: &str
         done.project_id.clone(),
         Project {
             path: done.path.clone(),
-            version: done.version,
+            change: done.change,
+            release: done.release,
             files: parcel.files.clone(),
             renames,
         },
@@ -519,9 +586,13 @@ fn send(out: &Out, api: &Api, ws: &mut Workspace, parcel: &Parcel, message: &str
     } else {
         "the server had all of it already".into()
     };
-    out.say(format!("{}   v{}   {what}", done.path, done.version));
+    out.say(format!(
+        "{}   {}   {what}",
+        done.path,
+        named(done.change, done.release)
+    ));
     Ok(json!({
-        "path": done.path, "version": done.version, "created": done.created,
+        "path": done.path, "change": done.change, "release": done.release, "created": done.created,
         "files_sent": missing.len(), "bytes_sent": total, "changes": parcel.changes
     }))
 }
@@ -559,15 +630,94 @@ impl Sides {
     }
 }
 
+/// Whether a plain pull has anything for a project: a newer release than
+/// it is at, or a new place. Never back to an older one, but for a release
+/// that was taken back by a later one.
+fn pulls(mine: &Project, there: &TreeProject) -> bool {
+    if mine.path != there.path {
+        return true;
+    }
+    let (Some(release), Some(change)) = (there.release, there.released_change) else {
+        return false;
+    };
+    // At that very change already, whatever its release is called.
+    change != mine.change && mine.release.map_or(change > mine.change, |at| release > at)
+}
+
+/// A project as the server has it, at any of its changes.
+pub fn at_change(api: &Api, id: &str, path: &str, change: u32) -> Result<TreeProject> {
+    #[derive(serde::Deserialize)]
+    struct Detail {
+        number: u32,
+        purged_at: Option<String>,
+        listing: Vec<TreeFile>,
+    }
+    let d: Detail = api.get(&format!("/projects/{id}/changes/{change}"))?;
+    if d.purged_at.is_some() {
+        return Err(Error::failed(format!(
+            "The files of #{change} were deleted to free space."
+        )));
+    }
+    Ok(TreeProject {
+        id: id.into(),
+        path: path.into(),
+        title: String::new(),
+        archived: false,
+        head: d.number,
+        released_change: None,
+        release: None,
+        change: d.number,
+        files: d.listing,
+    })
+}
+
+/// Bring a change a restore just made, over a folder with nothing unpushed.
+pub fn pull_change(out: &Out, api: &Api, ws: &mut Workspace, id: &str, change: u32) -> Result<()> {
+    let path = ws.state.projects[id].path.clone();
+    let there = at_change(api, id, &path, change)?;
+    let sides = Sides {
+        mine: None,
+        theirs: None,
+    };
+    pull_one(out, api, ws, id, &there, &sides, false)?;
+    Ok(())
+}
+
+/// "ducks/robot@16" in two, unless it is the name of something here.
+fn split_at(ws: &Workspace, from: &std::path::Path, text: &str) -> Result<(String, Option<At>)> {
+    if let Some((path, at)) = text.rsplit_once('@')
+        && !path.is_empty()
+        && !ws.root.join(ws.locate(from, text)?).exists()
+    {
+        return Ok((path.into(), Some(At::parse(at)?)));
+    }
+    Ok((text.into(), None))
+}
+
 pub fn pull(
     out: &Out,
     paths: &[String],
     mine: Option<Vec<String>>,
     theirs: Option<Vec<String>>,
+    latest: bool,
     dry_run: bool,
 ) -> Result<()> {
     let (mut ws, api) = connected()?;
     let from = here()?;
+    let mut exact: BTreeMap<String, At> = BTreeMap::new();
+    let mut plain = Vec::new();
+    for text in paths {
+        let (path, at) = split_at(&ws, &from, text)?;
+        if let Some(at) = at {
+            let rel = ws.locate(&from, &path)?;
+            let Some(id) = ws.id_at(&rel) else {
+                return Err(Error::failed(format!("There is no project at {path}.")));
+            };
+            exact.insert(id.into(), at);
+        }
+        plain.push(path);
+    }
+    let paths = &plain[..];
     let from_root = |files: Option<Vec<String>>| -> Result<Option<BTreeSet<String>>> {
         files
             .map(|v| v.iter().map(|f| ws.locate(&from, f)).collect())
@@ -583,7 +733,7 @@ pub fn pull(
         return Err(Error::failed("A file cannot be both --mine and --theirs."));
     }
     let chosen = ws.choose(&from, paths)?;
-    let tree = api.tree(&ws.state.catalog_id)?;
+    let tree = api.tree(&ws.state.catalog_id, latest)?;
     let remote: BTreeMap<&str, &TreeProject> =
         tree.projects.iter().map(|p| (p.id.as_str(), p)).collect();
     let mut rows = Vec::new();
@@ -600,10 +750,26 @@ pub fn pull(
             }
             continue;
         };
-        if there.version == ws.state.projects[&id].version {
+        let here_now = &ws.state.projects[&id];
+        let target = if let Some(at) = exact.get(&id) {
+            let mut one = at_change(&api, &id, &there.path, at.change(&api, &id)?)?;
+            (one.release, one.released_change) = (there.release, there.released_change);
+            one
+        } else if latest || (pulls(here_now, there) && moves_on(here_now, there)) {
+            (*there).clone()
+        } else {
+            // Its files stay; its folder may have to go elsewhere.
+            staying(&id, here_now, there)
+        };
+        if target.change == here_now.change && target.path == here_now.path {
+            // Nothing to bring, though it may be a release by now.
+            let p = ws.state.projects.get_mut(&id).expect("chosen above");
+            p.release = there
+                .release
+                .filter(|_| there.released_change == Some(p.change));
             continue;
         }
-        let row = pull_one(out, &api, &mut ws, &id, there, &sides, dry_run)?;
+        let row = pull_one(out, &api, &mut ws, &id, &target, &sides, dry_run)?;
         if let Some(found) = row.get("conflicts").and_then(Value::as_array)
             && !found.is_empty()
         {
@@ -616,7 +782,7 @@ pub fn pull(
         let fresh: Vec<_> = tree
             .projects
             .iter()
-            .filter(|p| !ws.state.projects.contains_key(&p.id))
+            .filter(|p| !ws.state.projects.contains_key(&p.id) && p.change > 0)
             .collect();
         for p in &fresh {
             // Work of somebody here is at that very place.
@@ -630,8 +796,8 @@ pub fn pull(
                 rows.push(json!({"path": p.path, "folder_in_the_way": true}));
                 continue;
             }
-            out.say(format!("{}   v{}   new", p.path, p.version));
-            rows.push(json!({"path": p.path, "version": p.version, "new": true}));
+            out.say(format!("{}   {}   new", p.path, standing(p)));
+            rows.push(json!({"path": p.path, "change": p.change, "new": true}));
             if !dry_run {
                 let no_binaries = ws.state.no_binaries;
                 bring(out, &api, &mut ws, &[p], no_binaries)?;
@@ -658,6 +824,36 @@ pub fn pull(
     Ok(())
 }
 
+/// Whether that pull changes its files, and not only where it is.
+fn moves_on(mine: &Project, there: &TreeProject) -> bool {
+    pulls(
+        &Project {
+            path: there.path.clone(),
+            ..mine.clone()
+        },
+        there,
+    )
+}
+
+/// The change a project is at here, in the place the server has it.
+fn staying(id: &str, mine: &Project, there: &TreeProject) -> TreeProject {
+    TreeProject {
+        id: id.into(),
+        change: mine.change,
+        files: mine
+            .files
+            .iter()
+            .map(|(path, b)| TreeFile {
+                path: path.clone(),
+                sha256: b.sha256.clone(),
+                size_bytes: b.size,
+                kind: b.kind.clone(),
+            })
+            .collect(),
+        ..there.clone()
+    }
+}
+
 fn pull_one(
     out: &Out,
     api: &Api,
@@ -671,12 +867,12 @@ fn pull_one(
     crate::workspace::safe(&there.path)?;
     if !ws.is_here(&project.path) {
         // Deleted here whole, or never brought: pz get brings it at the new
-        // version, and there is nothing here to lose.
+        // change, and there is nothing here to lose.
         if !dry_run {
             ws.adopt(there);
         }
-        out.say(format!("{}   v{}   not here", there.path, there.version));
-        return Ok(json!({"path": there.path, "version": there.version, "not_here": true}));
+        out.say(format!("{}   #{}   not here", there.path, there.change));
+        return Ok(json!({"path": there.path, "change": there.change, "not_here": true}));
     }
     let local = ws.scan(&project.path)?;
     let remote: BTreeMap<String, Base> = there
@@ -709,15 +905,15 @@ fn pull_one(
     }
     if !conflicts.is_empty() {
         out.say(format!(
-            "{}   v{} -> v{}   not pulled",
-            project.path, project.version, there.version
+            "{}   #{} -> #{}   not pulled",
+            project.path, project.change, there.change
         ));
         for c in &conflicts {
             out.say(format!("  changed on both sides   {c}"));
         }
         return Ok(json!({
-            "path": project.path, "version": project.version,
-            "server_version": there.version, "conflicts": conflicts
+            "path": project.path, "change": project.change,
+            "server_change": there.change, "conflicts": conflicts
         }));
     }
     let moved = there.path != project.path;
@@ -732,10 +928,19 @@ fn pull_one(
     } else {
         String::new()
     };
-    out.say(format!(
-        "{}   v{} -> v{}{from}",
-        there.path, project.version, there.version
-    ));
+    let release = there
+        .release
+        .filter(|_| there.released_change == Some(there.change));
+    out.say(if project.change == there.change {
+        format!("{}   {}{from}", there.path, named(there.change, release))
+    } else {
+        format!(
+            "{}   #{} -> {}{from}",
+            there.path,
+            project.change,
+            named(there.change, release)
+        )
+    });
     for (path, step) in &work {
         let word = if *step == Step::Drop {
             "deleted"
@@ -745,7 +950,8 @@ fn pull_one(
         out.say(format!("  {word}   {path}"));
     }
     let row = json!({
-        "path": there.path, "from_version": project.version, "version": there.version,
+        "path": there.path, "from_change": project.change, "change": there.change,
+        "release": release,
         "was": moved.then_some(&project.path),
         "taken": work.iter().filter(|w| w.1 == Step::Take).map(|w| &w.0).collect::<Vec<_>>(),
         "deleted": work.iter().filter(|w| w.1 == Step::Drop).map(|w| &w.0).collect::<Vec<_>>()
@@ -759,7 +965,7 @@ fn pull_one(
             continue;
         }
         let base = &remote[path];
-        let mut source = api.content(id, there.version, path)?;
+        let mut source = api.content(id, there.change, path)?;
         let mut show = |n: u64| {
             out.progress(&format!("{} of {}  {path}", size(n), size(base.size)));
         };
@@ -773,7 +979,8 @@ fn pull_one(
         id.into(),
         Project {
             path: there.path.clone(),
-            version: there.version,
+            change: there.change,
+            release,
             // Renames told of and not pushed yet, whose old name still is.
             renames: project
                 .renames
@@ -789,6 +996,40 @@ fn pull_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pull_never_goes_back_from_what_is_tried() {
+        let mine = |change, release| Project {
+            path: "p".into(),
+            change,
+            release,
+            files: BTreeMap::new(),
+            renames: BTreeMap::new(),
+        };
+        let there = |release: Option<u32>, change: Option<u32>| TreeProject {
+            id: "id".into(),
+            path: "p".into(),
+            title: String::new(),
+            archived: false,
+            head: 9,
+            released_change: change,
+            release,
+            change: change.unwrap_or(0),
+            files: vec![],
+        };
+        assert!(pulls(&mine(3, Some(1)), &there(Some(2), Some(5))));
+        assert!(!pulls(&mine(3, Some(1)), &there(Some(1), Some(3))));
+        // Trying #7 while everybody has #5: it stays, until #8 is released.
+        assert!(!pulls(&mine(7, None), &there(Some(2), Some(5))));
+        assert!(pulls(&mine(7, None), &there(Some(3), Some(8))));
+        // A bad release taken back by releasing the one before.
+        assert!(pulls(&mine(5, Some(2)), &there(Some(3), Some(3))));
+        assert!(!pulls(&mine(1, None), &there(None, None)));
+        let mut moved = there(Some(1), Some(3));
+        moved.path = "q".into();
+        assert!(pulls(&mine(3, Some(1)), &moved));
+        assert!(!moves_on(&mine(3, Some(1)), &moved));
+    }
 
     #[test]
     fn a_choice_is_numbers_and_ranges() {

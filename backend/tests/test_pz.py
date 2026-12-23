@@ -136,12 +136,20 @@ def world(server, tmp_path) -> SimpleNamespace:
     write(seed, "tag/tag.stl", "solid tag")
     run("new", "ducks/robot", cwd=seed)
     run("new", "tag", cwd=seed)
-    run("push", "-m", "First", cwd=seed)
+    run("push", "-m", "First", "--release", cwd=seed)
     shutil.rmtree(seed)
 
     def project(path: str) -> dict[str, Any]:
         found = web.get(
             f"/catalogs/{catalog['id']}/projects/by-path", params={"path": path}
+        )
+        return found.json()["project"]
+
+    def latest(path: str) -> dict[str, Any]:
+        """The same, at its latest change."""
+        found = web.get(
+            f"/catalogs/{catalog['id']}/projects/by-path",
+            params={"path": path, "change": project(path)["head"]},
         )
         return found.json()["project"]
 
@@ -156,6 +164,7 @@ def world(server, tmp_path) -> SimpleNamespace:
         run=run,
         ask=ask,
         project=project,
+        latest=latest,
         url=server.url,
         files=server.files,
     )
@@ -210,10 +219,10 @@ def test_a_clone_is_the_catalog_and_stays_clean(world):
     assert (got["projects"], got["files"]) == (2, 6)
     assert on_disk(world.clone) == ALL
     for path, sha in (
-        (f["rel_path"], hashlib.sha256) for f in world.project("tag")["files"]
+        (f["rel_path"], hashlib.sha256) for f in world.latest("tag")["files"]
     ):
         served = world.web.get(
-            f"/projects/{world.project('tag')['id']}/versions/1/content",
+            f"/projects/{world.project('tag')['id']}/changes/1/content",
             params={"path": path},
         ).content
         local = (world.clone / "tag" / path).read_bytes()
@@ -249,7 +258,7 @@ def test_part_of_a_catalog(world):
     # Pushing from there keeps what was never downloaded.
     write(world.clone, "ducks/robot/robot.py", "beak = 2\n")
     world.run("push", "-m", "Beak")
-    files = {f["rel_path"] for f in world.project("ducks/robot")["files"]}
+    files = {f["rel_path"] for f in world.latest("ducks/robot")["files"]}
     assert files == {"README.md", "robot.py", "robot.3mf", "front.png"}
     listed = {p["path"]: p["here"] for p in world.ask("list")["projects"]}
     assert listed == {"ducks/robot": 2, "tag": None}
@@ -283,12 +292,12 @@ def test_every_change_is_told_and_pushed(world):
 
     dry = world.ask("push", "-m", "x", "--dry-run")
     assert dry["dry_run"]
-    assert world.project("ducks/robot")["version"] == 1
+    assert world.project("ducks/robot")["head"] == 1
 
     (sent,) = world.ask("push", "-m", "Wider beak")["projects"]
     # The face is the front, which the server has.
-    assert (sent["version"], sent["files_sent"]) == (2, 3)
-    p = world.project("ducks/robot")
+    assert (sent["change"], sent["files_sent"]) == (2, 3)
+    p = world.latest("ducks/robot")
     assert {f["rel_path"] for f in p["files"]} == {
         "README.md",
         "robot.py",
@@ -296,13 +305,15 @@ def test_every_change_is_told_and_pushed(world):
         "face.png",
         "out/plate.3mf",
     }
-    (last, _first) = world.web.get(f"/projects/{p['id']}/versions").json()["items"]
+    (last, _first) = world.web.get(f"/projects/{p['origin_id']}/changes").json()[
+        "items"
+    ]
     assert (last["message"], last["channel"], last["author"]) == (
         "Wider beak",
         "cli",
         "admin",
     )
-    assert len(last["changes"]["renamed"]) == 2
+    assert len(last["differences"]["renamed"]) == 2
     assert world.ask("push", "-m", "x")["projects"] == []
     assert "terminal" in world.run("log", "ducks/robot")
 
@@ -319,13 +330,13 @@ def test_only_some_files_are_pushed(world):
     write(world.clone, "tag/README.md", "# Other\n")
 
     def stored() -> set[str]:
-        return {f["rel_path"] for f in world.project("ducks/robot")["files"]}
+        return {f["rel_path"] for f in world.latest("ducks/robot")["files"]}
 
     (sent,) = world.ask("push", "robot.py", "-m", "Script", cwd=robot)["projects"]
-    assert (sent["version"], sent["files_sent"]) == (2, 1)
+    assert (sent["change"], sent["files_sent"]) == (2, 1)
     assert sent["changes"]["changed"] == ["robot.py"]
     assert stored() == {"README.md", "robot.py", "robot.3mf", "front.png"}
-    assert "A robot." in world.project("ducks/robot")["body"]
+    assert "A robot." in world.latest("ducks/robot")["body"]
     rows = {p["path"]: p["changes"] for p in world.ask("status")["projects"]}
     assert set(rows) == {"ducks/robot", "tag"}
     left = rows["ducks/robot"]
@@ -339,13 +350,13 @@ def test_only_some_files_are_pushed(world):
     world.run("push", "plate.3mf", "-m", "Plate", cwd=robot)
     assert stored() == {"README.md", "robot.py", "plate.3mf"}
     p = world.project("ducks/robot")
-    page = world.web.get(f"/projects/{p['id']}/versions").json()
-    assert page["items"][0]["changes"]["renamed"][0]["from_path"] == "robot.3mf"
+    page = world.web.get(f"/projects/{p['origin_id']}/changes").json()
+    assert page["items"][0]["differences"]["renamed"][0]["from_path"] == "robot.3mf"
 
     # A slip is told, and sends nothing.
     out = world.run("push", "robot.py", "draft.md", "-m", "x", cwd=robot, code=1)
     assert "has not changed" in out
-    assert world.project("ducks/robot")["version"] == 4
+    assert world.project("ducks/robot")["head"] == 4
     world.run("push", "--pick", "-m", "x", code=5)
     world.run("push", "-m", "The rest")
     assert world.ask("status")["projects"] == []
@@ -389,11 +400,11 @@ def test_files_are_picked_from_a_list(world):
     code, shown = answer("q\n")
     assert code == 5
     assert "1  new       draft.md" in shown
-    assert world.project("ducks/robot")["version"] == 1
+    assert world.project("ducks/robot")["head"] == 1
     code, shown = answer("9\n2-3\n")
     assert (code, "from 1 to 3" in shown) == (0, True)
-    assert world.project("tag")["version"] == 2
-    names = {f["rel_path"] for f in world.project("ducks/robot")["files"]}
+    assert world.project("tag")["head"] == 2
+    names = {f["rel_path"] for f in world.latest("ducks/robot")["files"]}
     assert "draft.md" not in names
     (left,) = world.ask("status")["projects"]
     assert left["changes"]["added"] == ["draft.md"]
@@ -404,16 +415,16 @@ def test_deleting(world):
     world.run("rm", "ducks/robot/front.png")
     world.run("rm", "ducks/robot", code=1)
     world.run("push", "-m", "No picture")
-    names = {f["rel_path"] for f in world.project("ducks/robot")["files"]}
+    names = {f["rel_path"] for f in world.latest("ducks/robot")["files"]}
     assert "front.png" not in names
 
     for f in ("README.md", "robot.py"):
         (world.clone / "ducks/robot" / f).unlink()
     asked = world.ask("push", "-m", "Most", code=5)
     assert asked["error"]["code"] == "NEEDS_CONFIRMATION"
-    assert world.project("ducks/robot")["version"] == 2
+    assert world.project("ducks/robot")["head"] == 2
     world.run("--yes", "push", "-m", "Most")
-    assert world.project("ducks/robot")["version"] == 3
+    assert world.project("ducks/robot")["head"] == 3
 
     # A whole folder gone is not a deletion: it can be brought back.
     shutil.rmtree(world.clone / "tag")
@@ -432,34 +443,37 @@ def _edit_on_the_web(world, path: str, body: str) -> None:
 def test_the_web_and_the_folder_change_at_once(world):
     _clone(world)
     _edit_on_the_web(world, "ducks/robot", "From the web.")
-    assert world.ask("status")["projects"][0]["server_version"] == 2
+    assert world.ask("status")["projects"][0]["latest_change"] == 2
     # Different files: the push is refused, the pull is quiet.
     write(world.clone, "ducks/robot/robot.py", "beak = 9\n")
     refused = world.ask("push", "-m", "x", code=3)
     assert refused["error"]["code"] == "OUT_OF_DATE"
-    assert world.project("ducks/robot")["version"] == 2
-    (pulled,) = world.ask("pull")["projects"]
+    assert world.project("ducks/robot")["head"] == 2
+    assert "pz pull --latest" in world.run("push", "-m", "x", code=3)
+    # A plain pull brings what is released, which is what is here.
+    assert world.ask("pull")["projects"] == []
+    (pulled,) = world.ask("pull", "--latest")["projects"]
     assert pulled["taken"] == ["README.md"]
     readme = world.clone / "ducks/robot/README.md"
     assert "From the web." in readme.read_text()
     assert (world.clone / "ducks/robot/robot.py").read_text() == "beak = 9\n"
     world.run("push", "-m", "Mine")
-    assert world.project("ducks/robot")["version"] == 3
+    assert world.project("ducks/robot")["head"] == 3
 
     # The same file: nothing is written until a side is chosen.
     for side, wins in (("--mine", "Here --mine."), ("--theirs", "There.")):
         _edit_on_the_web(world, "ducks/robot", "There.")
         readme.write_text(README.replace("A robot.", f"Here {side}."))
-        stopped = world.ask("pull", code=3)
+        stopped = world.ask("pull", "--latest", code=3)
         assert stopped["error"]["code"] == "CONFLICT"
         (row,) = stopped["error"]["details"]["projects"]
         assert row["conflicts"] == ["ducks/robot/README.md"]
         assert f"Here {side}." in readme.read_text()
         assert "There." in world.run("diff", "--server", "ducks/robot/README.md")
-        world.run("pull", side, "ducks/robot/README.md")
+        world.run("pull", "--latest", side, "ducks/robot/README.md")
         assert wins in readme.read_text()
         world.run("push", "-m", "Settled")
-        assert wins in world.project("ducks/robot")["body"]
+        assert wins in world.latest("ducks/robot")["body"]
 
 
 def test_projects_come_go_and_move(world):
@@ -472,14 +486,21 @@ def test_projects_come_go_and_move(world):
     world.run("new", "cats/cat")
     world.run("new", "ducks", code=1)
     world.run("push", "cats", "-m", "A cat")
-    moved = world.ask("mv", "ducks/robot", "birds/robot")
-    assert moved["version"] == 2
+    write(world.clone, "ducks/robot/robot.py", "beak = 2\n")
+    world.run("push", "ducks", "-m", "Being tried")
+    world.ask("mv", "ducks/robot", "birds/robot")
+    assert world.project("birds/robot")["head"] == 2  # moving is no change
     assert not (world.clone / "ducks").exists()
     assert world.ask("status")["projects"] == []
     world.web.delete(f"/projects/{world.project('tag')['id']}")
 
     write(other, "ducks/robot/robot.py", "kept = 1\n")
+    told = world.ask("status", cwd=other)
+    assert (told["new_on_server"], told["unreleased_on_server"]) == ([], ["cats/cat"])
+    world.run("release", "cats", "-m", "A cat")
+    assert world.ask("status", cwd=other)["new_on_server"] == ["cats/cat"]
     rows = {r["path"]: r for r in world.ask("pull", cwd=other)["projects"]}
+    assert (rows["birds/robot"]["change"], rows["birds/robot"]["taken"]) == (1, [])
     assert rows["birds/robot"]["was"] == "ducks/robot"
     assert rows["cats/cat"]["new"]
     assert rows["tag"]["deleted_on_server"]
@@ -491,23 +512,160 @@ def test_projects_come_go_and_move(world):
 def test_going_back(world):
     _clone(world)
     write(world.clone, "ducks/robot/robot.py", "beak = 2\n")
-    refused = world.ask("restore", "ducks/robot", "v1", code=3)
+    refused = world.ask("restore", "ducks/robot", "1", code=3)
     assert refused["error"]["code"] == "LOCAL_CHANGES"
     world.run("rm", "ducks/robot/robot.3mf")
     world.run("push", "-m", "Two")
-    dry = world.ask("restore", "ducks/robot", "v1", "--dry-run")
+    dry = world.ask("restore", "ducks/robot", "1", "--dry-run")
     assert {f["path"] for f in dry["files"]} == {"robot.py", "robot.3mf"}
-    one = world.ask("restore", "ducks/robot", "v1", "robot.3mf")
-    assert one["version"] == 3
+    one = world.ask("restore", "ducks/robot", "1", "robot.3mf")
+    assert one["change"] == 3
     script = world.clone / "ducks/robot/robot.py"
     assert (world.clone / "ducks/robot/robot.3mf").exists()
     assert script.read_text() == "beak = 2\n"
-    whole = world.ask("restore", "ducks/robot", "v1")
-    assert (whole["version"], whole["restored_from"]) == (4, 1)
+    whole = world.ask("restore", "ducks/robot", "1")
+    assert (whole["change"], whole["restored_from"]) == (4, 1)
     assert script.read_text().startswith("beak = 1")
-    assert world.ask("restore", "ducks/robot", "v1")["created"] is False
-    world.run("restore", "ducks/robot", "v9", code=1)
+    assert world.ask("restore", "ducks/robot", "1")["created"] is False
+    world.run("restore", "ducks/robot", "9", code=1)
     assert world.ask("status")["projects"] == []
+    world.run("release", "ducks/robot")  # as it was at first
+    write(world.clone, "ducks/robot/robot.py", "beak = 5\n")
+    world.run("push", "-m", "Five")
+    assert world.ask("restore", "ducks/robot", "v2")["restored_from"] == 4
+
+
+def test_a_push_is_tried_before_the_others_get_it(world):
+    _clone(world)
+    world.run("clone", world.slug, "other", cwd=world.tmp)
+    other = world.tmp / "other"
+    script = "ducks/robot/robot.py"
+    write(world.clone, script, "beak = 2\n")
+    (sent,) = world.ask("push", "-m", "Two")["projects"]
+    assert (sent["change"], sent["release"]) == (2, None)
+    everybodys = world.project("ducks/robot")
+    assert (everybodys["change"], everybodys["release"]) == (1, 1)
+
+    # The others keep what is released, and are told there is more.
+    (seen,) = world.ask("status", cwd=other)["projects"]
+    assert (seen["change"], seen["release"], seen["to_pull"]) == (1, 1, False)
+    assert world.ask("pull", cwd=other)["projects"] == []
+    assert (other / script).read_text().startswith("beak = 1")
+    world.ask("clone", world.slug, "third", cwd=world.tmp)
+    assert (world.tmp / "third" / script).read_text().startswith("beak = 1")
+    world.run("clone", world.slug, "fourth", "--latest", cwd=world.tmp)
+    assert (world.tmp / "fourth" / script).read_text() == "beak = 2\n"
+
+    # Whoever pushed it stays there.
+    assert world.ask("pull")["projects"] == []
+    assert (world.clone / script).read_text() == "beak = 2\n"
+    listed = {p["path"]: p for p in world.ask("list")["projects"]}["ducks/robot"]
+    assert (listed["change"], listed["release"], listed["released_change"]) == (2, 1, 1)
+    assert "#2 (v1 is #1)" in world.run("list")
+
+    dry = world.ask("release", "ducks/robot", "--dry-run")
+    assert (dry["projects"][0]["release"], dry["projects"][0]["changes"]) == (2, [2])
+    assert world.project("ducks/robot")["release"] == 1
+    out = world.ask("release", "ducks/robot", "-m", "Wider beak")["released"]
+    assert out == [{"path": "ducks/robot", "release": 2, "change": 2}]
+    assert world.ask("release", "ducks/robot")["released"] == []
+    assert world.ask("status")["projects"] == []
+    (got,) = world.ask("pull", cwd=other)["projects"]
+    assert (got["from_change"], got["change"], got["release"]) == (1, 2, 2)
+    assert (other / script).read_text() == "beak = 2\n"
+
+    # A bad one is taken back, and those who had it follow.
+    world.run("release", "ducks/robot", "--change", "v1", "-m", "Back")
+    world.run("pull", cwd=other)
+    assert (other / script).read_text().startswith("beak = 1")
+    assert "v3" in world.run("log", "ducks/robot")
+    assert "#1, v3" in world.run("pull")
+    world.run("pull", "ducks/robot@2")
+    assert (world.clone / script).read_text() == "beak = 2\n"
+    assert world.ask("pull")["projects"] == []
+    world.run("pull", "ducks/robot@v3")
+    assert (world.clone / script).read_text().startswith("beak = 1")
+    world.run("pull", "ducks/robot@9", code=1)
+    world.run("pull", "ducks/robot@v9", code=1)
+
+
+def test_several_are_released_together(world):
+    _clone(world)
+    write(world.clone, "ducks/robot/robot.py", "beak = 2\n")
+    write(world.clone, "tag/README.md", "# Other\n")
+    world.run("push", "-m", "Both")
+    world.run("release", ".", "--change", "2", code=1)
+    done = world.ask("release", ".", "-m", "Both")["released"]
+    assert [(r["path"], r["release"]) for r in done] == [("ducks/robot", 2), ("tag", 2)]
+    write(world.clone, "tag/README.md", "# Third\n")
+    (sent,) = world.ask("push", "-m", "At once", "--release")["projects"]
+    assert (sent["change"], sent["release"]) == (3, 3)
+    assert world.project("tag")["change"] == 3
+
+
+def test_nobody_releases_the_work_of_another_unknowingly(world):
+    made = world.web.post(
+        "/users",
+        json={
+            "username": f"eva-{world.slug[-6:]}",
+            "display_name": "Eva",
+            "email": "eva@example.com",
+            "password": "secret-pass-2",
+        },
+    )
+    assert made.status_code == 201, made.text
+    name = made.json()["username"]
+    world.web.post(
+        f"/catalogs/{world.catalog}/members", json={"username": name, "role": "editor"}
+    )
+    signed = httpx.post(
+        f"{world.url}/api/v1/auth/login",
+        data={"username": name, "password": "secret-pass-2"},
+    ).json()["access_token"]
+    eva = {"Authorization": f"Bearer {signed}"}
+    url = f"/projects/{world.project('tag')['id']}/readme"
+    readme = world.web.get(url).json()
+    edited = httpx.put(
+        f"{world.url}/api/v1{url}", headers=eva, json=readme | {"body": "Hers."}
+    )
+    assert edited.status_code == 200, edited.text
+
+    _clone(world, "--latest")
+    asked = world.ask("release", "tag", code=5)["error"]
+    assert asked["code"] == "NEEDS_CONFIRMATION"
+    assert "#2 by Eva" in asked["message"]
+    write(world.clone, "tag/tag.stl", "mine")
+    world.ask("push", "-m", "Mine", "--release", code=5)
+    assert (world.project("tag")["head"], world.project("tag")["release"]) == (2, 1)
+    world.run("--yes", "push", "-m", "Mine", "--release")
+    assert world.project("tag")["change"] == 3
+
+
+def test_an_older_clone_goes_on_working(world):
+    """One made before releases: its state called a change a version."""
+    _clone(world)
+    state = world.clone / ".piezario/state.json"
+    old = json.loads(state.read_text()) | {"format": 1}
+    for p in old["projects"].values():
+        p["version"] = p.pop("change")
+        p.pop("release", None)
+    state.write_text(json.dumps(old))
+    assert world.ask("status")["projects"] == []
+    write(world.clone, "tag/README.md", "# Other\n")
+    (sent,) = world.ask("push", "-m", "Two")["projects"]
+    assert sent["change"] == 2
+    assert json.loads(state.read_text())["format"] == 2
+
+
+def test_comparing_with_a_change(world):
+    _clone(world)
+    script = "ducks/robot/robot.py"
+    write(world.clone, script, "beak = 2\n")
+    world.run("push", "-m", "Two")
+    assert "No differences" in world.run("diff", script)
+    assert "-beak = 1" in world.run("diff", script, "--with", "v1")
+    assert "No differences" in world.run("diff", script, "--with", "2")
+    world.run("diff", "--with", "1", code=1)  # which project?
 
 
 def test_undoing_what_was_not_pushed(world):
@@ -581,8 +739,8 @@ def test_two_pushes_at_once_have_one_winner(world):
         codes = sorted(pool.map(push, clones))
     assert codes == [0, 3, 3, 3]
     p = world.project("ducks/robot")
-    assert p["version"] == 2
-    page = world.web.get(f"/projects/{p['id']}/versions").json()
+    assert p["head"] == 2
+    page = world.web.get(f"/projects/{p['origin_id']}/changes").json()
     assert page["total"] == 2
 
 
@@ -593,7 +751,7 @@ def test_purging(world):
         world.run("push", "-m", f"v{n}")
     world.run("purge", code=1)
     dry = world.ask("purge", "--keep-last", "1", "--dry-run")
-    assert (dry["done"], dry["versions"]) == (False, 2)
+    assert (dry["done"], dry["changes"]) == (False, 1)
 
     def stored() -> int:
         return sum(p.stat().st_size for p in world.files.rglob("*") if p.is_file())
@@ -605,10 +763,11 @@ def test_purging(world):
     assert done["done"]
     assert before - stored() == dry["freed_bytes"] == done["freed_bytes"]
     assert "purged" in world.run("log", "ducks/robot")
-    assert "purged" in world.run("log", "ducks/robot", "v1")
-    gone = world.ask("restore", "ducks/robot", "v1", code=1)
-    assert gone["error"]["code"] == "VERSION_PURGED"
-    world.run("restore", "ducks/robot", "v1", "robot.py")
+    assert "purged" in world.run("log", "ducks/robot", "2")
+    gone = world.ask("restore", "ducks/robot", "2", code=1)
+    assert gone["error"]["code"] == "CHANGE_PURGED"
+    world.run("restore", "ducks/robot", "2", "robot.py")
+    world.run("restore", "ducks/robot", "v1")  # released, so never purged
 
 
 def test_what_the_server_refuses_is_said(world):
@@ -616,7 +775,7 @@ def test_what_the_server_refuses_is_said(world):
     write(world.clone, "tag/tool.exe", "x")
     out = world.ask("push", "-m", "x", code=1)
     assert out["error"]["code"] == "EXTENSION_NOT_ALLOWED"
-    assert world.project("tag")["version"] == 1
+    assert world.project("tag")["head"] == 1
     with (world.clone / ".pzignore").open("a") as f:
         f.write("*.exe\n")
     assert world.ask("push", "-m", "x")["projects"] == []

@@ -16,7 +16,7 @@ use crate::workspace::Workspace;
 struct Undo {
     id: String,
     path: String,
-    version: u32,
+    change: u32,
     /// Edited or deleted here: they come back from the server.
     back: Vec<String>,
     /// Renamed and nothing more: old name, new name.
@@ -59,7 +59,7 @@ pub fn revert(out: &Out, paths: &[String], new: bool, dry_run: bool) -> Result<(
         let asked = |file: &str| within(&format!("{}/{file}", p.path));
         let mut undo = Undo {
             path: p.path.clone(),
-            version: p.version,
+            change: p.change,
             ..Undo::default()
         };
         for f in changes.changed.iter().chain(&changes.deleted) {
@@ -96,7 +96,7 @@ pub fn revert(out: &Out, paths: &[String], new: bool, dry_run: bool) -> Result<(
 
     let mut rows = Vec::new();
     for u in &work {
-        out.say(format!("{}   back to v{}", u.path, u.version));
+        out.say(format!("{}   back to #{}", u.path, u.change));
         for f in &u.back {
             out.say(format!("  undo      {f}"));
         }
@@ -112,7 +112,7 @@ pub fn revert(out: &Out, paths: &[String], new: bool, dry_run: bool) -> Result<(
             .map(|(from, to)| json!({"from": to, "to": from}))
             .collect();
         rows.push(json!({
-            "path": u.path, "version": u.version, "undone": u.back,
+            "path": u.path, "change": u.change, "undone": u.back,
             "renamed_back": unnamed, "deleted": u.gone
         }));
     }
@@ -160,7 +160,7 @@ fn undo_one(api: &Api, ws: &mut Workspace, u: &Undo) -> Result<()> {
     // First what comes back, so nothing is deleted if the server cannot give it.
     for f in &u.back {
         let base = ws.state.projects[&u.id].files[f].clone();
-        let mut source = api.content(&u.id, u.version, f)?;
+        let mut source = api.content(&u.id, u.change, f)?;
         ws.place(&u.path, f, &base, &mut source, &mut |_| {})?;
     }
     for (from, to) in &u.unnamed {

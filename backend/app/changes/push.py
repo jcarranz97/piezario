@@ -219,7 +219,7 @@ def _target(db: Session, catalog: Catalog, body: PushIn) -> Project:
     path = clean_path(catalog, body.path)
     there = db.scalar(
         select(Project).where(
-            Project.catalog_id == catalog.id, Project.path == path, Project.active
+            Project.catalog_id == catalog.id, Project.path == path, Project.listed()
         )
     )
     if there is not None:

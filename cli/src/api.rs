@@ -21,6 +21,8 @@ pub struct Api {
 #[derive(Debug, Deserialize)]
 pub struct Me {
     pub username: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
     pub memberships: Vec<Membership>,
 }
 
@@ -41,8 +43,14 @@ pub struct TreeProject {
     pub id: String,
     pub path: String,
     pub title: String,
-    pub version: u32,
     pub archived: bool,
+    /// Its latest change, and the one everybody uses, with its release.
+    pub head: u32,
+    pub released_change: Option<u32>,
+    pub release: Option<u32>,
+    /// The one `files` are of. 0 when only what is released was asked for,
+    /// and nothing is.
+    pub change: u32,
     pub files: Vec<TreeFile>,
 }
 
@@ -67,6 +75,7 @@ pub struct Push {
     pub path: Option<String>,
     pub base: u32,
     pub message: String,
+    pub release: bool,
     pub files: Vec<PushFile>,
 }
 
@@ -74,8 +83,33 @@ pub struct Push {
 pub struct Pushed {
     pub project_id: String,
     pub path: String,
-    pub version: u32,
+    pub change: u32,
+    pub release: Option<u32>,
     pub created: bool,
+}
+
+/// What releasing a change would bring to everybody.
+#[derive(Debug, Deserialize)]
+pub struct Preview {
+    pub release: u32,
+    pub change: u32,
+    pub changes: Vec<PreviewChange>,
+    pub unreleased_neighbours: Vec<Neighbour>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PreviewChange {
+    pub number: u32,
+    pub event: String,
+    pub message: String,
+    pub author: Option<String>,
+    pub restored_from: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Neighbour {
+    pub project_id: String,
+    pub path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -259,14 +293,20 @@ impl Api {
         self.get("/auth/me")
     }
 
-    pub fn tree(&self, catalog: &str) -> Result<Tree> {
-        self.get(&format!("/catalogs/{catalog}/tree"))
+    /// Every project with its files: those released, or of the latest changes.
+    pub fn tree(&self, catalog: &str, latest: bool) -> Result<Tree> {
+        self.get(&format!("/catalogs/{catalog}/tree?latest={latest}"))
     }
 
-    /// A file as a version had it, to be read as it comes.
-    pub fn content(&self, project: &str, version: u32, path: &str) -> Result<impl Read + use<>> {
+    pub fn preview(&self, project: &str, change: Option<u32>) -> Result<Preview> {
+        let at = change.map(|n| format!("?change={n}")).unwrap_or_default();
+        self.get(&format!("/projects/{project}/release-preview{at}"))
+    }
+
+    /// A file as a change had it, to be read as it comes.
+    pub fn content(&self, project: &str, change: u32, path: &str) -> Result<impl Read + use<>> {
         let url = self.url(&format!(
-            "/projects/{project}/versions/{version}/content?path={}",
+            "/projects/{project}/changes/{change}/content?path={}",
             encode(path)
         ));
         let res = self.check(

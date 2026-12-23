@@ -15,9 +15,10 @@ use crate::ignored::Ignored;
 
 pub const DIR: &str = ".piezario";
 const STATE: &str = "state.json";
-const FORMAT: u32 = 1;
+/// 1 called a change a version, and knew nothing of releases.
+const FORMAT: u32 = 2;
 
-/// A file of the version a project is at here.
+/// A file of the change a project is at here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Base {
     pub sha256: String,
@@ -42,7 +43,11 @@ impl Base {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub path: String,
-    pub version: u32,
+    #[serde(alias = "version")]
+    pub change: u32,
+    /// The release that change is, when the project is at one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<u32>,
     pub files: BTreeMap<String, Base>,
     /// New path to old, as `pz mv` was told.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -110,7 +115,7 @@ pub struct Workspace {
     _lock: File,
 }
 
-/// Whether a version keeps it when clones leave the heavy files out.
+/// Whether it is left on the server when clones leave the heavy files out.
 pub fn is_heavy(kind: &str) -> bool {
     !matches!(kind, "script" | "doc")
 }
@@ -198,13 +203,14 @@ impl Workspace {
         let held = lock(&dir)?;
         let path = dir.join(STATE);
         let text = fs::read_to_string(&path).map_err(|e| io("read", &path, &e))?;
-        let state: State = serde_json::from_str(&text)
+        let mut state: State = serde_json::from_str(&text)
             .map_err(|e| Error::failed(format!("{} is damaged: {e}", path.display())))?;
-        if state.format != FORMAT {
+        if !(1..=FORMAT).contains(&state.format) {
             return Err(Error::failed(
                 "This clone was made by another version of pz. Update pz, or clone again.",
             ));
         }
+        state.format = FORMAT;
         Ok(Self {
             ignored: Ignored::load(root)?,
             root: root.to_path_buf(),
@@ -424,7 +430,7 @@ impl Workspace {
         self.root.join(project).is_dir()
     }
 
-    /// Whether a version's file is one this clone leaves alone.
+    /// Whether a change's file is one this clone leaves alone.
     pub fn leaves_out(&self, project: &str, rel: &str) -> bool {
         self.ignored.is(&format!("{project}/{rel}"), false)
     }
@@ -541,7 +547,8 @@ impl Workspace {
             p.id.clone(),
             Project {
                 path: p.path.clone(),
-                version: p.version,
+                change: p.change,
+                release: p.release.filter(|_| p.released_change == Some(p.change)),
                 files: p
                     .files
                     .iter()
@@ -591,7 +598,8 @@ pub mod tests {
             "id1".into(),
             Project {
                 path: "ducks/robot".into(),
-                version: 3,
+                change: 3,
+                release: None,
                 files,
                 renames: BTreeMap::new(),
             },
@@ -682,6 +690,26 @@ pub mod tests {
         fs::create_dir_all(ws.root.join("cache")).unwrap();
         fs::write(ws.root.join("cache/x.png"), "n").unwrap();
         assert_eq!(ws.strays(), ["ducks/new"]);
+    }
+
+    #[test]
+    fn a_clone_of_an_older_pz_is_read() {
+        let (_dir, ws) = clone_with(&[("a.py", "a")]);
+        let path = ws.root.join(DIR).join(STATE);
+        let root = ws.root.clone();
+        ws.save().unwrap();
+        drop(ws);
+        let old = fs::read_to_string(&path)
+            .unwrap()
+            .replace("\"format\":2", "\"format\":1")
+            .replace("\"change\"", "\"version\"");
+        assert!(old.contains("\"version\":3"));
+        fs::write(&path, old).unwrap();
+        let ws = Workspace::open(&root).unwrap();
+        assert_eq!(ws.state.projects["id1"].change, 3);
+        assert_eq!(ws.state.projects["id1"].release, None);
+        ws.save().unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains("\"format\":2"));
     }
 
     #[test]
