@@ -418,6 +418,56 @@ def test_going_back(world):
     assert world.ask("status")["projects"] == []
 
 
+def test_undoing_what_was_not_pushed(world):
+    _clone(world)
+    robot = world.clone / "ducks/robot"
+
+    def mess() -> None:
+        write(robot, "robot.py", "beak = 2\n")
+        write(robot, "new.md", "mine")
+        write(robot, ".venv/lib/x.py", "a library")
+        (robot / "front.png").rename(robot / "face.png")
+        world.run("mv", "robot.3mf", "out/plate.3mf", cwd=robot)
+        write(robot, "out/plate.3mf", "edited")
+        write(world.clone, "tag/README.md", "# Other\n")
+
+    mess()
+    rows = {p["path"]: p["changes"] for p in world.ask("status")["projects"]}
+    assert rows["ducks/robot"]["added"] == ["new.md"]
+    before = on_disk(world.clone)
+    dry = world.ask("revert", ".", "--dry-run")
+    assert (dry["new_files_left"], len(dry["projects"])) == (1, 2)
+    asked = world.ask("revert", ".", code=5)
+    assert asked["error"]["code"] == "NEEDS_CONFIRMATION"
+    assert on_disk(world.clone) == before
+    assert (robot / "robot.py").read_text() == "beak = 2\n"
+
+    # One file, from its own folder; the rest stays as it was.
+    world.run("-y", "revert", "robot.py", cwd=robot)
+    assert (robot / "robot.py").read_text().startswith("beak = 1")
+    assert (world.clone / "tag/README.md").read_text() == "# Other\n"
+    world.run("-y", "revert", "ducks/robot")
+    assert (robot / "robot.3mf").read_text() == "heavy " * 1000
+    assert not (robot / "out").exists()
+    assert (robot / "front.png").read_text() == "png"
+    rows = {p["path"]: p["changes"] for p in world.ask("status")["projects"]}
+    assert rows["ducks/robot"]["added"] == ["new.md"]  # nobody said to delete it
+    assert rows["ducks/robot"]["changed"] == []
+
+    mess()
+    (robot / "README.md").unlink()
+    world.run("-y", "revert", ".", "--new")
+    assert world.ask("status")["projects"] == []
+    assert on_disk(world.clone) == ALL | {"ducks/robot/.venv/lib/x.py"}
+    assert "Nothing to undo" in world.run("revert", ".")
+    world.run("revert", code=2)
+
+    write(world.clone, "cats/cat.py", "cat")
+    world.run("new", "cats")
+    world.run("revert", "cats")
+    assert world.ask("status")["in_no_project"] == ["cats"]
+
+
 def test_two_pushes_at_once_have_one_winner(world):
     clones = []
     for n in range(4):

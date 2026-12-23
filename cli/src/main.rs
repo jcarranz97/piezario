@@ -117,6 +117,17 @@ enum Command {
         #[arg(required = true)]
         files: Vec<String>,
     },
+    /// Undo what was not pushed: files go back to the version this clone has
+    Revert {
+        /// Files, folders or projects; "." for all from here down
+        #[arg(required = true)]
+        paths: Vec<String>,
+        /// Delete new files too. The server has no copy of them
+        #[arg(long)]
+        new: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// A project's versions, or the files of one
     Log {
         /// The project; the one this folder is in if left out
@@ -163,7 +174,7 @@ fn main() -> ExitCode {
         yes: cli.yes,
         silent: false,
     };
-    use commands::{files, history, setup, sync};
+    use commands::{files, history, revert, setup, sync};
     let done = match cli.command {
         Command::Login { server } => setup::login(&out, &server),
         Command::Logout { server } => setup::logout(&out, server.as_deref()),
@@ -202,6 +213,11 @@ fn main() -> ExitCode {
         } => sync::pull(&out, &paths, mine, theirs, dry_run),
         Command::Mv { from, to } => files::mv(&out, &from, &to),
         Command::Rm { files } => files::rm(&out, &files),
+        Command::Revert {
+            paths,
+            new,
+            dry_run,
+        } => revert::revert(&out, &paths, new, dry_run),
         Command::Log {
             project,
             version,

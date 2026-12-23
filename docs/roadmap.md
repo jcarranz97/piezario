@@ -432,7 +432,8 @@ Tokens and pushing:
 The tool:
 
 - [x] `cli/`: `login`, `clone`, `list`, `get`, `new` (FR-335)
-- [x] `status`, `diff`, `push`, `pull`, `mv`, `rm`, `log`, `restore`
+- [x] `status`, `diff`, `push`, `pull`, `mv`, `rm`, `revert`, `log`,
+      `restore`
       (FR-335, FR-336)
 - [x] `.pzignore` (FR-337)
 - [x] `--json`, `--dry-run`, exit codes, and a guide for agents (FR-338)

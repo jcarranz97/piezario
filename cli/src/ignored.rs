@@ -8,6 +8,10 @@ use crate::error::{Error, Result};
 
 pub const FILE: &str = ".pzignore";
 
+/// Never a catalog's, whatever the file says: a repository, what pz itself
+/// remembers, and the libraries a script was run with.
+const ALWAYS: [&str; 4] = [".git", ".piezario", ".venv", "node_modules"];
+
 /// What a clone starts with.
 pub const DEFAULT: &str = "\
 # What pz neither sends, downloads nor deletes. Same rules as .gitignore.
@@ -44,8 +48,7 @@ impl Ignored {
 
     /// `rel` is from the root of the clone, with `/`.
     pub fn is(&self, rel: &str, is_dir: bool) -> bool {
-        rel.split('/')
-            .any(|part| part == ".git" || part == ".piezario")
+        rel.split('/').any(|part| ALWAYS.contains(&part))
             || self.0.matched_path_or_any_parents(rel, is_dir).is_ignore()
     }
 }
@@ -67,6 +70,7 @@ mod tests {
             ".git/config",
             "robot/.git/config",
             ".piezario/state.json",
+            "robot/.venv/lib/site-packages/x.py",
         ] {
             assert!(ignored.is(out, false), "{out}");
         }
@@ -81,5 +85,7 @@ mod tests {
         let ignored = Ignored::load(dir.path()).unwrap();
         assert!(!ignored.is("a/a.blend", false));
         assert!(ignored.is("a/.piezario", true));
+        assert!(ignored.is("a/.venv", true));
+        assert!(!ignored.is("a/venv.py", false));
     }
 }

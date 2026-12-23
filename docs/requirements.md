@@ -955,7 +955,8 @@ catalog from a folder on their computer; see
   stay in the versions that had it.
 - **FR-335**: The platform must ship a command-line tool that clones a
   catalog the server owns, whole or in part, into a folder; creates
-  projects; pushes and pulls; and reads, compares and restores versions.
+  projects; pushes and pulls; undoes what was not pushed; and reads,
+  compares and restores versions.
 - **FR-336**: The tool must never overwrite work silently: a file changed
   on both sides must stop a pull until the member chooses a side. A file
   that was not downloaded must not be taken for a deleted one.

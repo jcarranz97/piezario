@@ -14,6 +14,8 @@ no local commits. Edit files as in any folder, then push.
 
 - A new project: make its folder, `pz new <folder>`, push.
 - Rename a file with `pz mv <from> <to>`, so its history follows it.
+- Undo what was not pushed: `pz revert <path> --dry-run`, then without it. It
+  loses those changes for good: ask before reverting work that is not yours.
 - Going back: `pz log <project>`, then `pz restore <project> v3 [file]`. It makes
   a new version; nothing is lost.
 - `.pzignore` lists what is never sent, such as `.blend` files. If the server

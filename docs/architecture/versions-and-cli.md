@@ -227,13 +227,14 @@ my-catalog/
 | `pz push -m "…" [path…]` | Send every changed project, or those named |
 | `pz pull [path…]` | Bring newer versions. `--mine`, `--theirs` |
 | `pz mv <from> <to>` · `pz rm <file…>` | Rename or delete files, on disk and in the next version. Given a project, `mv` moves it on the server at once |
+| `pz revert <path…>` | Undo what was not pushed: files go back to the version the clone has. It lists them and asks first. New files stay, as the server has no copy of them, unless `--new` says to delete them |
 | `pz log [project]` | Its versions. `pz log <project> v3` lists that version's files |
 | `pz restore <project> v3 [file…]` | Go back; refused while the project has local changes |
 | `pz purge` | Free space: `--before <date>`, `--keep-last <n>`, `--project`, `--all-files` |
 | `pz guide` | How an agent should use it, to put in its instructions |
 
-Every command takes `--json`; `push`, `pull`, `restore` and `purge` take
-`--dry-run`. A question is never asked when the input is not a terminal:
+Every command takes `--json`; `push`, `pull`, `revert`, `restore` and
+`purge` take `--dry-run`. A question is never asked when the input is not a terminal:
 the command stops with code 5, and `--yes` answers it.
 
 | Exit code | Meaning |
@@ -260,7 +261,8 @@ frames/
 
 It is not `.gitignore` itself because the two disagree on purpose: git
 must leave the `.3mf` files out, and `pz` exists to send them. `.git/`,
-`.piezario/` and symbolic links are always ignored.
+`.piezario/`, `.venv/`, `node_modules/` and symbolic links are always
+ignored.
 
 An ignored file is not downloaded, not sent and not deleted: whatever
 the server has at that path stays.

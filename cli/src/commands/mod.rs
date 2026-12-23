@@ -2,6 +2,7 @@
 
 pub mod files;
 pub mod history;
+pub mod revert;
 pub mod setup;
 pub mod sync;
 
