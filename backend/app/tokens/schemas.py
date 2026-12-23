@@ -33,3 +33,5 @@ class TokenMade(TokenOut):
     """The one time it is shown whole."""
 
     token: str
+    # Where pz signs in, when the server knows its own address.
+    api_url: str | None = None

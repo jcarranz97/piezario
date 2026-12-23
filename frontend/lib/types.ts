@@ -255,6 +255,8 @@ export type DownloadLink = {
 export type ProjectDetail = ProjectCard & {
   /** Members may edit its README, path and files here. */
   editable: boolean;
+  /** Its current version; null when a repository keeps its history. */
+  version: number | null;
   listings: Listing[];
   body: string;
   status: string | null;
@@ -324,7 +326,81 @@ export type ReadmeFields = {
   profiles: string[];
 };
 
-export type Readme = { fields: ReadmeFields; other_yaml: string; body: string };
+export type Readme = {
+  fields: ReadmeFields;
+  other_yaml: string;
+  body: string;
+  /** The version it was read at, given back when saving. */
+  version: number | null;
+};
+
+// --- Versions (FR-326 to FR-331) ---------------------------------------------------
+
+export type VersionChanges = {
+  added: string[];
+  changed: string[];
+  renamed: { from_path: string; to_path: string }[];
+  removed: string[];
+};
+
+export type Version = {
+  number: number;
+  path: string;
+  /** What made it, to put into words when it has no description. */
+  event: string;
+  message: string;
+  author: string | null;
+  channel: "web" | "cli" | "mcp" | "sync" | "system";
+  restored_from: number | null;
+  kept: boolean;
+  purged_at: string | null;
+  created_at: string;
+  files: number;
+  size_bytes: number;
+  changes: VersionChanges;
+};
+
+export type VersionPage = { items: Version[]; total: number; current: number };
+
+export type VersionFile = {
+  path: string;
+  kind: string;
+  is_output: boolean;
+  size_bytes: number;
+  sha256: string;
+  renamed_from: string | null;
+  purged: boolean;
+};
+
+export type VersionDetail = Version & { listing: VersionFile[] };
+
+export type FileDifference = {
+  path: string;
+  status: "added" | "changed" | "renamed" | "removed";
+  from_path: string | null;
+  diff: string | null;
+  reason: "binary" | "large" | "purged" | null;
+};
+
+export type Comparison = { from_version: number; to_version: number; files: FileDifference[] };
+
+export type PurgeReport = {
+  plan: string;
+  done: boolean;
+  versions: number;
+  files: number;
+  freed_bytes: number;
+  projects: { project_id: string; path: string; title: string; versions: number[] }[];
+};
+
+export type ApiToken = {
+  id: string;
+  name: string;
+  prefix: string;
+  channel: "cli" | "mcp";
+  last_used_at: string | null;
+  created_at: string;
+};
 
 // --- Fonts & icons -------------------------------------------------------------
 

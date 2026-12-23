@@ -7,6 +7,11 @@ export function projectUrl(slug: string, path: string): string {
   return `/${slug}/projects/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** A project's history, or one version of it. */
+export function versionsUrl(slug: string, projectId: string, number?: number): string {
+  return `/${slug}/versions/${projectId}${number ? `/${number}` : ""}`;
+}
+
 /** A file in the Lab, on one of its slices if given. */
 export function labUrl(slug: string, kind: string, fileId: string, slice?: { id: string; plate?: number }): string {
   const at = slice ? `&slice=${slice.id}${slice.plate ? `&plate=${slice.plate}` : ""}` : "";

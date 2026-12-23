@@ -62,6 +62,7 @@ export async function saveReadmeAction(_prev: ActionState, form: FormData): Prom
         },
         other_yaml: String(form.get("other_yaml") ?? ""),
         body: String(form.get("body") ?? ""),
+        version: Number(text(form, "version")) || null,
       },
     });
   } catch (error) {

@@ -48,6 +48,8 @@ export function browserUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   if (url.startsWith("/files/signed/")) return `/api/signed/files/${url.slice(14)}`;
   if (url.startsWith("/projects/archive/")) return `/api/signed/archive/${url.slice(18)}`;
+  if (url.startsWith("/versions/signed/")) return `/api/signed/versions/${url.slice(17)}`;
+  if (url.startsWith("/versions/archive/")) return `/api/signed/version-archive/${url.slice(18)}`;
   throw new Error(`Unexpected download link ${url}`);
 }
 

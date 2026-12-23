@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.audit_log import service as audit
 from app.audit_log.models import ActionChannel
+from app.config import settings
 from app.exceptions import AppExceptionError
 from app.models import utcnow
 from app.tokens.models import ApiToken
@@ -59,7 +60,12 @@ def create(db: Session, user: User, body: TokenIn) -> TokenMade:
     db.flush()
     _audit(db, user, row, "API_TOKEN_CREATED")
     db.commit()
-    return TokenMade(**TokenOut.model_validate(row).model_dump(), token=token)
+    return TokenMade(
+        **TokenOut.model_validate(row).model_dump(),
+        token=token,
+        api_url=settings.PUBLIC_API_URL.removesuffix("/").removesuffix("/api/v1")
+        or None,
+    )
 
 
 def list_tokens(db: Session, user: User) -> list[TokenOut]:

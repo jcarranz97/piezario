@@ -63,6 +63,7 @@ export function ProjectEditor({ slug, project, readme }: { slug: string; project
           <form onSubmit={save} className="flex flex-col gap-4">
             <input type="hidden" name="project_id" value={project.id} />
             <input type="hidden" name="slug" value={slug} />
+            <input type="hidden" name="version" value={readme.version ?? ""} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field name="title" label={t.title} value={f.title} />
               <Field name="status" label={t.status} value={f.status} help={t.statusHelp} />

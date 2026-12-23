@@ -2,7 +2,7 @@ import { Alert, Card, Chip } from "@heroui/react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { buttonVariants } from "@heroui/styles";
-import { LuArrowLeft, LuPencil } from "react-icons/lu";
+import { LuArrowLeft, LuHistory, LuPencil } from "react-icons/lu";
 
 import { CostCard } from "@/components/costing/cost-card";
 import { Customizer } from "@/components/customizer/customizer";
@@ -21,7 +21,7 @@ import { getCostCard } from "@/lib/costing.api";
 import { getCustomizer, getCustomizerRuns } from "@/lib/customizer.api";
 import { getProjectPrints } from "@/lib/printers.api";
 import { lookupProject } from "@/lib/projects.api";
-import { fileUrl, projectUrl } from "@/lib/urls";
+import { fileUrl, projectUrl, versionsUrl } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
 
@@ -99,10 +99,18 @@ export default async function ProjectPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">{project.title}</h2>
           {project.editable && (
-            <Link href={`/${catalog.slug}/edit/${project.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-              <LuPencil className="size-4" aria-hidden />
-              {t.edit}
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              {project.version !== null && (
+                <Link href={versionsUrl(catalog.slug, project.id)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                  <LuHistory className="size-4" aria-hidden />
+                  {dict.versions.heading} · v{project.version}
+                </Link>
+              )}
+              <Link href={`/${catalog.slug}/edit/${project.id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <LuPencil className="size-4" aria-hidden />
+                {t.edit}
+              </Link>
+            </div>
           )}
           {/* A repository's project has no edit page to archive it from. */}
           {!project.editable && !project.archived && (
